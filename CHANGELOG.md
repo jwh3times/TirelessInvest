@@ -18,6 +18,13 @@ version with no section of its own (0.7.4, 0.7.5 and 0.7.10): its changes are in
 
 No unreleased changes.
 
+## [0.7.45] - 2026-11-28
+
+### Added
+
+- The site has a favicon, a white rising trend line on the accent blue, and a matching icon for
+  iOS home screens.
+
 ## [0.7.44] - 2026-11-28
 
 ### Changed
