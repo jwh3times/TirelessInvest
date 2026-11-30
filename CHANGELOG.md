@@ -18,6 +18,12 @@ version with no section of its own (0.7.4, 0.7.5 and 0.7.10): its changes are in
 
 No unreleased changes.
 
+## [0.7.46] - 2026-11-30
+
+### Changed
+
+- Take the latest shared skills and scripts from `jwh3times/skills` (#133)
+
 ## [0.7.45] - 2026-11-28
 
 ### Added
