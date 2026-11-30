@@ -1,0 +1,58 @@
+// Stroke icons from the Night Desk design. Each is decorative (aria-hidden): the control that holds
+// it carries the label.
+import type { ReactNode } from "react";
+
+export interface IconProps {
+  size?: number;
+}
+
+function Icon({ size = 20, children }: IconProps & { children: ReactNode }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      {children}
+    </svg>
+  );
+}
+
+export const LabIcon = ({ size }: IconProps) => (
+  <Icon size={size}><path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 1.8 3h10.4a2 2 0 0 0 1.8-3l-5-9V3" /></Icon>
+);
+
+export const MoreIcon = ({ size }: IconProps) => (
+  <Icon size={size}>
+    <circle cx="5" cy="12" r="1.5" /><circle cx="12" cy="12" r="1.5" /><circle cx="19" cy="12" r="1.5" />
+  </Icon>
+);
+
+export const AccountIcon = ({ size }: IconProps) => (
+  <Icon size={size}><circle cx="12" cy="8" r="4" /><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6" /></Icon>
+);
+
+export const AdminIcon = ({ size }: IconProps) => (
+  <Icon size={size}><path d="M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7z" /></Icon>
+);
+
+export const PlusIcon = ({ size }: IconProps) => (
+  <Icon size={size}><path d="M12 5v14M5 12h14" /></Icon>
+);
+
+export const SunIcon = ({ size }: IconProps) => (
+  <Icon size={size}>
+    <circle cx="12" cy="12" r="4" />
+    <path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" />
+  </Icon>
+);
+
+export const MoonIcon = ({ size }: IconProps) => (
+  <Icon size={size}><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5Z" /></Icon>
+);
+
+/** System: a screen, since the choice follows the device. */
+export const SystemIcon = ({ size }: IconProps) => (
+  <Icon size={size}><rect x="3" y="4" width="18" height="12" rx="2" /><path d="M8 20h8M12 16v4" /></Icon>
+);
+
+export const ChevronIcon = ({ size }: IconProps) => (
+  <Icon size={size}><path d="m9 6 6 6-6 6" /></Icon>
+);
