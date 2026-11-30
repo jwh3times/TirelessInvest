@@ -5,8 +5,9 @@
 - `README.md`: what TirelessInvest is, what the engine and strategies do, the architecture, local
   development, tests, deploying, known limitations and the roadmap; for developers and evaluators.
   Update when a strategy, universe, metric or engine rule changes (`api/src/tirelessinvest/engine/`),
-  when routes or jobs change (`api/src/tirelessinvest/routes/`, `jobs/`), when the root
-  `package.json` (the pinned Supabase CLI) or `api/.python-version` changes, or when a setup, test
+  when routes or jobs change (`api/src/tirelessinvest/routes/`, `jobs/`), when the web app's
+  pages, routes or navigation change (`web/src/App.tsx`, `web/src/components/Layout.tsx`), when
+  the root `package.json` (the pinned Supabase CLI) or `api/.python-version` changes, or when a setup, test
   or deploy command changes.
 - `docs/INFRASTRUCTURE.md`: hosting, DNS, configuration, security, the deployment runbook and
   operations. Update when `api/Dockerfile`, `api/.python-version`, `.dockerignore`, `supabase/`,

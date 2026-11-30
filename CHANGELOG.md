@@ -18,6 +18,47 @@ version with no section of its own (0.7.4, 0.7.5 and 0.7.10): its changes are in
 
 No unreleased changes.
 
+## [0.7.49] - 2026-11-30
+
+### Added
+
+- An account menu behind the avatar in the header holds your email, Account, Appearance (System,
+  Light or Dark) and Sign out.
+- On a phone, a bottom tab bar holds Lab and More, and the More page holds Account, Admin for the
+  admin, Appearance, Sign out and the release label.
+
+### Changed
+
+- The app has the Night Desk header: the TirelessInvest mark, a Lab tab (and Admin for the admin),
+  the theme button and a New backtest button. Below 760px wide, a top bar with the page's title and
+  the bottom tab bar replace it.
+- The Lab has two tabs, New backtest at `/lab` and History at `/lab/history`. Old links still work:
+  `/` opens the Lab, `/backtests` opens History, and a saved result's link is unchanged.
+
+## [0.7.48] - 2026-11-30
+
+### Changed
+
+- Record local-run traps from the Night Desk checks (#159)
+
+## [0.7.47] - 2026-11-30
+
+### Added
+
+- A theme button, in the header and on the sign-in and set-password pages, cycles System, Light
+  and Dark. System follows the device's light or dark setting as it changes, and the choice is
+  remembered in this browser.
+
+### Changed
+
+- The whole app takes on the Night Desk look: new dark and light colours, IBM Plex Sans for text
+  and JetBrains Mono for numbers. The fonts ship with the app, so a page asks no third party for
+  anything.
+- Charts draw the strategy in the accent blue and the benchmark in amber, dashed, so the two are
+  told apart without colour. The monthly-returns heat map keeps every cell's number readable in
+  both themes.
+- The web app's logic modules have tests, run with `pnpm test` in `web/` and in CI.
+
 ## [0.7.46] - 2026-11-30
 
 ### Changed
