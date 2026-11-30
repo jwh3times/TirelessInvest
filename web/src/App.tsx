@@ -1,4 +1,5 @@
 import { Navigate, Route, Routes } from "react-router-dom";
+import { LabLayout } from "./components/LabLayout";
 import { Layout } from "./components/Layout";
 import { needsPassword, useAuth } from "./lib/auth";
 import { supabase } from "./lib/supabase";
@@ -8,6 +9,7 @@ import { BacktestPage } from "./pages/BacktestPage";
 import { HistoryPage } from "./pages/HistoryPage";
 import { LabPage } from "./pages/LabPage";
 import { LoginPage } from "./pages/LoginPage";
+import { MorePage } from "./pages/MorePage";
 import { SetPasswordPage } from "./pages/SetPasswordPage";
 
 export function App() {
@@ -28,10 +30,16 @@ export function App() {
   return (
     <Routes>
       <Route element={<Layout />}>
-        <Route index element={<LabPage />} />
-        <Route path="backtests" element={<HistoryPage />} />
+        {/* Overview takes `/` once it exists (#146). */}
+        <Route index element={<Navigate to="/lab" replace />} />
+        <Route path="lab" element={<LabLayout />}>
+          <Route index element={<LabPage />} />
+          <Route path="history" element={<HistoryPage />} />
+        </Route>
+        <Route path="backtests" element={<Navigate to="/lab/history" replace />} />
         <Route path="backtests/:id" element={<BacktestPage />} />
         <Route path="account" element={<AccountPage />} />
+        <Route path="more" element={<MorePage />} />
         <Route
           path="admin"
           element={me?.is_admin ? <AdminPage /> : <Navigate to="/" replace />}

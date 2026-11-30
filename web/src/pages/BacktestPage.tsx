@@ -17,7 +17,7 @@ export function BacktestPage() {
   const c = report.config;
   return (
     <div className="narrow">
-      <p><Link to="/backtests">← History</Link></p>
+      <p><Link to="/lab/history">← History</Link></p>
       <h2>{name || c.strategy}</h2>
       <p className="muted">
         {c.strategy} · {c.symbols.join(", ")} · {c.start_date} → {c.end_date} · rebalance{" "}
