@@ -18,6 +18,35 @@ version with no section of its own (0.7.4, 0.7.5 and 0.7.10): its changes are in
 
 No unreleased changes.
 
+## [0.7.50] - 2026-11-30
+
+### Changed
+
+- build(deps): Bump `supabase` from `3.3.0` to `3.4.0` (#152)
+
+## [0.7.49] - 2026-11-30
+
+### Added
+
+- An account menu behind the avatar in the header holds your email, Account, Appearance (System,
+  Light or Dark) and Sign out.
+- On a phone, a bottom tab bar holds Lab and More, and the More page holds Account, Admin for the
+  admin, Appearance, Sign out and the release label.
+
+### Changed
+
+- The app has the Night Desk header: the TirelessInvest mark, a Lab tab (and Admin for the admin),
+  the theme button and a New backtest button. Below 760px wide, a top bar with the page's title and
+  the bottom tab bar replace it.
+- The Lab has two tabs, New backtest at `/lab` and History at `/lab/history`. Old links still work:
+  `/` opens the Lab, `/backtests` opens History, and a saved result's link is unchanged.
+
+## [0.7.48] - 2026-11-30
+
+### Changed
+
+- Record local-run traps from the Night Desk checks (#159)
+
 ## [0.7.47] - 2026-11-30
 
 ### Added

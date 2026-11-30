@@ -10,6 +10,11 @@ on the maintainer's Windows machine. The commands are in `AGENTS.md` and the REA
 - **`pnpm` may not be installed, and Node 26 has no Corepack.** `npx -y pnpm@10 <command>` runs the
   same major CI pins. The Supabase CLI isn't on `PATH` either: after `npx -y pnpm@10 install` at the
   repository root, run it as `npx -y pnpm@10 exec supabase <command>`.
+- **`pnpm install` can stop with `ERR_PNPM_ABORTED_REMOVE_MODULES_DIR_NO_TTY`**, in `web/` or at the
+  root, when the existing `node_modules` came from another pnpm major or store: with no terminal,
+  pnpm can't ask before purging it. `npx -y pnpm@10 install --frozen-lockfile
+  --config.confirm-modules-purge=false` reinstalls. `node_modules` is regenerable; the never-remove
+  list in `docs/agents/workspace.md` holds it only because it is slow to rebuild.
 
 ## Tests
 
@@ -33,6 +38,10 @@ on the maintainer's Windows machine. The commands are in `AGENTS.md` and the REA
   bundle finds nothing.
 - **`web/tsconfig.tsbuildinfo` is tracked and every local build rewrites it.** Restore it before
   staging, or the commit carries build noise.
+- **A theme check on the dev server doesn't cover the built CSS.** `pnpm dev` serves
+  `web/src/styles.css` as written, with native `light-dark()`; the build's Lightning CSS rewrites
+  each `light-dark()` into `--lightningcss-light`/`--lightningcss-dark` variables. Check a colour or
+  theme change on the build (`pnpm preview`) too.
 
 ## Running against the local stack
 
@@ -45,6 +54,12 @@ on the maintainer's Windows machine. The commands are in `AGENTS.md` and the REA
 - **Invitation emails land in Mailpit** at <http://127.0.0.1:54324>; its
   `/api/v1/search?query=to:<email>` and `/api/v1/message/<id>` endpoints return the link.
 - `supabase stop` without `--no-backup` keeps the local data.
+- **The local API takes browser calls from `http://localhost:5173` only** (`CORS_ORIGINS` in
+  `api/.env.example`). To run the production build against it, stop the dev server and run
+  `pnpm preview --port 5173 --strictPort`; on preview's own port every API call fails CORS.
+- **Stopping a background shell that ran `pnpm dev` or `pnpm preview` can leave its `node` (Vite)
+  child running and holding the port**, so a later `--strictPort` run on 5173 fails. Find the
+  holder with `netstat -ano | grep :5173` and stop that process.
 
 ## Scripts that read values
 
