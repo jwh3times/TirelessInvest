@@ -16,6 +16,8 @@ interface SeriesDef {
   key: "strategy" | "benchmark";
   name: string;
   color: string;
+  /** SVG dash pattern; the benchmark is dashed so it never relies on colour alone. */
+  dash?: string;
 }
 
 type Point = { date: string; strategy: number | null; benchmark: number | null };
@@ -29,15 +31,16 @@ const compactMoney = (v: number) =>
   }).format(v);
 
 const year = (d: string) => d.slice(0, 4);
-const axisTick = { fill: "var(--text-secondary)", fontSize: 12 };
+const axisTick = { fill: "var(--sec)", fontSize: 11, fontFamily: "var(--mono)" };
 
 function Legend({ series }: { series: SeriesDef[] }) {
   return (
     <div className="legend">
       {series.map((s) => (
         <span key={s.key}>
-          <svg width="16" height="8" aria-hidden>
-            <line x1="0" y1="4" x2="16" y2="4" stroke={s.color} strokeWidth="2" strokeLinecap="round" />
+          <svg width="20" height="8" aria-hidden>
+            <line x1="0" y1="4" x2="20" y2="4" stroke={s.color} strokeWidth="2.4"
+              strokeDasharray={s.dash} />
           </svg>
           {s.name}
         </span>
@@ -67,8 +70,9 @@ function ChartTooltip({
         const value = payload.find((p) => p.dataKey === s.key)?.value;
         return (
           <div key={s.key} className="tooltip-row">
-            <svg width="12" height="8" aria-hidden>
-              <line x1="0" y1="4" x2="12" y2="4" stroke={s.color} strokeWidth="2" />
+            <svg width="14" height="8" aria-hidden>
+              <line x1="0" y1="4" x2="14" y2="4" stroke={s.color} strokeWidth="2"
+                strokeDasharray={s.dash} />
             </svg>
             <strong>{value == null ? "–" : format(value)}</strong>
             <span className="muted">{s.name}</span>
@@ -85,7 +89,7 @@ function endLabel(name: string, lastIndex: number) {
     if (props.index !== lastIndex || props.x == null || props.y == null) return null;
     return (
       <text x={Number(props.x) + 6} y={Number(props.y)} dy={4} fontSize={12}
-        fill="var(--text-secondary)">
+        fill="var(--sec)">
         {name}
       </text>
     );
@@ -121,21 +125,22 @@ function TimeSeriesChart({
   return (
     <ResponsiveContainer width="100%" height={height}>
       <LineChart data={data} margin={{ top: 8, right: 80, bottom: 0, left: 0 }}>
-        <CartesianGrid vertical={false} stroke="var(--grid)" />
+        <CartesianGrid vertical={false} stroke="var(--ln)" />
         <XAxis dataKey="date" ticks={ticks} interval={0} tickFormatter={year} tick={axisTick}
-          stroke="var(--axis)" tickLine={false} />
+          stroke="var(--bd)" tickLine={false} />
         <YAxis scale={log ? "log" : "linear"} domain={["auto", "auto"]} tickFormatter={tickFormat}
-          tick={axisTick} stroke="var(--axis)" tickLine={false} axisLine={false} width={64}
+          tick={axisTick} stroke="var(--bd)" tickLine={false} axisLine={false} width={64}
           allowDataOverflow={false} />
-        {zeroLine && <ReferenceLine y={0} stroke="var(--axis)" />}
+        {zeroLine && <ReferenceLine y={0} stroke="var(--bd)" />}
         <Tooltip
           content={<ChartTooltip series={series} format={format} />}
-          cursor={{ stroke: "var(--text-muted)", strokeWidth: 1 }}
+          cursor={{ stroke: "var(--mut)", strokeWidth: 1 }}
           isAnimationActive={false}
         />
         {series.map((s) => (
-          <Line key={s.key} dataKey={s.key} name={s.name} stroke={s.color} strokeWidth={2}
-            dot={false} activeDot={{ r: 4, strokeWidth: 2, stroke: "var(--surface)" }}
+          <Line key={s.key} dataKey={s.key} name={s.name} stroke={s.color}
+            strokeWidth={s.dash ? 1.8 : 2.4} strokeDasharray={s.dash}
+            dot={false} activeDot={{ r: 4, strokeWidth: 2, stroke: "var(--pnl)" }}
             isAnimationActive={false} connectNulls label={directLabels ? endLabel(s.name, last) : undefined} />
         ))}
       </LineChart>
@@ -145,8 +150,8 @@ function TimeSeriesChart({
 
 function seriesDefs(report: Report): SeriesDef[] {
   return [
-    { key: "strategy", name: "Strategy", color: "var(--series-1)" },
-    { key: "benchmark", name: report.benchmark.symbol, color: "var(--series-2)" },
+    { key: "strategy", name: "Strategy", color: "var(--acc)" },
+    { key: "benchmark", name: report.benchmark.symbol, color: "var(--bm)", dash: "5 3" },
   ];
 }
 
@@ -246,11 +251,12 @@ export function DrawdownChart({ report }: { report: Report }) {
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
-/** Diverging tint: blue for gains, red for losses, neutral at zero. Text stays in ink colors. */
-function tint(r: number): string {
-  const strength = Math.min(Math.abs(r) / 0.08, 1) * 45;
-  const hue = r >= 0 ? "var(--diverge-pos)" : "var(--diverge-neg)";
-  return `color-mix(in srgb, ${hue} ${strength.toFixed(0)}%, var(--diverge-mid))`;
+/** Diverging tint: accent for gains, orange-red for losses, the panel at zero. The mix stops at
+ * 50%, where the cell's number in the text colour still has 4.6:1 or more in both themes. */
+function tint(r: number): { background: string } {
+  const strength = Math.min(Math.abs(r) / 0.08, 1);
+  const hue = r >= 0 ? "var(--fill)" : "var(--negFill)";
+  return { background: `color-mix(in srgb, ${hue} ${(8 + strength * 42).toFixed(0)}%, var(--pnl))` };
 }
 
 export function MonthlyReturns({ report }: { report: Report }) {
@@ -272,7 +278,7 @@ export function MonthlyReturns({ report }: { report: Report }) {
     <section className="card">
       <div className="card-head">
         <h3>Monthly returns</h3>
-        <span className="muted small">Blue = gain, red = loss</span>
+        <span className="muted small">Blue = gain, orange = loss; each cell shows its number</span>
       </div>
       <div className="scroll-x">
         <table className="table monthly">
@@ -288,12 +294,12 @@ export function MonthlyReturns({ report }: { report: Report }) {
               <tr key={row.year}>
                 <td>{row.year}</td>
                 {row.months.map((r, i) => (
-                  <td key={i} className="num" style={r == null ? undefined : { background: tint(r) }}
+                  <td key={i} className="num" style={r == null ? undefined : tint(r)}
                     title={r == null ? undefined : `${MONTHS[i]} ${row.year}: ${pct(r, 2)}`}>
                     {r == null ? "" : pct(r)}
                   </td>
                 ))}
-                <td className="num strong" style={{ background: tint(row.total / 4) }}>
+                <td className="num strong" style={tint(row.total / 4)}>
                   {pct(row.total)}
                 </td>
               </tr>

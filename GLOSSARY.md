@@ -5,6 +5,26 @@ words the project uses for itself; how anything is built belongs in the other do
 
 ## Language
 
+### Judging strategies
+
+**Sharpe edge**:
+A backtest's Sharpe ratio minus its benchmark's, both measured over the backtest's own data window
+for the whole period. A backtest is better risk-adjusted exactly when its Sharpe edge is above zero.
+_Avoid_: Sharpe vs SPY, Sharpe delta, alpha, best vs SPY
+
+**Ranked**:
+Placed in an ordering of backtests by Sharpe edge. A backtest on a survivorship-biased universe is
+never ranked; it may be shown beside the ranking, labelled as biased. A backtest on a custom symbol
+list is ranked, labelled as custom.
+_Avoid_: scored, leaderboard position
+
+### People
+
+**Suspended user**:
+An invited user who holds no permissions. Suspension is nothing more than that; restoring a
+permission ends it.
+_Avoid_: banned, disabled, deactivated
+
 ### Releasing
 
 **Version**:
@@ -17,7 +37,7 @@ A merge to `main`. Every release mints the next version and goes to production.
 _Avoid_: cut, drop, deploy (a deploy is one step of a release)
 
 **Breaking change**:
-A change in what a user sees or gets back, such as a backtest computed differently or a feature
-removed. It raises the major version. A change to the API or the schema alone is not one, because
+A result computed differently, or a feature removed. It raises the major version. A new look,
+layout or navigation is not one. A change to the API or the schema alone is not one, because
 they always ship together with the web app.
 _Avoid_: API break, schema break

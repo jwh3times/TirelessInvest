@@ -43,12 +43,13 @@ updates:
           - "@types/react-dom"
         update-types:
           - major
-      # The React plugin needs a matching Vite major.
+      # The React plugin and Vitest each need a matching Vite major.
       vite:
         applies-to: version-updates
         patterns:
           - vite
           - "@vitejs/plugin-react"
+          - vitest
         update-types:
           - major
       npm-minor-and-patch:

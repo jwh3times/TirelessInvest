@@ -68,6 +68,9 @@ with simply buying and holding an index fund under the same costs.
   email address. It is immediate and permanent: their backtests, permissions and flag overrides
   go with it, and admin audit entries about them stay with their identity replaced by "deleted
   user". The admin's own account can't be deleted this way.
+- **Theme:** System (follows the device), Light or Dark, chosen from the header or the sign-in
+  page and remembered in that browser. The fonts ship with the app, so no page asks a third party
+  for them.
 - **Admin dashboard:** per-user permissions, feature flags (global switch plus per-user
   overrides), and an audit log of every admin change.
 
@@ -156,7 +159,8 @@ TEST_DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:54322/postgres uv run
 ```
 
 The second form also runs API + database integration tests. It creates and drops a scratch
-database on whatever server you point it at. CI runs both suites, the frontend build, a check of the
+database on whatever server you point it at. The web app's logic tests run with `cd web && pnpm
+test` (Vitest). CI runs both suites, the web tests, the frontend build, a check of the
 pull request's `changelog.d/` fragment, and the agent-config, docs and API
 Python checks listed in [AGENTS.md](AGENTS.md).
 

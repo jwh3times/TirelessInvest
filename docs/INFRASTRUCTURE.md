@@ -59,7 +59,7 @@ goes to production in a fixed order, migrations, then the API, then the web app 
 | Auth | Supabase Auth | `supabase/config.toml` | Email/password accounts; issues JWTs. |
 | Market data | Alpaca Market Data API | `api/src/tirelessinvest/market/` | Daily bars, split/dividend-adjusted. |
 | DNS / TLS / CDN | Cloudflare | – | DNS for `tirelessinvest.com`; serves Pages; proxies the API. |
-| Source + CI | GitHub + GitHub Actions | `.github/workflows/ci.yml` | Lint, tests against a real Postgres, frontend build, changelog, agent-config and docs checks. |
+| Source + CI | GitHub + GitHub Actions | `.github/workflows/ci.yml` | Lint, API tests against a real Postgres, web tests, frontend build, changelog, agent-config and docs checks. |
 | Releases | GitHub Actions | `.github/workflows/release.yml` | Stamps every merge to `main` into `CHANGELOG.md` and tags it with its version, then deploys the web app after the API (§8.2). |
 
 ## 3. Decision record
@@ -276,9 +276,10 @@ Runs on every push to `main` and on every pull request, except the release workf
 commit, whose `[skip ci]` skips it (§8.2):
 
 - **api job:** `uv sync --frozen` → `ruff check` → `ruff format --check` → `pytest`, with a
-  Postgres 17 service container, on the Python that `api/.python-version` pins. That covers 34
+  Postgres 17 service container, on the Python that `api/.python-version` pins. That covers 81
   tests: engine, Alpaca client, API/database integration and the migration runner.
-- **web job:** `pnpm install --frozen-lockfile` → `pnpm build`, which type-checks and builds.
+- **web job:** `pnpm install --frozen-lockfile` → `pnpm test` (Vitest) → `pnpm build`, which
+  type-checks and builds.
 - **changelog job:** on pull requests, Dependabot's included, `node scripts/check-changelog.mjs`
   checks that the branch's `changelog.d/` fragment parses and that it leaves `CHANGELOG.md`'s
   sections and other merges' fragments alone (`docs/agents/releases.md`). It never requires a
