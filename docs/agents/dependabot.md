@@ -15,15 +15,15 @@ and in the scheduled review. These facts apply to this repository only.
   them ([ADR 0001](../adr/0001-railway-applies-migrations-at-deploy.md)). The database is the one
   hosted Supabase project.
 - **Web** (`web/`): a React 19 SPA on Vite 8 and TypeScript 7, with react-router-dom 7,
-  @tanstack/react-query, recharts and @supabase/supabase-js, installed with pnpm from
-  `web/pnpm-lock.yaml`. `release.yml` builds it and deploys it to Cloudflare Pages.
+  @tanstack/react-query, recharts, @supabase/supabase-js and the @fontsource IBM Plex Sans and
+  JetBrains Mono fonts, tested with Vitest, and installed with pnpm from `web/pnpm-lock.yaml`. `release.yml` builds it and deploys it to Cloudflare Pages.
 - **Root** `package.json`: it only pins the Supabase CLI (`supabase` 3.2.0) for the local stack,
   with its own `pnpm-lock.yaml`.
 
 `.github/workflows/ci.yml` runs four jobs, all required on `main`: `api` (a `postgres:17` service,
 then `uv sync --frozen`, `uv run ruff check .`, `uv run ruff format --check .` and
 `uv run pytest -q` with `TEST_DATABASE_URL` set, in `api/`), `web` (`pnpm install
---frozen-lockfile` and `pnpm build` in `web/`, with placeholder `VITE_*` values), `changelog`
+--frozen-lockfile`, `pnpm test` and `pnpm build` in `web/`, with placeholder `VITE_*` values), `changelog`
 (`node scripts/check-changelog.mjs`) and `agents` (the repository scripts on Node 22, among them
 "API Python matches the Dockerfile", `node scripts/check-python-version.mjs`). `release.yml` runs
 on a push to `main`: its `tag` job stamps the changelog and tags the merge, and its `web` job
@@ -33,7 +33,7 @@ deploys the web app after the API reports the merge commit or a later one that c
 
 - **uv, `/api`:** `python-minor-and-patch` groups minor and patch updates; each major is its own PR.
 - **npm, `/web`:** `react` (majors of react, react-dom, @types/react and @types/react-dom), `vite`
-  (majors of vite and @vitejs/plugin-react), and `npm-minor-and-patch`.
+  (majors of vite, @vitejs/plugin-react and vitest), and `npm-minor-and-patch`.
 - **npm, `/`:** the Supabase CLI, one PR per version, majors included.
 - **docker, `/api`:** the API image's base.
 - **github-actions, `/`:** `actions-minor-and-patch`; each major is its own PR.
@@ -97,7 +97,8 @@ deploys the web app after the API reports the merge commit or a later one that c
   `--source`, so a branch that adds no `changelog.d/` fragment, as a Dependabot branch does, passes
   it. At release, `scripts/stamp-changelog.mjs` writes that merge's entry under `Changed` from its
   PR title (`release.yml`, `docs/agents/releases.md`).
-- **@vitejs/plugin-react needs a matching Vite major**, which is why the `vite` group exists
+- **@vitejs/plugin-react and Vitest each need a matching Vite major**, which is why the `vite`
+  group exists
   (`.github/dependabot.yml`). Review it as one unit.
 - **The root Supabase CLI pin is for the local stack only.** No CI job installs it, and production
   migrations are applied by the API image's pre-deploy step, not by the CLI.
@@ -121,7 +122,7 @@ deploys the web app after the API reports the merge commit or a later one that c
   `web/`, `VITE_SUPABASE_URL=http://127.0.0.1:54321 VITE_SUPABASE_ANON_KEY=ci-placeholder
   VITE_API_URL=http://127.0.0.1:8000 pnpm build` (`tsc -b && vite build`, with `ci.yml`'s
   placeholder values). Compare the unmet-peer lines against `main`: react-router-dom,
-  @tanstack/react-query and recharts on a react major; @vitejs/plugin-react on a vite major.
+  @tanstack/react-query and recharts on a react major; @vitejs/plugin-react and vitest on a vite major.
 - **Supabase CLI (root):** local stack only. Read the release notes for changes to
   `supabase/config.toml` keys or `supabase start` behaviour, and run the root
   `pnpm install --frozen-lockfile`.

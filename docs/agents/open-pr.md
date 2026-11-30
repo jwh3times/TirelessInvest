@@ -13,6 +13,7 @@
 - Repo root: `node --test "scripts/*.test.mjs"`, only when `scripts/` changed.
 - `api/`: `uv run ruff check .`, only when `api/` changed.
 - `api/`: `uv run ruff format --check .`, only when `api/` changed, fixed by `uv run ruff format .`.
+- `web/`: `pnpm test`, only when `web/` changed (Vitest, the logic modules' tests).
 - `web/`: `pnpm build`, only when `web/` changed (`tsc -b` and the Vite build).
 
 CI runs every repo-root entry above in its `agents` job on every run, the script tests included,

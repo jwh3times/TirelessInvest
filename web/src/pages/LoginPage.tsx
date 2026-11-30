@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from "react";
+import { AuthShell } from "../components/AuthShell";
 import { supabase } from "../lib/supabase";
 
 // An expired or already-used invitation link lands here with its error in the URL fragment,
@@ -30,38 +31,36 @@ export function LoginPage() {
   }
 
   return (
-    <div className="center">
-      <form className="card login" onSubmit={submit}>
-        <h1>TirelessInvest</h1>
-        <p className="muted">
-          Test investing strategies on historical prices with simulated money.
-        </p>
-        <label>
-          Email
-          <input
-            type="email"
-            autoComplete="email"
-            required
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-          />
-        </label>
-        <label>
-          Password
-          <input
-            type="password"
-            autoComplete="current-password"
-            required
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-          />
-        </label>
-        {error && <p className="error">{error}</p>}
-        <button type="submit" disabled={busy}>
-          Sign in
-        </button>
-        <p className="muted">TirelessInvest is invite-only for now.</p>
-      </form>
-    </div>
+    <AuthShell onSubmit={submit}>
+      <h1>Sign in</h1>
+      <p className="muted">
+        Test investing strategies on historical prices with simulated money.
+      </p>
+      <label>
+        Email
+        <input
+          type="email"
+          autoComplete="email"
+          required
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+        />
+      </label>
+      <label>
+        Password
+        <input
+          type="password"
+          autoComplete="current-password"
+          required
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+        />
+      </label>
+      {error && <p className="error">{error}</p>}
+      <button type="submit" disabled={busy}>
+        Sign in
+      </button>
+      <p className="muted">TirelessInvest is invite-only for now.</p>
+    </AuthShell>
   );
 }

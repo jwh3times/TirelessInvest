@@ -278,7 +278,8 @@ commit, whose `[skip ci]` skips it (§8.2):
 - **api job:** `uv sync --frozen` → `ruff check` → `ruff format --check` → `pytest`, with a
   Postgres 17 service container, on the Python that `api/.python-version` pins. That covers 34
   tests: engine, Alpaca client, API/database integration and the migration runner.
-- **web job:** `pnpm install --frozen-lockfile` → `pnpm build`, which type-checks and builds.
+- **web job:** `pnpm install --frozen-lockfile` → `pnpm test` (Vitest) → `pnpm build`, which
+  type-checks and builds.
 - **changelog job:** on pull requests, Dependabot's included, `node scripts/check-changelog.mjs`
   checks that the branch's `changelog.d/` fragment parses and that it leaves `CHANGELOG.md`'s
   sections and other merges' fragments alone (`docs/agents/releases.md`). It never requires a
