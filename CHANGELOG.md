@@ -18,6 +18,12 @@ version with no section of its own (0.7.4, 0.7.5 and 0.7.10): its changes are in
 
 No unreleased changes.
 
+## [0.7.48] - 2026-11-30
+
+### Changed
+
+- Record local-run traps from the Night Desk checks (#159)
+
 ## [0.7.47] - 2026-11-30
 
 ### Added
