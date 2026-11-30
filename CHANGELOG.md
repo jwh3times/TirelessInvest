@@ -18,6 +18,12 @@ version with no section of its own (0.7.4, 0.7.5 and 0.7.10): its changes are in
 
 No unreleased changes.
 
+## [0.7.51] - 2026-11-30
+
+### Changed
+
+- build(deps): Bump `httpx` from `0.28.1` to `0.29.0` in `/api` in the python-minor-and-patch group across 1 directory (#153)
+
 ## [0.7.50] - 2026-11-30
 
 ### Changed
