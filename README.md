@@ -69,7 +69,7 @@ with simply buying and holding an index fund under the same costs.
   go with it, and admin audit entries about them stay with their identity replaced by "deleted
   user". The admin's own account can't be deleted this way.
 - **Theme:** System (follows the device), Light or Dark, chosen from the header or the sign-in
-  page and remembered in that browser. The fonts ship with the app, so no page asks a third party
+  and set-password pages and remembered in that browser. The fonts ship with the app, so no page asks a third party
   for them.
 - **Admin dashboard:** per-user permissions, feature flags (global switch plus per-user
   overrides), and an audit log of every admin change.
