@@ -18,6 +18,12 @@ version with no section of its own (0.7.4, 0.7.5 and 0.7.10): its changes are in
 
 No unreleased changes.
 
+## [0.7.52] - 2026-11-30
+
+### Changed
+
+- build(deps): Bump the `npm-minor-and-patch` group across 1 directory with 4 updates (#157)
+
 ## [0.7.51] - 2026-11-30
 
 ### Changed
