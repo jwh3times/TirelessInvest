@@ -18,6 +18,12 @@ version with no section of its own (0.7.4, 0.7.5 and 0.7.10): its changes are in
 
 No unreleased changes.
 
+## [0.7.50] - 2026-11-30
+
+### Changed
+
+- build(deps): Bump `supabase` from `3.3.0` to `3.4.0` (#152)
+
 ## [0.7.49] - 2026-11-30
 
 ### Added
