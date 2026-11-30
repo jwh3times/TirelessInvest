@@ -1,11 +1,21 @@
+import { useId, type ComponentType } from "react";
 import { nextPreference, type ThemePreference } from "../lib/theme";
 import { useTheme } from "../lib/themeContext";
+import { MoonIcon, SunIcon, SystemIcon, type IconProps } from "./icons";
 
 const NAMES: Record<ThemePreference, string> = { system: "System", light: "Light", dark: "Dark" };
+const ICONS: Record<ThemePreference, ComponentType<IconProps>> = {
+  system: SystemIcon,
+  light: SunIcon,
+  dark: MoonIcon,
+};
+/** The order the choice lists them in, the same as the button's cycle. */
+const ORDER: ThemePreference[] = ["system", "light", "dark"];
 
 /** Cycles System → Light → Dark. The icon shows the choice, not the theme it resolves to. */
 export function ThemeButton() {
   const { preference, setPreference } = useTheme();
+  const Icon = ICONS[preference];
   return (
     <button
       type="button"
@@ -14,22 +24,26 @@ export function ThemeButton() {
       title={`Theme: ${NAMES[preference]}`}
       onClick={() => setPreference(nextPreference(preference))}
     >
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-        strokeWidth="2" strokeLinecap="round" aria-hidden="true">
-        {preference === "light" && (
-          <>
-            <circle cx="12" cy="12" r="4" />
-            <path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" />
-          </>
-        )}
-        {preference === "dark" && <path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z" />}
-        {preference === "system" && (
-          <>
-            <path d="M12 3a9 9 0 1 0 0 18Z" fill="currentColor" />
-            <circle cx="12" cy="12" r="9" />
-          </>
-        )}
-      </svg>
+      <Icon size={18} />
     </button>
+  );
+}
+
+/** The three choices side by side under a label, for the account menu and the More page. */
+export function ThemeChoice({ label }: { label: string }) {
+  const { preference, setPreference } = useTheme();
+  const labelId = useId();
+  return (
+    <>
+      <span id={labelId} className="menu-label">{label}</span>
+      <div className="segmented theme-choice" role="group" aria-labelledby={labelId}>
+        {ORDER.map((p) => (
+          <button key={p} type="button" aria-pressed={preference === p}
+            onClick={() => setPreference(p)}>
+            {NAMES[p]}
+          </button>
+        ))}
+      </div>
+    </>
   );
 }

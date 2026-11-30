@@ -68,9 +68,10 @@ with simply buying and holding an index fund under the same costs.
   email address. It is immediate and permanent: their backtests, permissions and flag overrides
   go with it, and admin audit entries about them stay with their identity replaced by "deleted
   user". The admin's own account can't be deleted this way.
-- **Theme:** System (follows the device), Light or Dark, chosen from the header or the sign-in
-  page and remembered in that browser. The fonts ship with the app, so no page asks a third party
-  for them.
+- **Theme:** System (follows the device), Light or Dark, chosen from the header's theme button,
+  Appearance in the account menu or, on a phone, the More page, or the sign-in and set-password
+  pages, and remembered in that browser. The fonts ship with the app, so no page asks a third
+  party for them.
 - **Admin dashboard:** per-user permissions, feature flags (global switch plus per-user
   overrides), and an audit log of every admin change.
 
