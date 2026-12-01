@@ -3,6 +3,7 @@ from __future__ import annotations
 import time
 from datetime import date
 from functools import lru_cache
+from typing import Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -18,6 +19,7 @@ from ..engine.backtest import BacktestError, BacktestRequest, data_window, run_b
 from ..engine.data import PriceStore, SyntheticPriceStore
 from ..engine.metrics import verdict_from_summaries
 from ..engine.strategies import STRATEGIES
+from ..engine.universes import UNIVERSES
 from ..market.alpaca import AlpacaClient, AlpacaError
 from ..market.store import PostgresPriceStore
 
@@ -110,15 +112,75 @@ def create_backtest(
     }
 
 
+BIASED_PRESETS = [u.key for u in UNIVERSES.values() if u.survivorship_biased]
+CUSTOM_UNIVERSE = "custom"
+"""The `universe` filter value that picks runs on a custom symbol list rather than a preset."""
+
+# Whether a run was better risk-adjusted: the saved verdict's, or for rows saved before verdicts,
+# the one `verdict_from_summaries` derives (null when either Sharpe is missing).
+_BETTER_SQL = """
+    case when summary ? 'verdict' then (summary #>> '{verdict,better_risk_adjusted}')::boolean
+         else (summary ->> 'sharpe')::float8 > (report #>> '{benchmark,summary,sharpe}')::float8
+    end"""
+# The one definition of each list flag: the filters test it and each item carries it.
+_BIASED_SQL = "coalesce(request #>> '{universe,preset}' = any(%(biased)s), false)"
+_CUSTOM_SQL = "coalesce(jsonb_typeof(request #> '{universe,symbols}') = 'array', false)"
+
+
+def _like_pattern(text: str) -> str:
+    """A case-insensitive LIKE pattern matching `text` anywhere, its wildcards taken literally."""
+    escaped = text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    return f"%{escaped}%"
+
+
 @router.get("")
 def list_backtests(
     user: CurrentUser = Depends(current_user),
+    q: str | None = Query(
+        None,
+        max_length=120,
+        description="Part of the backtest's name, or of its strategy's label for an unnamed "
+        "backtest, which lists show under that label.",
+    ),
+    strategy: str | None = Query(None, max_length=64),
+    universe: str | None = Query(
+        None, max_length=64, description=f"A preset's key, or `{CUSTOM_UNIVERSE}`."
+    ),
+    verdict: Literal["better", "worse"] | None = Query(
+        None,
+        description="Better or worse risk-adjusted. A run on a survivorship-biased universe "
+        "matches neither, as its list badge shows no verdict.",
+    ),
     limit: int = Query(50, ge=1, le=200),
     offset: int = Query(0, ge=0),
-) -> list[dict]:
+) -> dict:
+    """A page of the caller's backtests, newest first, and how many match the filters."""
+    where = ["user_id = %(user_id)s"]
+    params: dict = {"user_id": user.id, "biased": BIASED_PRESETS}
+    if q:
+        where.append("(name ilike %(q)s or (name is null and strategy = any(%(labelled)s)))")
+        params["q"] = _like_pattern(q)
+        params["labelled"] = [k for k, s in STRATEGIES.items() if q.lower() in s.label.lower()]
+    if strategy:
+        where.append("strategy = %(strategy)s")
+        params["strategy"] = strategy
+    if universe == CUSTOM_UNIVERSE:
+        where.append(_CUSTOM_SQL)
+    elif universe:
+        where.append("request #>> '{universe,preset}' = %(universe)s")
+        params["universe"] = universe
+    if verdict:
+        where.append(f"not {_BIASED_SQL}")
+        where.append(f"({_BETTER_SQL}) = %(better)s")
+        params["better"] = verdict == "better"
+    matching = " and ".join(where)
+
     with connection() as conn:
+        total = conn.execute(
+            f"select count(*) as n from public.backtests where {matching}", params
+        ).fetchone()["n"]
         rows = conn.execute(
-            """
+            f"""
             select id, name, strategy, summary, created_at, duration_ms,
                    request -> 'universe' as universe,
                    request ->> 'start_date' as start_date,
@@ -127,16 +189,19 @@ def list_backtests(
                    (request ->> 'risk_level')::int as risk_level,
                    -- Set on backtests saved on the old five-level dial (#22).
                    (request ->> 'legacy_risk_level')::int as legacy_risk_level,
+                   (request ->> 'holdout_years')::int as holdout_years,
+                   {_BIASED_SQL} as biased,
+                   {_CUSTOM_SQL} as custom,
                    -- Rows saved before the verdict existed derive one, which needs the
                    -- benchmark's Sharpe from the large report; other rows never read it.
                    case when summary ? 'verdict' then null
-                        else report #> '{benchmark,summary}' end as legacy_benchmark
-            from public.backtests where user_id = %s
-            order by created_at desc limit %s offset %s
+                        else report #> '{{benchmark,summary}}' end as legacy_benchmark
+            from public.backtests where {matching}
+            order by created_at desc, id desc limit %(limit)s offset %(offset)s
             """,
-            (user.id, limit, offset),
+            {**params, "limit": limit, "offset": offset},
         ).fetchall()
-    return [_list_item(r) for r in rows]
+    return {"items": [_list_item(r) for r in rows], "total": total}
 
 
 def _list_item(row: dict) -> dict:

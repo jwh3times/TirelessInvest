@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import shutil
+from dataclasses import dataclass
 from datetime import date
 
 import pandas as pd
@@ -14,6 +15,7 @@ from psycopg.types.json import Jsonb
 
 from tirelessinvest.engine.backtest import BacktestRequest, run_backtest
 from tirelessinvest.engine.data import SyntheticPriceStore
+from tirelessinvest.engine.metrics import verdict_from_summaries
 from tirelessinvest.engine.risk import LEGACY_RISK_PRESETS
 from tirelessinvest.jobs.migrate import apply_migrations
 
@@ -81,17 +83,245 @@ def test_backtest_lifecycle_and_isolation(client, db):
     assert report["summary"]["start_value"] == 25_000
     assert len(report["series"]["dates"]) == len(report["series"]["equity"])
 
-    listed = client.get("/backtests", headers=auth(alice)).json()
+    listed = client.get("/backtests", headers=auth(alice)).json()["items"]
     assert [b["id"] for b in listed] == [body["id"]]
     assert listed[0]["summary"]["cagr"] is not None
 
     # Bob can't see or delete Alice's backtest, and gets 404 rather than 403.
-    assert client.get("/backtests", headers=auth(bob)).json() == []
+    assert client.get("/backtests", headers=auth(bob)).json() == {"items": [], "total": 0}
     assert client.get(f"/backtests/{body['id']}", headers=auth(bob)).status_code == 404
     assert client.delete(f"/backtests/{body['id']}", headers=auth(bob)).status_code == 404
 
     assert client.delete(f"/backtests/{body['id']}", headers=auth(alice)).status_code == 204
-    assert client.get("/backtests", headers=auth(alice)).json() == []
+    assert client.get("/backtests", headers=auth(alice)).json() == {"items": [], "total": 0}
+
+
+MULTI_ASSET = {"preset": "multi_asset", "symbols": None}
+
+
+def save_run(
+    conn,
+    user_id: str,
+    name: str | None,
+    *,
+    strategy: str = "momentum",
+    universe: dict = MULTI_ASSET,
+    sharpe: float | None,
+    benchmark_sharpe: float = 0.6,
+    holdout_years: int | None = None,
+    saved_before_verdicts: bool = False,
+) -> None:
+    """Save a backtest row holding only what History reads, as the API stores it. With
+    `saved_before_verdicts`, the row has no verdict and the list derives one from its report."""
+    request = {**BACKTEST, "strategy": strategy, "universe": universe}
+    request["holdout_years"] = holdout_years
+    summary = {"sharpe": sharpe, "cagr": 0.07, "end_value": 30_000.0, "max_drawdown": -0.2}
+    benchmark = {"sharpe": benchmark_sharpe, "cagr": 0.06}
+    if not saved_before_verdicts:
+        summary["verdict"] = verdict_from_summaries(summary, benchmark)
+    conn.execute(
+        """
+        insert into public.backtests
+          (user_id, name, strategy, request, summary, report, duration_ms)
+        values (%s, %s, %s, %s, %s, %s, 1)
+        """,
+        (
+            user_id,
+            name,
+            strategy,
+            Jsonb(request),
+            Jsonb(summary),
+            Jsonb({"benchmark": {"summary": benchmark}}),
+        ),
+    )
+
+
+@dataclass
+class History:
+    alice: str
+    bob: str
+
+
+# Alice's runs, newest first. Better or worse is the run's Sharpe against SPY's 0.6.
+ALICE_RUNS = [
+    "Old trend",  # better, saved before verdicts existed
+    "Flat line",  # no Sharpe, so not comparable
+    "SPY_TLT 60/40",  # better, on a custom list, with a holdout
+    "Mega-cap momentum",  # better, on a survivorship-biased universe
+    "Momentum top 3 sectors",  # worse
+    "Trend 200d, multi-asset",  # better
+    None,  # worse, unnamed: History shows its strategy's label, "Short-term mean reversion"
+]
+
+
+@pytest.fixture
+def history(db) -> History:
+    alice_id, alice = make_user(db)
+    bob_id, bob = make_user(db)
+    save_run(
+        db,
+        alice_id,
+        None,
+        strategy="mean_reversion",
+        universe={"preset": "us_index", "symbols": None},
+        sharpe=0.5,
+    )
+    save_run(db, alice_id, "Trend 200d, multi-asset", strategy="sma_trend", sharpe=0.84)
+    save_run(
+        db,
+        alice_id,
+        "Momentum top 3 sectors",
+        universe={"preset": "us_sectors", "symbols": None},
+        sharpe=0.4,
+    )
+    save_run(
+        db,
+        alice_id,
+        "Mega-cap momentum",
+        universe={"preset": "mega_caps_today", "symbols": None},
+        sharpe=0.92,
+    )
+    save_run(
+        db,
+        alice_id,
+        "SPY_TLT 60/40",
+        strategy="fixed_weights",
+        universe={"preset": None, "symbols": ["SPY", "TLT"]},
+        sharpe=0.7,
+        holdout_years=2,
+    )
+    save_run(
+        db,
+        alice_id,
+        "Flat line",
+        strategy="fixed_weights",
+        universe={"preset": "us_index", "symbols": None},
+        sharpe=None,
+    )
+    save_run(
+        db,
+        alice_id,
+        "Old trend",
+        strategy="sma_trend",
+        universe={"preset": "us_index", "symbols": None},
+        sharpe=0.9,
+        saved_before_verdicts=True,
+    )
+    # Bob's run matches Alice's first by name, strategy, universe and verdict.
+    save_run(db, bob_id, "Trend 200d, multi-asset", strategy="sma_trend", sharpe=0.84)
+    return History(alice, bob)
+
+
+@pytest.mark.parametrize(
+    ("query", "expected"),
+    [
+        ({}, set(ALICE_RUNS)),
+        ({"q": "MOMENTUM"}, {"Momentum top 3 sectors", "Mega-cap momentum"}),
+        # LIKE's wildcards in a search are plain characters.
+        ({"q": "_"}, {"SPY_TLT 60/40"}),
+        ({"q": "%"}, set()),
+        # An unnamed run is found by the strategy label shown in its place, a named one isn't.
+        ({"q": "REVERSION"}, {None}),
+        ({"q": "trend following"}, set()),
+        ({"strategy": "momentum"}, {"Momentum top 3 sectors", "Mega-cap momentum"}),
+        ({"universe": "us_sectors"}, {"Momentum top 3 sectors"}),
+        ({"universe": "custom"}, {"SPY_TLT 60/40"}),
+        # A biased run is never Better or Worse, and a run with no Sharpe is neither.
+        ({"verdict": "better"}, {"Trend 200d, multi-asset", "SPY_TLT 60/40", "Old trend"}),
+        ({"verdict": "worse"}, {"Momentum top 3 sectors", None}),
+        ({"strategy": "momentum", "verdict": "better"}, set()),
+        ({"q": "trend", "universe": "multi_asset"}, {"Trend 200d, multi-asset"}),
+    ],
+    ids=[
+        "none",
+        "search",
+        "search-underscore",
+        "search-percent",
+        "search-unnamed-by-strategy-label",
+        "search-named-not-by-strategy-label",
+        "strategy",
+        "universe",
+        "custom-universe",
+        "better",
+        "worse",
+        "strategy-and-verdict",
+        "search-and-universe",
+    ],
+)
+def test_history_filters_and_search_set_the_items_and_total(client, history, query, expected):
+    body = client.get("/backtests", params=query, headers=auth(history.alice)).json()
+    assert {item["name"] for item in body["items"]} == expected
+    # Bob's look-alike run would make the total one too many.
+    assert body["total"] == len(expected)
+
+
+def test_history_pages_keep_the_total(client, history):
+    def page(**params) -> dict:
+        return client.get("/backtests", params=params, headers=auth(history.alice)).json()
+
+    first, rest = page(limit=4), page(limit=4, offset=4)
+    assert (first["total"], rest["total"]) == (7, 7)
+    assert [item["name"] for item in first["items"] + rest["items"]] == ALICE_RUNS
+    assert page(limit=4, offset=10) == {"items": [], "total": 7}
+
+    better = page(verdict="better", limit=1)
+    assert ([item["name"] for item in better["items"]], better["total"]) == (["Old trend"], 3)
+
+
+def test_history_counts_a_tie_saved_before_verdicts_as_worse(client, db):
+    """Equal Sharpe ratios are not better, as `verdict_from_summaries` derives for the badge."""
+    user_id, token = make_user(db)
+    save_run(db, user_id, "Tie", sharpe=0.6, benchmark_sharpe=0.6, saved_before_verdicts=True)
+
+    def names(verdict: str) -> list:
+        body = client.get("/backtests", params={"verdict": verdict}, headers=auth(token)).json()
+        return [item["name"] for item in body["items"]]
+
+    assert (names("worse"), names("better")) == (["Tie"], [])
+
+
+def test_history_pages_runs_saved_at_the_same_instant_without_repeats(client, db):
+    user_id, token = make_user(db)
+    for name in ("a", "b", "c"):
+        save_run(db, user_id, name, sharpe=0.7)
+    db.execute(
+        "update public.backtests set created_at = '2026-11-30T12:00:00Z' where user_id = %s",
+        (user_id,),
+    )
+    ids = [
+        row[0]
+        for row in db.execute(
+            "select id::text from public.backtests where user_id = %s order by id desc",
+            (user_id,),
+        ).fetchall()
+    ]
+
+    pages = [
+        client.get("/backtests", params={"limit": 1, "offset": n}, headers=auth(token)).json()
+        for n in range(3)
+    ]
+    assert [page["items"][0]["id"] for page in pages] == ids
+
+
+def test_history_items_carry_holdout_years_and_universe_flags(client, history):
+    items = client.get("/backtests", headers=auth(history.alice)).json()["items"]
+    fields = {i["name"]: (i["holdout_years"], i["biased"], i["custom"]) for i in items}
+    assert fields["SPY_TLT 60/40"] == (2, False, True)
+    assert fields["Mega-cap momentum"] == (None, True, False)
+    assert fields["Trend 200d, multi-asset"] == (None, False, False)
+
+
+def test_history_shows_only_the_callers_runs(client, history):
+    body = client.get("/backtests", params={"q": "trend"}, headers=auth(history.bob)).json()
+    assert ([item["name"] for item in body["items"]], body["total"]) == (
+        ["Trend 200d, multi-asset"],
+        1,
+    )
+
+
+def test_history_rejects_an_unknown_verdict_filter(client, history):
+    r = client.get("/backtests", params={"verdict": "best"}, headers=auth(history.alice))
+    assert r.status_code == 422
 
 
 VERDICT_KEYS = {
@@ -119,7 +349,7 @@ def test_backtest_report_carries_a_risk_adjusted_verdict(client, db):
     report = created.json()["report"]
     assert_well_formed_verdict(report["verdict"], report["summary"], report["benchmark"]["summary"])
 
-    listed = client.get("/backtests", headers=auth(token)).json()
+    listed = client.get("/backtests", headers=auth(token)).json()["items"]
     assert listed[0]["verdict"] == report["verdict"]
 
 
@@ -138,7 +368,7 @@ def test_backtest_saved_before_the_verdict_still_shows_one(client, db):
 
     report = client.get(f"/backtests/{backtest_id}", headers=auth(token)).json()["report"]
     assert_well_formed_verdict(report["verdict"], report["summary"], report["benchmark"]["summary"])
-    listed = client.get("/backtests", headers=auth(token)).json()
+    listed = client.get("/backtests", headers=auth(token)).json()["items"]
     assert listed[0]["verdict"] == report["verdict"]
 
 
@@ -200,7 +430,7 @@ def test_invalid_holdout_is_422(client, db):
     assert "at least one year in-sample" in too_long.text
     zero = client.post("/backtests", json={**BACKTEST, "holdout_years": 0}, headers=auth(token))
     assert zero.status_code == 422
-    assert client.get("/backtests", headers=auth(token)).json() == []
+    assert client.get("/backtests", headers=auth(token)).json() == {"items": [], "total": 0}
 
 
 def test_request_level_422_messages_read_without_pydantics_prefix(client, db):
@@ -470,7 +700,7 @@ def test_old_scale_backtest_reruns_identically_after_the_migration(client, db, o
     )
     shown = client.get(f"/backtests/{backtest_id}", headers=auth(token)).json()["report"]
     assert shown["config"]["legacy_risk_level"] == 3
-    [listed] = client.get("/backtests", headers=auth(token)).json()
+    [listed] = client.get("/backtests", headers=auth(token)).json()["items"]
     assert (listed["risk_level"], listed["legacy_risk_level"]) == (3, 3)
 
     # Re-running its request reproduces the original result, still marked legacy.
@@ -479,7 +709,7 @@ def test_old_scale_backtest_reruns_identically_after_the_migration(client, db, o
     report = rerun.json()["report"]
     assert report["summary"] == migrated["report"]["summary"]
     assert report["config"]["legacy_risk_level"] == 3
-    newest = client.get("/backtests", headers=auth(token)).json()[0]
+    newest = client.get("/backtests", headers=auth(token)).json()["items"][0]
     assert newest["legacy_risk_level"] == 3
 
 
@@ -488,7 +718,7 @@ def test_new_backtests_carry_no_legacy_marker(client, db):
     created = client.post("/backtests", json={**BACKTEST, "risk_level": 10}, headers=auth(token))
     assert created.status_code == 201, created.text
     assert created.json()["report"]["config"]["legacy_risk_level"] is None
-    [listed] = client.get("/backtests", headers=auth(token)).json()
+    [listed] = client.get("/backtests", headers=auth(token)).json()["items"]
     assert (listed["risk_level"], listed["legacy_risk_level"]) == (10, None)
 
 
