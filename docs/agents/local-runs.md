@@ -8,13 +8,19 @@ on the maintainer's Windows machine. The commands are in `AGENTS.md` and the REA
 - **`uv` installed with winget isn't on Git Bash's `PATH`.** Prepend its folder under
   `%LOCALAPPDATA%\Microsoft\WinGet\Packages\astral-sh.uv_*`.
 - **`pnpm` may not be installed, and Node 26 has no Corepack.** `npx -y pnpm@10 <command>` runs the
-  same major CI pins. The Supabase CLI isn't on `PATH` either: after `npx -y pnpm@10 install` at the
-  repository root, run it as `npx -y pnpm@10 exec supabase <command>`.
+  same major CI pins, and reuses a `node_modules` that pnpm 10 installed: `npx -y pnpm@10 test` and
+  `npx -y pnpm@10 build` in `web/` run without reinstalling. The Supabase CLI isn't on `PATH`
+  either: after `npx -y pnpm@10 install` at the repository root, run it as
+  `npx -y pnpm@10 exec supabase <command>`.
 - **`pnpm install` can stop with `ERR_PNPM_ABORTED_REMOVE_MODULES_DIR_NO_TTY`**, in `web/` or at the
   root, when the existing `node_modules` came from another pnpm major or store: with no terminal,
   pnpm can't ask before purging it. `npx -y pnpm@10 install --frozen-lockfile
   --config.confirm-modules-purge=false` reinstalls. `node_modules` is regenerable; the never-remove
   list in `docs/agents/workspace.md` holds it only because it is slow to rebuild.
+- **Docker Desktop may not be running when a session starts.** `docker` then fails with `failed to
+  connect to the docker API at npipe:////./pipe/dockerDesktopLinuxEngine`. Start
+  `C:\Program Files\Docker\Docker\Docker Desktop.exe` and wait until `docker info` succeeds (about
+  30 seconds). The throwaway test Postgres below and the local Supabase stack both need it.
 
 ## Tests
 
@@ -57,9 +63,10 @@ on the maintainer's Windows machine. The commands are in `AGENTS.md` and the REA
 - **The local API takes browser calls from `http://localhost:5173` only** (`CORS_ORIGINS` in
   `api/.env.example`). To run the production build against it, stop the dev server and run
   `pnpm preview --port 5173 --strictPort`; on preview's own port every API call fails CORS.
-- **Stopping a background shell that ran `pnpm dev` or `pnpm preview` can leave its `node` (Vite)
-  child running and holding the port**, so a later `--strictPort` run on 5173 fails. Find the
-  holder with `netstat -ano | grep :5173` and stop that process.
+- **Stopping a background shell that ran a server can leave the server running and holding its
+  port.** After `pnpm dev` or `pnpm preview`, its `node` (Vite) child keeps 5173, so a later
+  `--strictPort` run there fails; after `uv run uvicorn …`, its `python.exe` keeps 8000. Find the
+  holder with `netstat -ano | grep :5173` (or `:8000`) and stop that process.
 
 ## Scripts that read values
 
