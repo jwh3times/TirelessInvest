@@ -1,9 +1,45 @@
+// A saved backtest's result page (#142), at its own address. Its header names the run and its
+// settings and holds the result's actions: Copy link now; Add to compare (#147) and Duplicate &
+// edit (#143) join it later.
 import { useQuery } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
+import { LinkIcon } from "../components/icons";
 import { Results } from "../components/Results";
 import { api } from "../lib/api";
-import { dateTime, riskLevelLabel } from "../lib/format";
-import type { BacktestRecord } from "../lib/types";
+import { ago, dateTime } from "../lib/format";
+import { configPills } from "../lib/resultView";
+import type { BacktestRecord, Catalog } from "../lib/types";
+
+/** Copies the result's address, then says so (or that it couldn't) for a few seconds. */
+function CopyLink({ id }: { id: string }) {
+  const [status, setStatus] = useState<"copied" | "failed" | null>(null);
+  useEffect(() => {
+    if (!status) return;
+    const t = setTimeout(() => setStatus(null), 4000);
+    return () => clearTimeout(t);
+  }, [status]);
+  const url = `${window.location.origin}/backtests/${id}`;
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(url);
+      setStatus("copied");
+    } catch {
+      setStatus("failed");
+    }
+  };
+  return (
+    <span className="copy-link">
+      <button type="button" className="ghost" onClick={copy}>
+        <LinkIcon size={16} /> Copy link
+      </button>
+      <span role="status" className="small sec">
+        {status === "copied" && "Link copied"}
+        {status === "failed" && "Couldn't copy: the link is this page's address"}
+      </span>
+    </span>
+  );
+}
 
 export function BacktestPage() {
   const { id } = useParams();
@@ -11,19 +47,31 @@ export function BacktestPage() {
     queryKey: ["backtests", id],
     queryFn: () => api<BacktestRecord>(`/backtests/${id}`),
   });
+  // Only for the pills' names: until it loads, or if it fails, they show the saved keys.
+  const catalog = useQuery({ queryKey: ["catalog"], queryFn: () => api<Catalog>("/catalog") });
   if (q.isLoading) return <p className="muted">Loading…</p>;
   if (q.error) return <p className="error">{q.error.message}</p>;
-  const { report, name, created_at } = q.data!;
-  const c = report.config;
+  const { report, name, created_at, duration_ms } = q.data!;
+  const pills = configPills(report, catalog.data);
   return (
-    <div className="narrow">
-      <p><Link to="/lab/history">← History</Link></p>
-      <h2>{name || c.strategy}</h2>
-      <p className="muted">
-        {c.strategy} · {c.symbols.join(", ")} · {c.start_date} → {c.end_date} · rebalance{" "}
-        {c.rebalance} · risk level{" "}
-        {riskLevelLabel(c.risk_level, c.legacy_risk_level)} · run {dateTime(created_at)}
-      </p>
+    <div className="result-page">
+      <section className="result-header">
+        <div className="result-title">
+          {/* The phone board's back button; on a desktop the Lab tab leads back. */}
+          <Link to="/lab/history" className="back-link phone-only">← History</Link>
+          <span className="tile-label" title={dateTime(created_at)}>
+            Backtest · saved {ago(created_at)} · ran in {(duration_ms / 1000).toFixed(1)} s
+          </span>
+          {/* An h2, as on every page: on a phone the top bar holds the h1. */}
+          <h2>{name || pills[0]}</h2>
+          <ul className="pills" aria-label="Settings">
+            {pills.map((p, i) => <li key={i} className="pill">{p}</li>)}
+          </ul>
+        </div>
+        <div className="result-actions">
+          <CopyLink id={q.data!.id} />
+        </div>
+      </section>
       <Results report={report} />
     </div>
   );

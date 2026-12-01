@@ -60,3 +60,16 @@ export const SearchIcon = ({ size }: IconProps) => (
 export const ChevronIcon = ({ size }: IconProps) => (
   <Icon size={size}><path d="m9 6 6 6-6 6" /></Icon>
 );
+
+export const WarningIcon = ({ size }: IconProps) => (
+  <Icon size={size}>
+    <path d="M12 9v4M12 17h.01M10.3 3.9 2 18a2 2 0 0 0 1.7 3h16.6a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z" />
+  </Icon>
+);
+
+export const LinkIcon = ({ size }: IconProps) => (
+  <Icon size={size}>
+    <path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7" />
+    <path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7" />
+  </Icon>
+);
