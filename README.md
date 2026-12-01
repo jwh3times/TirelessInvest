@@ -33,11 +33,11 @@ with simply buying and holding an index fund under the same costs.
     ([PRD §6.4](docs/PRD.md#64-running-a-backtest)). With no volatility a Sharpe ratio is
     undefined, and the report says no comparison is possible.
   - A **data window** on every report: the first and last dates the backtest had prices for,
-    which can start later than the requested date. Under the verdict, the results page says
-    "Tested only from … to …: this period has no long bear market." when the window spans neither
-    the 2000–02 nor the 2008–09 bear market in full (peak to trough, by month), and otherwise
-    states the dates tested. Backtests saved before the window existed get it from their stored
-    dates.
+    which can start later than the requested date. Beside the verdict, with the run's other
+    warnings, the results page says "Tested only from … to …: this period has no long bear
+    market." when the window spans neither the 2000–02 nor the 2008–09 bear market in full (peak
+    to trough, by month), and otherwise states the dates tested. Backtests saved before the window
+    existed get it from their stored dates.
   - An optional **holdout**: the last N whole years before the end date, reported beside the
     in-sample years before them. The simulation still runs once, straight through. Each part gets
     its own metrics and verdict against the benchmark over its own dates, and the holdout is
