@@ -141,6 +141,21 @@ describe("the metrics table", () => {
     expect(row(r, "Worst month")).toMatchObject({ strategy: "-4.1%", benchmark: "-20.0%" });
   });
 
+  it("starts the benchmark's first month from its first value when the series opens with gaps", () => {
+    const r = report({
+      monthly_returns: [{ month: "2020-01", return: 0.02 }],
+      series: {
+        // SPY has no value for the first two days, then 100, 110 by January's end (+10%) and
+        // 88 by February's (-20%).
+        dates: ["2020-01-02", "2020-01-03", "2020-01-06", "2020-01-31", "2020-02-28"],
+        benchmark: [null, null, 100, 110, 88],
+        equity: [], drawdown: [], benchmark_drawdown: [], exposure: [],
+      },
+    });
+    expect(row(r, "Best month")).toMatchObject({ benchmark: "+10.0%" });
+    expect(row(r, "Worst month")).toMatchObject({ benchmark: "-20.0%" });
+  });
+
   it("lists every measure the engine saves, in the design's order", () => {
     expect(metricRows(report()).map((m) => m.label)).toEqual([
       "Total return",
