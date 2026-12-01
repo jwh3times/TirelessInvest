@@ -53,6 +53,10 @@ export const SystemIcon = ({ size }: IconProps) => (
   <Icon size={size}><rect x="3" y="4" width="18" height="12" rx="2" /><path d="M8 20h8M12 16v4" /></Icon>
 );
 
+export const SearchIcon = ({ size }: IconProps) => (
+  <Icon size={size}><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></Icon>
+);
+
 export const ChevronIcon = ({ size }: IconProps) => (
   <Icon size={size}><path d="m9 6 6 6-6 6" /></Icon>
 );

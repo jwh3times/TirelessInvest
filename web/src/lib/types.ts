@@ -152,8 +152,29 @@ export interface BacktestListItem {
   starting_cash: string;
   risk_level: number;
   legacy_risk_level: number | null;
+  /** The last N years reported separately; null for a run with no holdout. */
+  holdout_years: number | null;
+  /** On a survivorship-biased preset universe: never ranked, and never badged better or worse. */
+  biased: boolean;
+  /** On the user's own symbol list rather than a preset. */
+  custom: boolean;
   summary: Metrics;
   verdict: Verdict;
+}
+
+/** One page of the caller's backtests, newest first, with how many match the filters. */
+export interface BacktestPage {
+  items: BacktestListItem[];
+  total: number;
+}
+
+/** History's filters, as the list endpoint and the page's URL take them. */
+export interface HistoryFilters {
+  q?: string;
+  strategy?: string;
+  /** A preset universe's key, or "custom". */
+  universe?: string;
+  verdict?: "better" | "worse";
 }
 
 export interface AdminUser {
