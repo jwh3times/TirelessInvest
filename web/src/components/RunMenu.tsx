@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef } from "react";
 import { Link } from "react-router-dom";
+import { duplicateLink } from "../lib/labPrefill";
 import { MoreIcon } from "./icons";
 
 interface Props {
@@ -9,7 +10,7 @@ interface Props {
   onDelete: () => void;
 }
 
-/** A saved run's ⋯ menu: Open and Delete (Duplicate and Compare join with #143 and #147).
+/** A saved run's ⋯ menu: Open, Duplicate & edit and Delete (Compare joins with #147).
  *  It is a popover, so it sits in the top layer above the table's scroll box instead of being
  *  clipped by it, and the browser closes it on Escape or a click outside. */
 export function RunMenu({ id, name, busy, onDelete }: Props) {
@@ -52,6 +53,7 @@ export function RunMenu({ id, name, busy, onDelete }: Props) {
       </button>
       <div ref={menu} id={menuId} popover="auto" className="row-menu card">
         <Link to={`/backtests/${id}`} className="menu-item">Open</Link>
+        <Link to={duplicateLink(id)} className="menu-item">Duplicate &amp; edit</Link>
         <button type="button" className="menu-item menu-danger" disabled={busy} onClick={() => {
           menu.current?.hidePopover();
           onDelete();
