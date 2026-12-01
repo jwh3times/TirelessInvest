@@ -221,7 +221,7 @@ def history(db) -> History:
         ({"q": "_"}, {"SPY_TLT 60/40"}),
         ({"q": "%"}, set()),
         # An unnamed run is found by the strategy label shown in its place, a named one isn't.
-        ({"q": "reversion"}, {None}),
+        ({"q": "REVERSION"}, {None}),
         ({"q": "trend following"}, set()),
         ({"strategy": "momentum"}, {"Momentum top 3 sectors", "Mega-cap momentum"}),
         ({"universe": "us_sectors"}, {"Momentum top 3 sectors"}),

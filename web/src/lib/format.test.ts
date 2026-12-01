@@ -11,7 +11,9 @@ describe("how long ago a run was", () => {
   it.each([
     ["just now", 30_000],
     ["1m ago", MIN],
+    ["1m ago", 90_000],
     ["5m ago", 5 * MIN],
+    ["1h ago", HOUR],
     ["2h ago", 2 * HOUR + 59 * MIN],
     ["1d ago", DAY],
     ["6d ago", 6 * DAY + 23 * HOUR],
