@@ -61,6 +61,12 @@ with simply buying and holding an index fund under the same costs.
   reproduces its result, and show as "old 1–5 scale".
 - **Universes:** S&P 500 ETF; large/mid/small-cap ETFs; multi-asset; sectors; and a
   deliberately labelled *survivorship-biased* list of today's mega caps.
+- **Saved runs:** every finished backtest is saved to the user's History (`/lab/history`) and
+  opens on its own result page (`/backtests/:id`). **Duplicate & edit**, on the result page or in
+  History's ⋯ menu, opens New backtest at `/lab?from=<id>` with that run's whole configuration,
+  so running it unchanged sends the same request, old 1–5 dial settings included. A link can also
+  preselect a strategy and a universe (`/lab?strategy=<key>&universe=<preset key or custom>`); a
+  value the catalogue doesn't know, or the user can't use, falls back to the default with a note.
 - **Accounts and roles:** Supabase Auth, invite-only. The owner invites people from Supabase,
   and each sets a password on first arrival. One admin, set from the command line. New users
   get the default permissions.
