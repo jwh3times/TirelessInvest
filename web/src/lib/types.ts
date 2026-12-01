@@ -61,10 +61,24 @@ export interface BacktestRequest {
   risk_level: number;
   /** Set on backtests saved on the old 1–5 dial; their explicit `risk` holds that level's settings. */
   legacy_risk_level?: number | null;
+  /** Explicit risk settings, which override `risk_level`. */
+  risk?: RiskSettings | null;
   costs: { fee_bps: number; slippage_bps: number };
+  /** Skip trades smaller than this fraction of equity; the API defaults it. */
+  rebalance_threshold?: number;
   benchmark: string;
   /** Report the last N years separately, as a holdout. */
   holdout_years?: number | null;
+}
+
+/** A run's configuration as its report saves it: the request the API ran, with the rebalance and
+ *  risk settings it resolved and the universe's symbols. The universe keeps both keys, one null. */
+export interface RunConfig
+  extends Omit<BacktestRequest, "name" | "universe" | "rebalance" | "risk"> {
+  universe: { preset?: string | null; symbols?: string[] | null };
+  rebalance: Rebalance;
+  risk: RiskSettings;
+  symbols: string[];
 }
 
 export type Metrics = Record<string, number | null>;
@@ -99,7 +113,7 @@ export interface HoldoutSection {
 }
 
 export interface Report {
-  config: BacktestRequest & { rebalance: Rebalance; risk: RiskSettings; symbols: string[] };
+  config: RunConfig;
   summary: Metrics;
   benchmark: { symbol: string; summary: Metrics };
   verdict: Verdict;

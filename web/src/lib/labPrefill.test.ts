@@ -1,0 +1,359 @@
+import { describe, expect, it } from "vitest";
+import {
+  defaultForm,
+  holdoutChoices,
+  prefillFromQuery,
+  prefillFromRun,
+  toRequest,
+} from "./labPrefill";
+import type { Catalog, RiskSettings, RunConfig } from "./types";
+
+const risk = (max: number, vol: number | null, cash = 0): RiskSettings => ({
+  max_position_weight: max,
+  target_volatility: vol,
+  vol_lookback_days: 63,
+  cash_buffer: cash,
+});
+
+// The catalogue as the API serves it, trimmed to what the form reads.
+const catalog: Catalog = {
+  strategies: [
+    {
+      key: "fixed_weights",
+      label: "Fixed allocation",
+      description: "Hold a fixed mix.",
+      default_rebalance: "never",
+      params_schema: {
+        properties: {
+          weights: { anyOf: [{ type: "object" }, { type: "null" }], title: "Weights" },
+        },
+      },
+      available: true,
+    },
+    {
+      key: "momentum",
+      label: "Momentum rotation",
+      description: "Hold the top N.",
+      default_rebalance: "monthly",
+      params_schema: {
+        properties: {
+          lookback_days: { type: "integer", default: 252, title: "Lookback Days" },
+          top_n: { type: "integer", default: 3, title: "Top N" },
+          absolute_filter: { type: "boolean", default: true, title: "Absolute Filter" },
+        },
+      },
+      available: true,
+    },
+    {
+      key: "sma_trend",
+      label: "Trend following",
+      description: "Hold while above the average.",
+      default_rebalance: "monthly",
+      params_schema: {
+        properties: { sma_days: { type: "integer", default: 200, title: "Sma Days" } },
+      },
+      available: true,
+    },
+    {
+      key: "mean_reversion",
+      label: "Mean reversion",
+      description: "Buy pullbacks.",
+      default_rebalance: "weekly",
+      params_schema: { properties: { hold_n: { type: "integer", default: 3 } } },
+      available: false,
+    },
+  ],
+  universes: [
+    { key: "us_index", label: "S&P 500 index fund", description: "", symbols: ["SPY"],
+      survivorship_biased: false },
+    { key: "multi_asset", label: "Multi-asset", description: "", symbols: ["SPY", "TLT", "GLD"],
+      survivorship_biased: false },
+    { key: "us_sectors", label: "US sectors", description: "", symbols: ["XLB", "XLK"],
+      survivorship_biased: false },
+    { key: "mega_caps_today", label: "Today's mega caps", description: "",
+      symbols: ["AAPL", "MSFT"], survivorship_biased: true },
+  ],
+  risk_levels: [
+    { level: 1, label: "Preservation", settings: risk(0.2, 0.04, 0.1) },
+    { level: 2, label: "Preservation", settings: risk(0.25, 0.06, 0.05) },
+    { level: 3, label: "Conservative", settings: risk(0.3, 0.08) },
+    { level: 4, label: "Conservative", settings: risk(0.35, 0.1) },
+    { level: 5, label: "Moderate", settings: risk(0.4, 0.12) },
+    { level: 6, label: "Moderate", settings: risk(0.5, 0.15) },
+    { level: 7, label: "Growth", settings: risk(0.65, 0.18) },
+    { level: 8, label: "Growth", settings: risk(0.8, 0.22) },
+    { level: 9, label: "Aggressive", settings: risk(1, 0.28) },
+    { level: 10, label: "Unconstrained", settings: risk(1, null) },
+  ],
+  default_costs: { fee_bps: 0, slippage_bps: 5 },
+};
+
+const ctx = { catalog, canUseCustomUniverse: true, today: "2026-12-01" };
+
+describe("the form's defaults", () => {
+  it("start on the first strategy you can run, multi-asset, all data to today, at risk 5", () => {
+    const form = defaultForm(ctx);
+    expect(form).toMatchObject({
+      strategy: "fixed_weights",
+      params: {},
+      universeMode: "preset",
+      preset: "multi_asset",
+      startDate: "2016-06-01",
+      endDate: "2026-12-01",
+      cash: "10000",
+      riskLevel: 5,
+      pinnedRisk: null,
+      rebalance: "never",
+      feeBps: "0",
+      slipBps: "5",
+      benchmark: "SPY",
+      holdoutYears: null,
+      name: "",
+    });
+  });
+
+  it("skip a strategy you can't run", () => {
+    const locked = {
+      ...catalog,
+      strategies: [{ ...catalog.strategies[3] }, ...catalog.strategies.slice(1, 3)],
+    };
+    expect(defaultForm({ ...ctx, catalog: locked }).strategy).toBe("momentum");
+  });
+});
+
+describe("prefilling from a link's query parameters", () => {
+  const query = (q: string) => prefillFromQuery(new URLSearchParams(q), ctx);
+
+  it("selects the strategy and the preset universe, with the strategy's own rebalance", () => {
+    const { form, notes } = query("strategy=momentum&universe=us_sectors");
+    expect(form).toMatchObject({
+      strategy: "momentum",
+      rebalance: "monthly",
+      universeMode: "preset",
+      preset: "us_sectors",
+    });
+    expect(notes).toEqual([]);
+  });
+
+  it("leaves everything else at its default", () => {
+    const { form } = query("strategy=sma_trend&universe=us_index");
+    expect({ ...form, strategy: "fixed_weights", rebalance: "never", preset: "multi_asset" })
+      .toEqual(defaultForm(ctx));
+  });
+
+  it("opens custom symbols for universe=custom, when you may use them", () => {
+    expect(query("universe=custom").form.universeMode).toBe("custom");
+  });
+
+  it("ignores keys it doesn't know", () => {
+    expect(query("risk=9&start=2020-01-01&foo=bar")).toEqual({
+      form: defaultForm(ctx),
+      notes: [],
+    });
+  });
+
+  it("falls back to the default strategy, with a note, for one you can't run", () => {
+    const { form, notes } = query("strategy=mean_reversion&universe=us_sectors");
+    expect(form.strategy).toBe("fixed_weights");
+    expect(form.rebalance).toBe("never");
+    expect(form.preset).toBe("us_sectors");
+    expect(notes).toEqual([
+      "Mean reversion isn't enabled for your account, so the form starts on Fixed allocation.",
+    ]);
+  });
+
+  it("falls back to the defaults, with notes, for a strategy or universe that doesn't exist", () => {
+    const { form, notes } = query("strategy=astrology&universe=moon_stocks");
+    expect(form).toEqual(defaultForm(ctx));
+    expect(notes).toEqual([
+      'There is no strategy "astrology", so the form starts on Fixed allocation.',
+      'There is no universe "moon_stocks", so the form starts on Multi-asset.',
+    ]);
+  });
+
+  it("falls back to the default preset, with a note, for custom symbols you may not use", () => {
+    const { form, notes } = prefillFromQuery(new URLSearchParams("universe=custom"), {
+      ...ctx,
+      canUseCustomUniverse: false,
+    });
+    expect(form.universeMode).toBe("preset");
+    expect(form.preset).toBe("multi_asset");
+    expect(notes).toEqual([
+      "Custom symbol lists aren't enabled for your account, so the form starts on Multi-asset.",
+    ]);
+  });
+});
+
+// A run's configuration as its report saves it: the request the API ran, with the rebalance and
+// risk settings it resolved and the universe's symbols.
+const saved = (over: Partial<RunConfig> = {}): RunConfig => ({
+  strategy: "momentum",
+  params: { lookback_days: 126, absolute_filter: false },
+  universe: { preset: "us_sectors", symbols: null },
+  start_date: "2018-03-01",
+  end_date: "2026-11-27",
+  starting_cash: 25000.0,
+  rebalance: "weekly",
+  risk_level: 7,
+  risk: risk(0.65, 0.18),
+  legacy_risk_level: null,
+  costs: { fee_bps: 1.5, slippage_bps: 8.0 },
+  rebalance_threshold: 0.005,
+  benchmark: "QQQ",
+  holdout_years: 2,
+  symbols: ["XLB", "XLK"],
+  ...over,
+});
+
+describe("prefilling from a past run (Duplicate & edit)", () => {
+  const rerun = (config: RunConfig) =>
+    toRequest(prefillFromRun(config, ctx).form, catalog);
+
+  it("reproduces the run's request, so rerunning it unchanged runs the same backtest", () => {
+    expect(rerun(saved())).toEqual({
+      name: null,
+      strategy: "momentum",
+      params: { lookback_days: 126, absolute_filter: false },
+      universe: { preset: "us_sectors" },
+      start_date: "2018-03-01",
+      end_date: "2026-11-27",
+      starting_cash: 25000,
+      rebalance: "weekly",
+      risk_level: 7,
+      costs: { fee_bps: 1.5, slippage_bps: 8 },
+      rebalance_threshold: 0.005,
+      benchmark: "QQQ",
+      holdout_years: 2,
+    });
+    expect(prefillFromRun(saved(), ctx).notes).toEqual([]);
+  });
+
+  it("shows the run's settings in the form's inputs", () => {
+    expect(prefillFromRun(saved(), ctx).form).toMatchObject({
+      params: { lookback_days: "126", absolute_filter: false },
+      cash: "25000",
+      feeBps: "1.5",
+      slipBps: "8",
+      riskLevel: 7,
+      pinnedRisk: null,
+    });
+  });
+
+  it("keeps a run's fixed weights and its custom symbols", () => {
+    const config = saved({
+      strategy: "fixed_weights",
+      params: { weights: { AAPL: 0.6, MSFT: 0.25, NVDA: 0.15 } },
+      universe: { preset: null, symbols: ["AAPL", "MSFT", "NVDA"] },
+      rebalance: "never",
+    });
+    const { form } = prefillFromRun(config, ctx);
+    expect(form.params.weights).toBe("AAPL:0.6, MSFT:0.25, NVDA:0.15");
+    expect(form.customSymbols).toBe("AAPL, MSFT, NVDA");
+    expect(rerun(config)).toMatchObject({
+      params: { weights: { AAPL: 0.6, MSFT: 0.25, NVDA: 0.15 } },
+      universe: { symbols: ["AAPL", "MSFT", "NVDA"] },
+    });
+  });
+
+  it("leaves out a parameter the run left at its default", () => {
+    const config = saved({ strategy: "fixed_weights", params: { weights: null }, rebalance: "never" });
+    expect(rerun(config).params).toEqual({});
+  });
+
+  it("keeps a run saved on the old 1–5 dial on its old settings, marked as legacy", () => {
+    const old = risk(0.5, 0.15);
+    const config = saved({ risk_level: 3, risk: old, legacy_risk_level: 3 });
+    expect(prefillFromRun(config, ctx).form.pinnedRisk).toEqual({ settings: old, legacyLevel: 3 });
+    expect(rerun(config)).toMatchObject({ risk_level: 3, risk: old, legacy_risk_level: 3 });
+  });
+
+  it("keeps explicit risk settings that no dial level matches", () => {
+    const own = risk(0.33, 0.09, 0.02);
+    const config = saved({ risk_level: 5, risk: own });
+    expect(prefillFromRun(config, ctx).form.pinnedRisk).toEqual({ settings: own, legacyLevel: null });
+    const request = rerun(config);
+    expect(request.risk).toEqual(own);
+    expect(request).not.toHaveProperty("legacy_risk_level");
+  });
+
+  it.each([4, 5])("keeps a %i-year holdout, which the form's choices gain", (years) => {
+    const { form } = prefillFromRun(saved({ holdout_years: years }), ctx);
+    expect(rerun(saved({ holdout_years: years })).holdout_years).toBe(years);
+    expect(holdoutChoices(form)).toEqual([null, 1, 2, 3, years]);
+  });
+
+  it("offers None and one to three years of holdout otherwise", () => {
+    expect(holdoutChoices(defaultForm(ctx))).toEqual([null, 1, 2, 3]);
+    expect(holdoutChoices(prefillFromRun(saved({ holdout_years: 2 }), ctx).form))
+      .toEqual([null, 1, 2, 3]);
+  });
+
+  it("keeps a run with no holdout, or saved before holdouts existed, without one", () => {
+    const { holdout_years: _, ...beforeHoldouts } = saved();
+    expect(rerun(beforeHoldouts as RunConfig).holdout_years).toBeNull();
+    expect(rerun(saved({ holdout_years: null })).holdout_years).toBeNull();
+  });
+
+  it("starts on the default strategy, keeping the rest, when you can't run the run's", () => {
+    const config = saved({ strategy: "mean_reversion", params: { hold_n: 5 } });
+    const { form, notes } = prefillFromRun(config, ctx);
+    expect(form).toMatchObject({
+      strategy: "fixed_weights",
+      params: {},
+      rebalance: "never",
+      preset: "us_sectors",
+      startDate: "2018-03-01",
+      riskLevel: 7,
+    });
+    expect(notes).toEqual([
+      "Mean reversion isn't enabled for your account, so the form starts on Fixed allocation.",
+    ]);
+  });
+
+  it("drops parameter keys the strategy doesn't have", () => {
+    const config = saved({ params: { lookback_days: 126, retired_knob: 3 } });
+    expect(rerun(config).params).toEqual({ lookback_days: 126 });
+  });
+
+  it("keeps an old-dial run pinned even when its settings match a level on today's dial", () => {
+    // The marker alone keeps the pin: the run is labelled "old 1–5 scale" and reruns as one.
+    const same = risk(0.3, 0.08);
+    const config = saved({ risk_level: 3, risk: same, legacy_risk_level: 3 });
+    expect(prefillFromRun(config, ctx).form.pinnedRisk).toEqual({ settings: same, legacyLevel: 3 });
+    expect(rerun(config)).toMatchObject({ risk: same, legacy_risk_level: 3 });
+  });
+
+  it.each([
+    ["the cap per symbol", risk(0.45, 0.12)],
+    ["the volatility target", risk(0.4, 0.13)],
+    ["the cash floor", risk(0.4, 0.12, 0.05)],
+    ["the volatility lookback", { ...risk(0.4, 0.12), vol_lookback_days: 21 }],
+  ])("pins settings that differ from their level's only in %s", (_, own) => {
+    expect(prefillFromRun(saved({ risk_level: 5, risk: own }), ctx).form.pinnedRisk)
+      .toEqual({ settings: own, legacyLevel: null });
+  });
+
+  it("sends no trade threshold for a run saved without one", () => {
+    const { rebalance_threshold: _, ...noThreshold } = saved();
+    expect(rerun(noThreshold as RunConfig)).not.toHaveProperty("rebalance_threshold");
+  });
+});
+
+describe("the request the form makes", () => {
+  it("leaves out a parameter input the user cleared, so the strategy's default applies", () => {
+    const form = { ...defaultForm(ctx), strategy: "momentum", params: { lookback_days: "", top_n: "4" } };
+    expect(toRequest(form, catalog).params).toEqual({ top_n: 4 });
+  });
+
+  it("sends SPY as the benchmark when the field is blank, and upper-cases a typed one", () => {
+    expect(toRequest({ ...defaultForm(ctx), benchmark: "  " }, catalog).benchmark).toBe("SPY");
+    expect(toRequest({ ...defaultForm(ctx), benchmark: " qqq " }, catalog).benchmark).toBe("QQQ");
+  });
+
+  it("reads weights given as percentages as fractions, and rejects malformed ones", () => {
+    const form = { ...defaultForm(ctx), params: { weights: "spy:60, tlt:40" } };
+    expect(toRequest(form, catalog).params).toEqual({ weights: { SPY: 0.6, TLT: 0.4 } });
+    expect(() => toRequest({ ...form, params: { weights: "SPY 60" } }, catalog))
+      .toThrow('Weights must look like "SPY:0.6, TLT:0.4" (got "SPY 60")');
+  });
+});
