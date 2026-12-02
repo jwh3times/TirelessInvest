@@ -7,7 +7,7 @@ import { useAuth } from "../lib/auth";
 import { releaseLabel } from "../lib/release";
 import { AccountMenu } from "./AccountMenu";
 import { Brand, BrandMark } from "./Brand";
-import { CompareIcon, LabIcon, MoreIcon, PlusIcon, SearchIcon } from "./icons";
+import { CompareIcon, LabIcon, MoreIcon, OverviewIcon, PlusIcon, SearchIcon } from "./icons";
 import { ThemeButton } from "./ThemeButton";
 
 interface Area {
@@ -22,6 +22,12 @@ interface BarArea extends Area {
   icon: ReactNode;
 }
 
+const OVERVIEW: BarArea = {
+  to: "/",
+  label: "Overview",
+  icon: <OverviewIcon size={22} />,
+  owns: (p) => p === "/",
+};
 const RESEARCH: BarArea = {
   to: "/research",
   label: "Research",
@@ -55,6 +61,7 @@ const MORE: BarArea = {
 
 /** The phone top bar's title for the page at `path`. */
 function pageTitle(path: string): string {
+  if (path === "/") return "Overview";
   if (path === "/research") return "Research";
   if (path === "/lab") return "New backtest";
   if (path === "/lab/history") return "History";
@@ -70,7 +77,9 @@ export function Layout() {
   const { me } = useAuth();
   const { pathname } = useLocation();
   // Hiding the Admin tab is cosmetic; the API enforces admin on every /admin call.
-  const tabs = me?.is_admin ? [RESEARCH, LAB, COMPARE, ADMIN] : [RESEARCH, LAB, COMPARE];
+  const tabs = me?.is_admin
+    ? [OVERVIEW, RESEARCH, LAB, COMPARE, ADMIN]
+    : [OVERVIEW, RESEARCH, LAB, COMPARE];
   const current = (area: Area) => (area.owns(pathname) ? "page" : undefined);
 
   return (
@@ -111,7 +120,7 @@ export function Layout() {
       </footer>
 
       <nav aria-label="Main" className="tab-bar phone-only">
-        {[RESEARCH, LAB, COMPARE, MORE].map((t) => (
+        {[OVERVIEW, RESEARCH, LAB, COMPARE, MORE].map((t) => (
           <Link key={t.to} to={t.to} aria-current={current(t)}>
             {t.icon}
             {t.label}

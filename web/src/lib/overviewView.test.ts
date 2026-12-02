@@ -1,0 +1,507 @@
+import { describe, expect, it } from "vitest";
+import { prefillFromQuery } from "./labPrefill";
+import {
+  activity,
+  dialNote,
+  leaderboard,
+  mapStartColumn,
+  researchMap,
+  riskBars,
+  roadToPaperTrading,
+} from "./overviewView";
+import type {
+  Catalog,
+  RankedRun,
+  ResearchSummary,
+  RiskSettings,
+  StrategyInfo,
+  Verdict,
+} from "./types";
+
+const risk = (max: number, vol: number | null, cash = 0): RiskSettings => ({
+  max_position_weight: max,
+  target_volatility: vol,
+  vol_lookback_days: 63,
+  cash_buffer: cash,
+});
+
+const strategy = (key: string, label: string, available = true): StrategyInfo => ({
+  key,
+  label,
+  description: "",
+  default_rebalance: "monthly",
+  params_schema: {},
+  available,
+});
+
+const universe = (key: string, label: string, survivorship_biased = false) => ({
+  key,
+  label,
+  description: "",
+  symbols: ["SPY"],
+  survivorship_biased,
+});
+
+// The catalogue as the API serves it, trimmed to what Overview reads.
+const catalog: Catalog = {
+  strategies: [
+    strategy("fixed_weights", "Fixed allocation"),
+    strategy("momentum", "Momentum rotation"),
+    strategy("mean_reversion", "Mean reversion", false),
+  ],
+  universes: [
+    universe("sp500", "S&P 500"),
+    universe("multi_asset", "Multi-asset"),
+    universe("mega_caps", "Mega caps", true),
+  ],
+  risk_levels: [
+    { level: 1, label: "Preservation", settings: risk(0.2, 0.04, 0.1) },
+    { level: 5, label: "Moderate", settings: risk(0.4, 0.12) },
+    { level: 10, label: "Unconstrained", settings: risk(1, null) },
+  ],
+  default_risk_level: 5,
+  default_costs: { fee_bps: 0, slippage_bps: 5 },
+};
+
+const noRuns: ResearchSummary = {
+  ranking: [],
+  biased: [],
+  strategies: {},
+  grid: [],
+  feed: [],
+  top_runs: [],
+  road: null,
+};
+
+const everything = { canRun: true, canUseCustomUniverse: true };
+
+describe("the research map", () => {
+  it("offers + Run on an empty cell, opening New backtest with its strategy and universe", () => {
+    const map = researchMap(noRuns, catalog, everything, false);
+    const momentum = map.rows.find((r) => r.strategy === "momentum")!;
+    const col = map.columns.findIndex((c) => c.key === "sp500");
+    const cell = momentum.cells[col];
+    expect(cell.kind).toBe("untriedRunnable");
+    const link = cell.kind === "untriedRunnable" ? cell.link : "";
+    expect(link.startsWith("/lab?")).toBe(true);
+    const ctx = { catalog, canUseCustomUniverse: true, today: "2026-12-02" };
+    const { form, notes } = prefillFromQuery(new URLSearchParams(link.slice(5)), ctx);
+    expect(notes).toEqual([]);
+    // Neither is what the form starts on by default: fixed_weights on multi_asset.
+    expect(form.strategy).toBe("momentum");
+    expect(form.preset).toBe("sp500");
+  });
+
+  const tried: ResearchSummary = {
+    ...noRuns,
+    grid: [
+      { strategy: "momentum", universe: "sp500", biased: false, runs: 3, best_sharpe_edge: 0.11 },
+      { strategy: "momentum", universe: "multi_asset", biased: false, runs: 1, best_sharpe_edge: -0.3 },
+      { strategy: "momentum", universe: "mega_caps", biased: true, runs: 2, best_sharpe_edge: 0.36 },
+      { strategy: "fixed_weights", universe: "sp500", biased: false, runs: 2, best_sharpe_edge: null },
+    ],
+  };
+  const cellAt = (map: ReturnType<typeof researchMap>, strategy: string, universe: string) =>
+    map.rows.find((r) => r.strategy === strategy)!.cells[
+      map.columns.findIndex((c) => c.key === universe)
+    ];
+
+  it("shows a tried cell's best Sharpe edge, signed, and its run count", () => {
+    const map = researchMap(tried, catalog, everything, false);
+    expect(cellAt(map, "momentum", "sp500")).toMatchObject({
+      kind: "tried",
+      edge: "+0.11",
+      runs: "3 runs",
+      tone: "better",
+    });
+    expect(cellAt(map, "momentum", "multi_asset")).toMatchObject({
+      kind: "tried",
+      edge: "-0.30",
+      runs: "1 run",
+      tone: "worse",
+    });
+  });
+
+  it("shows a dash for a tried cell none of whose runs could be compared", () => {
+    const map = researchMap(tried, catalog, everything, false);
+    expect(cellAt(map, "fixed_weights", "sp500")).toMatchObject({
+      kind: "tried",
+      edge: "–",
+      runs: "2 runs",
+      tone: "neutral",
+    });
+  });
+
+  it("shades a cell more strongly the further its edge is from zero, full at 0.4", () => {
+    const map = researchMap(tried, catalog, everything, false);
+    const strength = (u: string) => {
+      const cell = cellAt(map, "momentum", u);
+      return cell.kind === "tried" ? cell.strength : NaN;
+    };
+    expect(strength("sp500")).toBeCloseTo(0.275);
+    expect(strength("multi_asset")).toBeCloseTo(0.75);
+    const huge = researchMap(
+      { ...noRuns, grid: [{ ...tried.grid[0], best_sharpe_edge: 1.2 }] },
+      catalog,
+      everything,
+      false,
+    );
+    const cell = cellAt(huge, "momentum", "sp500");
+    expect(cell.kind === "tried" && cell.strength).toBe(1);
+  });
+
+  it("hides a biased cell's edge behind Not ranked until biased universes are included", () => {
+    const hidden = cellAt(researchMap(tried, catalog, everything, false), "momentum", "mega_caps");
+    expect(hidden).toMatchObject({ kind: "hiddenBiased", runs: "2 runs · biased" });
+    expect(JSON.stringify(hidden)).not.toContain("0.36");
+    const shown = cellAt(researchMap(tried, catalog, everything, true), "momentum", "mega_caps");
+    expect(shown).toMatchObject({ kind: "tried", edge: "+0.36", runs: "2 runs · biased", biased: true });
+  });
+
+  it("never colours a biased cell as a win or a loss, even with biased universes included", () => {
+    const shown = cellAt(researchMap(tried, catalog, everything, true), "momentum", "mega_caps");
+    expect(shown).toMatchObject({ tone: "neutral", strength: 0 });
+  });
+
+  it("marks a biased universe's column", () => {
+    const map = researchMap(noRuns, catalog, everything, false);
+    expect(map.columns.find((c) => c.key === "mega_caps")).toMatchObject({
+      label: "Mega caps · biased",
+      biased: true,
+    });
+    expect(map.columns.find((c) => c.key === "sp500")).toMatchObject({ label: "S&P 500", biased: false });
+  });
+
+  it("ends with a Custom column, holding custom-list runs and offering + Run on custom lists", () => {
+    const custom: ResearchSummary = {
+      ...noRuns,
+      grid: [{ strategy: "momentum", universe: "custom", biased: false, runs: 4, best_sharpe_edge: 0.2 }],
+    };
+    const map = researchMap(custom, catalog, everything, false);
+    expect(map.columns.map((c) => c.key)).toEqual(["sp500", "multi_asset", "mega_caps", "custom"]);
+    expect(map.columns.at(-1)).toMatchObject({ label: "Custom", biased: false });
+    expect(cellAt(map, "momentum", "custom")).toMatchObject({ kind: "tried", edge: "+0.20" });
+    const empty = cellAt(map, "fixed_weights", "custom");
+    expect(empty.kind).toBe("untriedRunnable");
+    const ctx = { catalog, canUseCustomUniverse: true, today: "2026-12-02" };
+    const link = empty.kind === "untriedRunnable" ? empty.link : "";
+    const { form } = prefillFromQuery(new URLSearchParams(link.slice(5)), ctx);
+    expect(form.universeMode).toBe("custom");
+  });
+
+  it("offers no + Run on custom lists to a user who can't use them", () => {
+    const map = researchMap(noRuns, catalog, { canRun: true, canUseCustomUniverse: false }, false);
+    expect(cellAt(map, "momentum", "custom")).toEqual({ kind: "untried" });
+    expect(cellAt(map, "momentum", "sp500").kind).toBe("untriedRunnable");
+  });
+
+  it("lists a strategy the user can't run only when they already have runs with it", () => {
+    const without = researchMap(noRuns, catalog, everything, false);
+    expect(without.rows.map((r) => r.strategy)).toEqual(["fixed_weights", "momentum"]);
+    const withRuns: ResearchSummary = {
+      ...noRuns,
+      grid: [{ strategy: "mean_reversion", universe: "sp500", biased: false, runs: 1, best_sharpe_edge: -0.25 }],
+    };
+    const map = researchMap(withRuns, catalog, everything, false);
+    expect(map.rows.map((r) => r.strategy)).toEqual(["fixed_weights", "momentum", "mean_reversion"]);
+    expect(cellAt(map, "mean_reversion", "sp500")).toMatchObject({ kind: "tried", edge: "-0.25" });
+    // Its other cells offer nothing to run.
+    expect(cellAt(map, "mean_reversion", "multi_asset")).toEqual({ kind: "untried" });
+  });
+
+  it("offers no + Run anywhere to a user who can't run backtests", () => {
+    const withRuns: ResearchSummary = {
+      ...noRuns,
+      grid: [{ strategy: "momentum", universe: "sp500", biased: false, runs: 1, best_sharpe_edge: 0.1 }],
+    };
+    const map = researchMap(withRuns, catalog, { canRun: false, canUseCustomUniverse: true }, false);
+    expect(map.rows.map((r) => r.strategy)).toEqual(["momentum"]);
+    expect(map.rows[0].cells.filter((c) => c.kind === "untriedRunnable")).toEqual([]);
+  });
+
+  it("keeps runs on a strategy or universe the catalogue no longer lists, by their keys", () => {
+    const retired: ResearchSummary = {
+      ...noRuns,
+      grid: [{ strategy: "old_strategy", universe: "old_preset", biased: false, runs: 2, best_sharpe_edge: 0.05 }],
+    };
+    const map = researchMap(retired, catalog, everything, false);
+    expect(map.columns.map((c) => c.key)).toEqual([
+      "sp500",
+      "multi_asset",
+      "mega_caps",
+      "old_preset",
+      "custom",
+    ]);
+    expect(map.rows.at(-1)).toMatchObject({ strategy: "old_strategy", label: "old_strategy" });
+    expect(cellAt(map, "old_strategy", "old_preset")).toMatchObject({ kind: "tried", edge: "+0.05" });
+    expect(cellAt(map, "old_strategy", "sp500")).toEqual({ kind: "untried" });
+    expect(cellAt(map, "momentum", "old_preset")).toEqual({ kind: "untried" });
+  });
+
+  it("opens on a phone at the universe the user has tried most strategies on", () => {
+    const map = researchMap(tried, catalog, everything, false);
+    // sp500 holds two tried strategies; multi_asset and mega_caps one each.
+    expect(map.columns[mapStartColumn(map)].key).toBe("sp500");
+    const onMulti: ResearchSummary = {
+      ...noRuns,
+      grid: [
+        { strategy: "momentum", universe: "multi_asset", biased: false, runs: 1, best_sharpe_edge: 0.1 },
+        { strategy: "fixed_weights", universe: "multi_asset", biased: false, runs: 1, best_sharpe_edge: 0 },
+        { strategy: "momentum", universe: "sp500", biased: false, runs: 5, best_sharpe_edge: 0.2 },
+      ],
+    };
+    const multi = researchMap(onMulti, catalog, everything, false);
+    expect(multi.columns[mapStartColumn(multi)].key).toBe("multi_asset");
+    // A zero edge didn't beat SPY.
+    expect(cellAt(multi, "fixed_weights", "multi_asset")).toMatchObject({ edge: "0.00", tone: "worse" });
+  });
+
+  it("opens on a phone at the first universe when nothing has been tried", () => {
+    expect(mapStartColumn(researchMap(noRuns, catalog, everything, false))).toBe(0);
+  });
+});
+
+const run = (id: string, edge: number | null, more: Partial<RankedRun> = {}): RankedRun => ({
+  id,
+  name: `Run ${id}`,
+  strategy: "momentum",
+  universe: "sp500",
+  biased: false,
+  custom: false,
+  holdout_years: null,
+  sharpe_edge: edge,
+  created_at: "2026-12-01T12:00:00Z",
+  ...more,
+});
+
+describe("the leaderboard", () => {
+  const ranked: ResearchSummary = {
+    ...noRuns,
+    ranking: [
+      run("a", 0.28),
+      run("b", 0.05, { name: null, strategy: "fixed_weights", universe: "multi_asset" }),
+      run("c", -0.04, { universe: "custom", custom: true }),
+    ],
+    biased: [run("m", 0.36, { universe: "mega_caps", biased: true })],
+  };
+
+  it("lists ranked runs in the summary's order, numbered, with their edges signed", () => {
+    const board = leaderboard(ranked, catalog, false);
+    expect(board.rows.map((r) => [r.rank, r.id, r.edge, r.tone])).toEqual([
+      ["01", "a", "+0.28", "better"],
+      ["02", "b", "+0.05", "better"],
+      ["03", "c", "-0.04", "worse"],
+    ]);
+  });
+
+  it("names each run, an unnamed one by its strategy, with its strategy and universe", () => {
+    const [a, b, c] = leaderboard(ranked, catalog, false).rows;
+    expect([a.name, a.note]).toEqual(["Run a", "Momentum rotation · S&P 500"]);
+    expect([b.name, b.note]).toEqual(["Fixed allocation", "Fixed allocation · Multi-asset"]);
+    expect(c.note).toBe("Momentum rotation · Custom universe");
+  });
+
+  it("leaves biased runs out, and says how many there are", () => {
+    const board = leaderboard(ranked, catalog, false);
+    expect(board.rows.map((r) => r.id)).not.toContain("m");
+    expect(board.biasNote).toBe("1 run on a survivorship-biased universe is not ranked.");
+    const two = leaderboard(
+      { ...ranked, biased: [...ranked.biased, run("n", 0.1, { biased: true })] },
+      catalog,
+      false,
+    );
+    expect(two.biasNote).toBe("2 runs on survivorship-biased universes are not ranked.");
+  });
+
+  it("shows biased runs after the ranking when asked, labelled and never numbered", () => {
+    const board = leaderboard(ranked, catalog, true);
+    expect(board.rows.map((r) => r.id)).toEqual(["a", "b", "c", "m"]);
+    const m = board.rows[3];
+    expect(m).toMatchObject({
+      rank: "—",
+      edge: "+0.36",
+      tone: "neutral",
+      biased: true,
+      // The label every list gives a biased run.
+      note: "Biased · not ranked",
+    });
+    expect(board.rows.filter((r) => r.biased).map((r) => r.rank)).toEqual(["—"]);
+    expect(board.biasNote).toBe("Biased runs shown beside the ranking, never ranked.");
+  });
+
+  it("has no bias note when no run is biased", () => {
+    expect(leaderboard({ ...ranked, biased: [] }, catalog, false).biasNote).toBeNull();
+  });
+
+  it("shows the top five ranked runs and says how many are ranked in all", () => {
+    const many = { ...noRuns, ranking: ["1", "2", "3", "4", "5", "6", "7"].map((id) => run(id, 0.1)) };
+    const board = leaderboard(many, catalog, false);
+    expect(board.rows.map((r) => r.rank)).toEqual(["01", "02", "03", "04", "05"]);
+    expect(board.countNote).toBe("Top 5 of 7 ranked runs.");
+    expect(leaderboard(ranked, catalog, false).countNote).toBeNull();
+    // Exactly five are all listed, so there is nothing more to count.
+    const five = { ...noRuns, ranking: many.ranking.slice(0, 5) };
+    expect(leaderboard(five, catalog, false).countNote).toBeNull();
+  });
+
+  it("colours a ranked run with a zero edge as worse, as it didn't beat SPY", () => {
+    const zero = { ...noRuns, ranking: [run("z", 0)] };
+    expect(leaderboard(zero, catalog, false).rows[0]).toMatchObject({ edge: "0.00", tone: "worse" });
+  });
+
+  it("shows every biased run when asked, however many", () => {
+    const biased = ["1", "2", "3", "4", "5", "6"].map((id) => run(`m${id}`, 0.2, { biased: true }));
+    const board = leaderboard({ ...ranked, biased }, catalog, true);
+    expect(board.rows.filter((r) => r.biased)).toHaveLength(6);
+  });
+});
+
+const verdict = (better: boolean | null): Verdict => ({
+  comparable: better != null,
+  better_risk_adjusted: better,
+  sharpe: better == null ? null : 1,
+  benchmark_sharpe: better == null ? null : 0.8,
+  cagr_difference: 0.01,
+});
+
+describe("the road to paper trading", () => {
+  const road = (sharpe_edge: number, holdout_years: number | null, holdout: Verdict | null) => ({
+    ...noRuns,
+    road: { run: { id: "a", name: "Trend 200d", }, sharpe_edge, holdout_years, holdout_verdict: holdout },
+  });
+  const done = (summary: ResearchSummary) => roadToPaperTrading(summary).steps.map((s) => s.done);
+
+  it("has four steps, every one pending with no ranked run", () => {
+    const { steps, done: count, next } = roadToPaperTrading(noRuns);
+    expect(steps.map((s) => s.title)).toEqual([
+      "Backtest beats SPY risk-adjusted",
+      "Holdout agrees",
+      "Survive 2000–02 and 2008–09",
+      "Run unattended as a paper portfolio",
+    ]);
+    expect(steps.map((s) => s.done)).toEqual([false, false, false, false]);
+    expect(count).toBe(0);
+    expect(next).toBe(steps[0]);
+    expect(steps[0].detail).toBe("No ranked run yet");
+  });
+
+  it("passes the first step when the top-ranked run beats SPY, naming it", () => {
+    const { steps } = roadToPaperTrading(road(0.28, null, null));
+    expect(steps.map((s) => s.done)).toEqual([true, false, false, false]);
+    expect(steps[0].detail).toBe("Trend 200d · Sharpe edge +0.28");
+    expect(steps[1].detail).toBe("Rerun it with a holdout to test it on years it never saw");
+  });
+
+  it("passes the holdout step only when the holdout was also better risk-adjusted", () => {
+    const agrees = roadToPaperTrading(road(0.28, 2, verdict(true)));
+    expect(agrees.steps.map((s) => s.done)).toEqual([true, true, false, false]);
+    expect(agrees.done).toBe(2);
+    expect(agrees.steps[1].detail).toBe("Last 2 years, never tuned on");
+    expect(agrees.next).toBe(agrees.steps[2]);
+    expect(roadToPaperTrading(road(0.28, 1, verdict(true))).steps[1].detail).toBe(
+      "Last year, never tuned on",
+    );
+
+    const disagrees = roadToPaperTrading(road(0.28, 1, verdict(false)));
+    expect(disagrees.steps.map((s) => s.done)).toEqual([true, false, false, false]);
+    expect(disagrees.steps[1].detail).toBe("The last year, held out, was worse risk-adjusted");
+
+    expect(done(road(0.28, 3, verdict(null)))).toEqual([true, false, false, false]);
+  });
+
+  it("passes nothing when even the top-ranked run trails SPY, whatever its holdout", () => {
+    const behind = roadToPaperTrading(road(-0.04, 2, verdict(true)));
+    expect(behind.steps.map((s) => s.done)).toEqual([false, false, false, false]);
+    expect(behind.steps[0].detail).toBe("Your top-ranked run, Trend 200d, trails SPY (-0.04)");
+    // A zero edge is not a win either.
+    expect(done(road(0, 2, verdict(true)))).toEqual([false, false, false, false]);
+  });
+
+  it("names an unnamed top run as your top-ranked run", () => {
+    const unnamed = { ...noRuns, road: { ...road(0.1, null, null).road, run: { id: "a", name: null } } };
+    expect(roadToPaperTrading(unnamed).steps[0].detail).toBe("Your top-ranked run · Sharpe edge +0.10");
+  });
+});
+
+describe("the activity feed", () => {
+  const now = Date.parse("2026-12-02T12:00:00Z");
+  const item = (id: string, v: Verdict, more: Partial<RankedRun> = {}, holdout: Verdict | null = null) => ({
+    ...run(id, null, more),
+    verdict: v,
+    holdout_verdict: holdout,
+  });
+
+  it("lists each recent run with its verdict, how long ago, and its holdout's verdict", () => {
+    const summary = {
+      ...noRuns,
+      feed: [
+        item("a", verdict(true), { holdout_years: 2, created_at: "2026-12-02T10:00:00Z" }, verdict(false)),
+        item("b", verdict(false), { name: null, created_at: "2026-11-29T12:00:00Z" }),
+      ],
+    };
+    expect(activity(summary, catalog, now)).toEqual([
+      {
+        id: "a",
+        name: "Run a",
+        badge: { kind: "better", text: "Better risk-adjusted" },
+        holdout: "2-year holdout: worse risk-adjusted",
+        when: "2h ago",
+      },
+      {
+        id: "b",
+        name: "Momentum rotation",
+        badge: { kind: "worse", text: "Worse risk-adjusted" },
+        holdout: null,
+        when: "3d ago",
+      },
+    ]);
+  });
+
+  it("never badges a biased run better or worse, nor its holdout", () => {
+    const summary = {
+      ...noRuns,
+      feed: [item("m", verdict(true), { biased: true, holdout_years: 1 }, verdict(true))],
+    };
+    const [m] = activity(summary, catalog, now);
+    expect(m.badge).toEqual({ kind: "biased", text: "Biased · not ranked" });
+    expect(m.holdout).toBe("1-year holdout");
+  });
+
+  it("says when a run or its holdout couldn't be compared", () => {
+    const summary = {
+      ...noRuns,
+      feed: [item("n", verdict(null), { holdout_years: 3 }, verdict(null))],
+    };
+    const [n] = activity(summary, catalog, now);
+    expect(n.badge.kind).toBe("not_comparable");
+    expect(n.holdout).toBe("3-year holdout: not comparable");
+  });
+});
+
+describe("the risk dial's bars", () => {
+  it("draw each level's volatility target against the highest, marking the default", () => {
+    const bars = riskBars(catalog);
+    expect(bars[0].height).toBeCloseTo(1 / 3);
+    expect(bars).toEqual([
+      { level: 1, height: bars[0].height, isDefault: false, noTarget: false, label: "Level 1: 4% a year" },
+      { level: 5, height: 1, isDefault: true, noTarget: false, label: "Level 5 (default): 12% a year" },
+      { level: 10, height: 1, isDefault: false, noTarget: true, label: "Level 10: no volatility target" },
+    ]);
+  });
+
+  it("mark the default the catalogue names", () => {
+    const bars = riskBars({ ...catalog, default_risk_level: 1 });
+    expect(bars.filter((b) => b.isDefault).map((b) => b.level)).toEqual([1]);
+  });
+
+  it("are explained by what the default level caps and aims for", () => {
+    expect(dialNote(catalog)).toBe(
+      "Bar height is the volatility target. Level 5 (marked) is the default: it caps each " +
+        "symbol at 40% and aims for 12% a year. It limits exposure; it is not a loss limit.",
+    );
+    expect(dialNote({ ...catalog, default_risk_level: 10 })).toBe(
+      "Bar height is the volatility target. Level 10 (marked) is the default: it caps each " +
+        "symbol at 100%, with no volatility target. It limits exposure; it is not a loss limit.",
+    );
+  });
+});

@@ -13,10 +13,13 @@ export interface RunLabels {
 
 type Labelled = Pick<BacktestListItem, "verdict" | "biased" | "custom">;
 
+/** What every list says of a biased run in place of a verdict. */
+export const BIASED_LABEL = "Biased · not ranked";
+
 const BADGE_TEXT: Record<BadgeKind, string> = {
   better: "Better risk-adjusted",
   worse: "Worse risk-adjusted",
-  biased: "Biased · not ranked",
+  biased: BIASED_LABEL,
   not_comparable: "Not comparable",
 };
 

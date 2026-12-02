@@ -138,9 +138,10 @@ function applyUniverse(
 /** New backtest, prefilled from a saved run: Duplicate & edit. */
 export const duplicateLink = (id: string) => `/lab?from=${encodeURIComponent(id)}`;
 
-/** New backtest with a strategy selected: the query `prefillFromQuery` reads. */
-export const newBacktestLink = (strategy: string) =>
-  `/lab?${new URLSearchParams({ strategy })}`;
+/** New backtest with a strategy selected, and a universe (a preset's key, or `custom`) when one is
+ *  given: the query `prefillFromQuery` reads. */
+export const newBacktestLink = (strategy: string, universe?: string) =>
+  `/lab?${new URLSearchParams(universe ? { strategy, universe } : { strategy })}`;
 
 /** A link's `strategy` and `universe` (a preset's key, or `custom`); other keys are ignored. */
 export function prefillFromQuery(query: URLSearchParams, ctx: PrefillContext): Prefill {
