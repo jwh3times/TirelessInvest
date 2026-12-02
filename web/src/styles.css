@@ -579,3 +579,50 @@ button.link.small { min-height: 0; padding: 0; }
   gap: 4px; font-size: 14px; }
 .overrides li { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
 .overrides select { width: auto; }
+
+/* Research (#145), after the Research board. */
+.research { display: flex; flex-direction: column; gap: 18px; }
+.research-intro { margin: 0; font-size: 14px; max-width: 680px; }
+.research-tabs { display: flex; background: var(--pnl); border: 1px solid var(--bd);
+  border-radius: 12px; padding: 4px; }
+.research-tabs button { min-height: 40px; padding: 0 16px; border: 0; border-radius: 9px;
+  background: transparent; color: var(--sec); }
+.research-tabs button[aria-selected="true"] { background: var(--pnl2); color: var(--tx); }
+.research-grid { display: grid; gap: 16px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); }
+.research-grid.universes { grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); }
+.research-card { display: flex; flex-direction: column; gap: 14px; padding: 20px; }
+.research-card.biased { border-color: var(--warnBd); }
+.research-card h2 { margin: 0; font-size: 18px; font-weight: 600; }
+.research-card p { margin: 0; font-size: 14px; line-height: 1.5; }
+.research-card-head { display: flex; justify-content: space-between; gap: 10px;
+  align-items: flex-start; }
+.research-card-head > div { display: flex; flex-direction: column; gap: 4px; }
+.research-card-head .mono { font-size: 12px; }
+.pill-warn { background: var(--warnBg); color: var(--bmTx); }
+.research-bias-pill { align-self: flex-start; }
+.symbol-chips { list-style: none; margin: 0; padding: 0; display: flex; gap: 6px; flex-wrap: wrap; }
+.sym { font: 500 12px var(--mono); padding: 3px 7px; border-radius: 6px; background: var(--pnl2);
+  color: var(--tx2); }
+.research-figures { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px;
+  margin: 0; border-top: 1px solid var(--ln); padding-top: 14px; }
+.research-figures dd { margin: 2px 0 0; font-size: 18px; font-weight: 600; }
+.secondary-link { align-self: flex-start; min-height: 44px; display: inline-flex; align-items: center;
+  padding: 0 16px; border-radius: 10px; border: 1px solid var(--bd); background: var(--pnl2);
+  color: var(--tx); text-decoration: none; font-weight: 600; font-size: 14px; }
+.secondary-link:hover { border-color: var(--acc); }
+.research-card p.research-note { font-size: 13px; color: var(--warnTx); background: var(--warnBg);
+  border: 1px solid var(--warnBd); border-radius: 10px; padding: 8px 10px; }
+.research-summary-error { margin: 0 0 12px; }
+.research-dial { display: flex; flex-direction: column; gap: 14px; padding: 20px; }
+.research-dial h2 { margin: 0 0 4px; font-size: 18px; font-weight: 600; }
+.research-dial p { margin: 0; }
+.research-dial tr.default-level td { background: color-mix(in srgb, var(--acc) 10%, transparent); }
+@media (max-width: 759px) {
+  .research-tabs { width: 100%; box-sizing: border-box; }
+  .research-tabs button { flex: 1; padding: 0 8px; }
+  .research-card, .research-dial { padding: 16px; }
+  .research-dial th .phone-only { display: inline !important; }
+  .research-dial .table th, .research-dial .table td { padding: 10px 4px; }
+  .research-dial .table td { font-size: 13px; }
+}

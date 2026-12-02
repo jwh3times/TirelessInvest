@@ -79,6 +79,18 @@ with simply buying and holding an index fund under the same costs.
   by side, and settings that differ are marked. Runs on different benchmarks can't be compared.
   Runs arrive from History's ticks or ⋯ menu, or a result page's **Add to compare**, which, like
   Compare's **+ Add from History**, opens History with those runs ticked.
+- **Research:** at `/research`, the first tab in the desktop header and the phone's bottom bar.
+  Its Strategies, Universes and Risk dial tabs come from the live catalogue (`GET /catalog`, which
+  also names the dial's default level, the one New backtest starts on), and the open tab is kept
+  in the address (`?tab=universes`, `?tab=risk`). Each strategy card lists its parameters'
+  defaults and the user's record with it: their runs, the best Sharpe edge and how many ranked
+  runs beat SPY. A strategy the user can't run, because a flag keeps it from them or they lack
+  `backtest:run`, says "Not enabled for you"; the others link to New backtest with that strategy
+  selected. The record comes from `GET /backtests/summary`, which reads all of the caller's own
+  runs and [ranks](GLOSSARY.md) them by each run's own whole-period Sharpe edge (a holdout run's
+  included), not Compare's shared dates. It also returns the survivorship-biased runs beside the
+  ranking, a strategy-by-universe grid with custom lists in one column, the five newest runs with
+  their verdicts, the two top-ranked runs, and the top-ranked run's Sharpe edge and holdout.
 - **Accounts and roles:** Supabase Auth, invite-only. The owner invites people from Supabase,
   and each sets a password on first arrival. One admin, set from the command line. New users
   get the default permissions.

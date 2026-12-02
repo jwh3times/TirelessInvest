@@ -17,11 +17,9 @@ import {
   removeRun,
 } from "../lib/compareUrl";
 import { compareMetricRows, rankLabels, settingRows } from "../lib/compareView";
-import type { Tone } from "../lib/resultView";
+import { TONE_CLASS } from "../lib/resultView";
 import { labelRun } from "../lib/runLabel";
 import type { BacktestRecord, Catalog, Comparison, ComparedRun } from "../lib/types";
-
-const TONE_CLASS: Record<Tone, string> = { better: "edge-up", worse: "edge-down", neutral: "" };
 
 const comparePath = (ids: string[]) =>
   `/backtests/compare?${ids.map((id) => `ids=${encodeURIComponent(id)}`).join("&")}`;

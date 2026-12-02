@@ -5,6 +5,9 @@ import type { Catalog, Report, RunConfig, StrategyInfo } from "./types";
 
 export type Tone = "better" | "worse" | "neutral";
 
+/** The class that colours a figure of each tone. */
+export const TONE_CLASS: Record<Tone, string> = { better: "edge-up", worse: "edge-down", neutral: "" };
+
 export interface MetricRow {
   label: string;
   strategy: string;

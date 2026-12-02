@@ -14,7 +14,6 @@ import type {
 /** The start of the stored price data, as the "All data" chip uses it. */
 export const ALL_DATA_START = "2016-06-01";
 const DEFAULT_PRESET = "multi_asset";
-const DEFAULT_RISK_LEVEL = 5;
 const DEFAULT_SYMBOLS = "AAPL, MSFT, NVDA";
 
 /** The form's values, as its inputs hold them. */
@@ -58,8 +57,8 @@ export function defaultForm({ catalog, today }: PrefillContext): LabForm {
   const preset = catalog.universes.some((u) => u.key === DEFAULT_PRESET)
     ? DEFAULT_PRESET
     : catalog.universes[0].key;
-  const riskLevel = catalog.risk_levels.some((r) => r.level === DEFAULT_RISK_LEVEL)
-    ? DEFAULT_RISK_LEVEL
+  const riskLevel = catalog.risk_levels.some((r) => r.level === catalog.default_risk_level)
+    ? catalog.default_risk_level
     : catalog.risk_levels[0].level;
   return {
     strategy: strategy.key,
@@ -138,6 +137,10 @@ function applyUniverse(
 
 /** New backtest, prefilled from a saved run: Duplicate & edit. */
 export const duplicateLink = (id: string) => `/lab?from=${encodeURIComponent(id)}`;
+
+/** New backtest with a strategy selected: the query `prefillFromQuery` reads. */
+export const newBacktestLink = (strategy: string) =>
+  `/lab?${new URLSearchParams({ strategy })}`;
 
 /** A link's `strategy` and `universe` (a preset's key, or `custom`); other keys are ignored. */
 export function prefillFromQuery(query: URLSearchParams, ctx: PrefillContext): Prefill {
