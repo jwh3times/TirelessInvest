@@ -1,5 +1,5 @@
-import { useState, type FormEvent } from "react";
-import { AuthShell } from "../components/AuthShell";
+import { useId, useState, type FormEvent } from "react";
+import { AuthError, AuthShell } from "../components/AuthShell";
 import { setPassword, useAuth } from "../lib/auth";
 import { supabase } from "../lib/supabase";
 
@@ -11,6 +11,8 @@ export function SetPasswordPage() {
   const [confirm, setConfirm] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const hintId = useId();
+  const email = session?.user.email;
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -27,22 +29,31 @@ export function SetPasswordPage() {
 
   return (
     <AuthShell onSubmit={submit}>
-      <h1>Welcome to TirelessInvest</h1>
-      <p className="muted">
-        Choose a password for {session?.user.email ?? "your account"}. You'll use it to sign in
-        from now on.
-      </p>
-      <label>
-        New password
-        <input
-          type="password"
-          autoComplete="new-password"
-          required
-          minLength={8}
-          value={password}
-          onChange={(e) => setPasswordValue(e.target.value)}
-        />
-      </label>
+      <div className="auth-head">
+        <span className="auth-eyebrow">Invitation accepted</span>
+        <h2>Welcome to TirelessInvest</h2>
+        <p>
+          Choose a password for{" "}
+          {email ? <span className="mono auth-email">{email}</span> : "your account"}. You'll use it
+          to sign in from now on.
+        </p>
+      </div>
+      <AuthError message={error} />
+      <div className="auth-field">
+        <label>
+          New password
+          <input
+            type="password"
+            autoComplete="new-password"
+            required
+            minLength={8}
+            aria-describedby={hintId}
+            value={password}
+            onChange={(e) => setPasswordValue(e.target.value)}
+          />
+        </label>
+        <span id={hintId} className="hint">At least 8 characters</span>
+      </div>
       <label>
         Confirm password
         <input
@@ -54,11 +65,10 @@ export function SetPasswordPage() {
           onChange={(e) => setConfirm(e.target.value)}
         />
       </label>
-      {error && <p className="error">{error}</p>}
-      <button type="submit" disabled={busy}>
+      <button type="submit" className="auth-submit" disabled={busy}>
         Set password and continue
       </button>
-      <button type="button" className="link" onClick={() => supabase.auth.signOut()}>
+      <button type="button" className="link auth-out" onClick={() => supabase.auth.signOut()}>
         Not you? Sign out
       </button>
     </AuthShell>
