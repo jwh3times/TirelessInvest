@@ -5,7 +5,7 @@ from __future__ import annotations
 import math
 import shutil
 from dataclasses import dataclass
-from datetime import date
+from datetime import UTC, date, datetime
 
 import pandas as pd
 import psycopg
@@ -72,6 +72,27 @@ def test_new_user_receives_default_permissions(client, db, invited):
     me = client.get("/me", headers=auth(token)).json()
     assert me["permissions"] == ["backtest:run"]
     assert me["flags"] == {"live_trading": False, "strategy.mean_reversion": False}
+
+
+def test_me_reports_when_the_account_was_created_and_its_saved_backtests(client, db):
+    """Account's profile reads both from /me. The count is the caller's own runs only, so a user
+    with none reads 0 while another user has some."""
+    alice_id, alice = make_user(db)
+    bob_id, bob = make_user(db)
+    alice_joined = datetime(2026, 11, 12, 9, 30, tzinfo=UTC)
+    bob_joined = datetime(2026, 11, 20, 18, 5, tzinfo=UTC)
+    for user_id, joined in ((alice_id, alice_joined), (bob_id, bob_joined)):
+        db.execute("update auth.users set created_at = %s where id = %s", (joined, user_id))
+    save_run(db, alice_id, "first", sharpe=0.8)
+    save_run(db, alice_id, "second", sharpe=0.4)
+
+    me = client.get("/me", headers=auth(alice)).json()
+    assert datetime.fromisoformat(me["created_at"]) == alice_joined
+    assert me["backtest_count"] == 2
+
+    me = client.get("/me", headers=auth(bob)).json()
+    assert datetime.fromisoformat(me["created_at"]) == bob_joined
+    assert me["backtest_count"] == 0
 
 
 def test_backtest_lifecycle_and_isolation(client, db):

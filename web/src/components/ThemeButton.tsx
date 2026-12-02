@@ -29,6 +29,35 @@ export function ThemeButton() {
   );
 }
 
+/** Account's Appearance picker: each choice as a card with a preview of the look it gives. It
+ * shares the saved choice with the theme button, so changing either changes both. The radios are
+ * real inputs, so arrow keys move between them. */
+export function ThemePicker({ labelledBy }: { labelledBy: string }) {
+  const { preference, setPreference } = useTheme();
+  const name = useId();
+  return (
+    <div className="theme-picker" role="radiogroup" aria-labelledby={labelledBy}>
+      {ORDER.map((p) => (
+        <label key={p} className="theme-option">
+          <input
+            type="radio"
+            className="sr-only"
+            name={name}
+            value={p}
+            checked={preference === p}
+            onChange={() => setPreference(p)}
+          />
+          <span className={`theme-preview ${p}`} aria-hidden="true" />
+          <span className="theme-option-name">
+            {NAMES[p]}
+            <span className="theme-tick" aria-hidden="true">{preference === p ? "✓" : ""}</span>
+          </span>
+        </label>
+      ))}
+    </div>
+  );
+}
+
 /** The three choices side by side under a label, for the account menu and the More page. */
 export function ThemeChoice({ label }: { label: string }) {
   const { preference, setPreference } = useTheme();

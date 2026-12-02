@@ -1,5 +1,5 @@
 import type { Session, User } from "@supabase/supabase-js";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { queryOptions, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { api } from "./api";
 import { supabase } from "./supabase";
@@ -36,15 +36,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => data.subscription.unsubscribe();
   }, [queryClient]);
 
-  const meQuery = useQuery({
-    queryKey: ["me", session?.user.id],
-    queryFn: () => api<Me>("/me"),
-    enabled: !!session,
-  });
+  const me = useQuery(meQuery(session?.user.id));
 
   return (
     <AuthContext.Provider
-      value={{ session, loading, me: meQuery.data, meError: meQuery.error }}
+      value={{ session, loading, me: me.data, meError: me.error }}
     >
       {children}
     </AuthContext.Provider>
@@ -52,6 +48,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 }
 
 export const useAuth = () => useContext(AuthContext);
+
+/** The signed-in user's `/me`. A page that shows a figure from it that changes as the user works,
+ * such as Account's saved-backtest count, observes it itself, which refetches it on every visit. */
+export const meQuery = (userId: string | undefined) =>
+  queryOptions({ queryKey: ["me", userId], queryFn: () => api<Me>("/me"), enabled: !!userId });
 
 // The user_metadata key setPassword writes along with the password.
 const PASSWORD_SET_FLAG = "password_set";

@@ -6,6 +6,10 @@ export interface Me {
   is_admin: boolean;
   permissions: string[];
   flags: Record<string, boolean>;
+  /** When the account was created, as an ISO timestamp. */
+  created_at: string;
+  /** How many backtests the user has saved. */
+  backtest_count: number;
 }
 
 export interface JsonSchemaProp {
