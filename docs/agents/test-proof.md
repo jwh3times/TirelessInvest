@@ -20,11 +20,14 @@ a development machine are in `docs/agents/local-runs.md`.
     `TEST_DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:55432/postgres uv run --no-sync pytest "<file>::<name>"`.
 - repo root: `scripts/*.test.mjs`, node's runner. One file: `node --test <file>`; one test:
   `node --test --test-name-pattern="<name>" <file>`. Worktree: link `node_modules`.
-- `web/`: `src/**/*.test.ts`, Vitest, for the pure logic modules (no React, no network). Run the
-  binary directly, from `web/`: `pnpm exec` can try to install into a linked `node_modules` and
-  fail before Vitest starts, which reads as a red. One file: `node_modules/.bin/vitest run <file>`;
-  one test: `node_modules/.bin/vitest run <file> -t "<describe> > <it>"` (Vitest joins the titles
-  with ` > `), or `-t "<it>"` alone, which matches as a substring. Count: the closing `Tests`
+- `web/`: `src/**/*.test.ts`, Vitest, for the pure logic modules (no React, no network). Run
+  Vitest's entry script with `node`, from `web/`: `pnpm exec` can try to install into a linked
+  `node_modules` and fail before Vitest starts, and in a worktree under Git Bash's `/tmp` the
+  `node_modules/.bin/vitest` shim hands Node a `C:\tmp\…` path and fails with
+  `MODULE_NOT_FOUND`; either reads as a red. One file:
+  `node node_modules/vitest/vitest.mjs run <file>`; one test:
+  `node node_modules/vitest/vitest.mjs run <file> -t "<describe> > <it>"` (Vitest joins the
+  titles with ` > `), or `-t "<it>"` alone, which matches as a substring. Count: the closing `Tests`
   line. A `-t` that matches nothing still exits 0, with every test `skipped` and no `passed`; read
   that as `zero-match`. Worktree: link `web/node_modules`. Pages, components and theming have no
   tests; their check is the `pnpm build` typecheck and bundle.
