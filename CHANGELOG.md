@@ -18,6 +18,61 @@ version with no section of its own (0.7.4, 0.7.5 and 0.7.10): its changes are in
 
 No unreleased changes.
 
+## [0.8.2] - 2026-12-01
+
+### Added
+
+- Duplicate & edit, on a result page and in History's ⋯ menu, opens New backtest filled with
+  that run's whole configuration. Run unchanged, it gives the same result: a run saved on the
+  old 1–5 risk dial keeps its old settings, and a 4- or 5-year holdout stays selectable.
+- A link to New backtest can choose its strategy and universe (`/lab?strategy=…&universe=…`).
+  A strategy you can't run, or one that doesn't exist, falls back to the default, and the page
+  says so.
+- "Last time with this strategy" shows your newest run with the chosen strategy and its Sharpe
+  edge.
+- ⌘↵ (Ctrl ↵ off a Mac) runs the backtest.
+
+### Changed
+
+- New backtest follows the Night Desk design. Strategies and universes are cards, with a strategy
+  that needs a flag shown as locked and a survivorship-biased universe marked as never ranked.
+  Start chips include "All data", the holdout is None or one to three years, and the risk level
+  shows its cap per symbol, volatility target and cash floor. Advanced shows a one-line summary
+  while it is closed. A panel beside the form sums up the run you're about to test.
+- On a phone, New backtest is one list of choices that opens a section at a time, with deposit
+  presets, and a Run button stays at the bottom of the screen.
+- A finished run opens its own result page. New backtest no longer shows the result below the
+  form, or the introduction it showed before the first run.
+
+## [0.8.1] - 2026-12-01
+
+### Added
+
+- A result page shows growth against SPY on a linear or log scale, with the holdout years shaded,
+  and the drawdown and the share of money invested under it.
+- A rolling 12-month return against SPY, saying in how many windows the strategy was ahead.
+- Every chart on the result page has a table view, the phone's monthly heat map included.
+- A full Strategy / SPY / Δ table: total return, CAGR, volatility, Sharpe, Sortino, max drawdown,
+  drawdown duration, Calmar, beta, alpha, correlation, best and worst month, costs and turnover.
+  Each difference is marked better or worse for the strategy.
+- The in-sample and holdout Sharpe side by side, with one line on whether the two periods agree,
+  and every figure for both periods one click away.
+- Holdings at the end as weight bars, with their shares and value one tap away.
+- Copy link copies the address of a saved result and says when it has.
+- On a phone, the result page opens with headline tiles, shows one chart at a time under tabs, and
+  folds the full metrics away under "All metrics"; tapping a month in the heat map reads its
+  return.
+
+### Changed
+
+- The result page follows the Night Desk design. Its headline says what the starting money became
+  against SPY, its verdict sits beside the data-window notice and every warning, and its trades
+  are in a section that opens on request.
+- A result's settings show as pills under its name: the strategy, its parameters, the universe by
+  name and size (a custom list by its first five symbols), the rebalance, the risk level, the
+  costs, the holdout and any benchmark other than SPY. The requested start and end dates are no
+  longer repeated there; the dates actually tested show beside the verdict.
+
 ## [0.8.0] - 2026-11-30
 
 ### Added

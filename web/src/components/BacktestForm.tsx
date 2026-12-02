@@ -1,338 +1,620 @@
-import { useEffect, useMemo, useState, type FormEvent } from "react";
-import type { BacktestRequest, Catalog, JsonSchemaProp, Rebalance } from "../lib/types";
+// New backtest (#143), after the Lab boards. On a desktop: numbered panels for the strategy, the
+// universe, the period and money, and the risk dial, then Advanced, beside an aside that sums up
+// the run and holds the Run button. On a phone: the same choices as one accordion, with a Run bar
+// at the bottom. Both edit one set of values, whose starting point lib/labPrefill.ts builds.
+import { useQuery } from "@tanstack/react-query";
+import { type FormEvent, type KeyboardEvent, type ReactNode, useId, useRef, useState } from "react";
+import { Link } from "react-router-dom";
+import { api } from "../lib/api";
+import { ago, money, riskLevelLabel, signedNum } from "../lib/format";
+import {
+  ALL_DATA_START,
+  baseType,
+  benchmarkSymbol,
+  holdoutChoices,
+  type LabForm,
+  paramProps,
+  toRequest,
+} from "../lib/labPrefill";
+import { labelRun, sharpeEdge } from "../lib/runLabel";
+import type {
+  BacktestPage,
+  BacktestRequest,
+  Catalog,
+  Rebalance,
+  RiskSettings,
+  StrategyInfo,
+  UniverseInfo,
+} from "../lib/types";
+import { useIsPhone } from "./useIsPhone";
 
-const today = () => new Date().toISOString().slice(0, 10);
-const yearsAgo = (n: number) => {
-  const d = new Date();
-  d.setFullYear(d.getFullYear() - n);
-  return d.toISOString().slice(0, 10);
-};
 const REBALANCE: Rebalance[] = ["never", "daily", "weekly", "monthly", "quarterly"];
+const DEPOSITS = [1_000, 10_000, 100_000];
+const IS_MAC = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
+const RUN_SHORTCUT = IS_MAC ? "⌘↵" : "Ctrl ↵";
 
 interface Props {
   catalog: Catalog;
+  initial: LabForm;
+  /** Today, as `YYYY-MM-DD`, for the period chips. */
+  today: string;
   canUseCustomUniverse: boolean;
   busy: boolean;
+  /** The last run's error, shown by the Run button. */
+  error: string | null;
   onSubmit: (req: BacktestRequest) => void;
 }
 
-/** Resolve `anyOf: [X, null]` (Optional fields) to X. */
-function baseType(prop: JsonSchemaProp): string | undefined {
-  if (prop.type) return prop.type;
-  return prop.anyOf?.find((p) => p.type !== "null")?.type;
+/** `today` less `n` years, as `YYYY-MM-DD`. */
+function yearsBefore(today: string, n: number): string {
+  const d = new Date(`${today}T00:00:00Z`);
+  d.setUTCFullYear(d.getUTCFullYear() - n);
+  return d.toISOString().slice(0, 10);
 }
 
-function parseWeights(text: string): Record<string, number> | null {
-  const trimmed = text.trim();
-  if (!trimmed) return null;
-  const out: Record<string, number> = {};
-  for (const part of trimmed.split(",")) {
-    const [sym, w] = part.split(":").map((s) => s.trim());
-    if (!sym || w === undefined || Number.isNaN(Number(w))) {
-      throw new Error(`Weights must look like "SPY:0.6, TLT:0.4" (got "${part.trim()}")`);
-    }
-    out[sym.toUpperCase()] = Number(w) > 1 ? Number(w) / 100 : Number(w);
-  }
-  return out;
+const pctOf = (v: number) => `${Math.round(v * 100)}%`;
+const holdoutLabel = (years: number | null) =>
+  years == null ? "None" : `${years} year${years === 1 ? "" : "s"}`;
+
+/** A universe's symbols, shortened on its card past nine. */
+function shortSymbols(u: UniverseInfo): string {
+  if (u.symbols.length <= 9) return u.symbols.join(" ");
+  return `${u.symbols.slice(0, 6).join(" ")} … +${u.symbols.length - 6}`;
 }
 
-export function BacktestForm({ catalog, canUseCustomUniverse, busy, onSubmit }: Props) {
-  const firstAvailable = catalog.strategies.find((s) => s.available) ?? catalog.strategies[0];
-  const [strategyKey, setStrategyKey] = useState(firstAvailable.key);
-  const strategy = catalog.strategies.find((s) => s.key === strategyKey)!;
-
-  const [params, setParams] = useState<Record<string, string | boolean>>({});
-  const [universeMode, setUniverseMode] = useState<"preset" | "custom">("preset");
-  const [preset, setPreset] = useState("multi_asset");
-  const [customSymbols, setCustomSymbols] = useState("AAPL, MSFT, NVDA");
-  const [startDate, setStartDate] = useState("2016-06-01");
-  const [endDate, setEndDate] = useState(today());
-  const [cash, setCash] = useState("10000");
-  const [riskLevel, setRiskLevel] = useState(5);
-  const [rebalance, setRebalance] = useState<Rebalance>(strategy.default_rebalance);
-  const [feeBps, setFeeBps] = useState(String(catalog.default_costs.fee_bps));
-  const [slipBps, setSlipBps] = useState(String(catalog.default_costs.slippage_bps));
-  const [benchmark, setBenchmark] = useState("SPY");
-  const [holdoutYears, setHoldoutYears] = useState("");
-  const [name, setName] = useState("");
+export function BacktestForm(props: Props) {
+  const { catalog, initial, today, canUseCustomUniverse, busy, error, onSubmit } = props;
+  const [form, setForm] = useState(initial);
   const [formError, setFormError] = useState<string | null>(null);
+  const formRef = useRef<HTMLFormElement>(null);
+  const formId = useId();
+  const isPhone = useIsPhone();
+  const set = (patch: Partial<LabForm>) => setForm((f) => ({ ...f, ...patch }));
 
-  const paramProps = useMemo(
-    () => Object.entries(strategy.params_schema.properties ?? {}),
-    [strategy],
+  const strategy = catalog.strategies.find((s) => s.key === form.strategy)!;
+  const universe = catalog.universes.find((u) => u.key === form.preset);
+  const level = catalog.risk_levels.find((r) => r.level === form.riskLevel);
+  const riskSettings = form.pinnedRisk?.settings ?? level?.settings;
+  const dial = dialHeading(form, level?.label ?? "");
+  const riskName = dial.number === "–" ? dial.label : `${dial.number} · ${dial.label}`;
+  const benchmark = benchmarkSymbol(form);
+  const universeName =
+    form.universeMode === "custom" ? "your own symbols" : (universe?.label ?? form.preset);
+  const biased = form.universeMode === "preset" && !!universe?.survivorship_biased;
+  const fee = Number(form.feeBps) || 0;
+  const slip = Number(form.slipBps) || 0;
+  // Each board's one line: the desktop's splits fee and slippage, the phone's totals them.
+  const advancedSummary = isPhone
+    ? `${form.rebalance} · ${fee + slip} bps · ${benchmark}`
+    : `${form.rebalance} · ${fee} + ${slip} bps · ${benchmark}`;
+  // The pinned settings' level on today's dial, for leaving the pin without moving the slider.
+  const riskSlider = (
+    <input id={`${formId}-risk`} type="range" min={1} max={catalog.risk_levels.length}
+      value={form.riskLevel} onChange={(e) => pickRisk(Number(e.target.value))}
+      aria-valuetext={form.pinnedRisk ? riskName : `${form.riskLevel} · ${level?.label ?? ""}`} />
+  );
+  const pinnedNote = form.pinnedRisk && (
+    <p className="small sec">
+      These are the run's own risk settings, kept so it reruns unchanged. Move the dial, or{" "}
+      <button type="button" className="link small" onClick={() => pickRisk(form.riskLevel)}>
+        use level {form.riskLevel} · {level?.label}
+      </button>{" "}
+      on today's dial instead.
+    </p>
   );
 
-  // Reset strategy-specific inputs when the strategy changes.
-  useEffect(() => {
-    setParams({});
-    setRebalance(strategy.default_rebalance);
-  }, [strategy]);
-
-  const universe = catalog.universes.find((u) => u.key === preset);
-  const risk = catalog.risk_levels.find((r) => r.level === riskLevel)!;
+  const pickStrategy = (s: StrategyInfo) => {
+    if (!s.available || s.key === form.strategy) return;
+    set({ strategy: s.key, params: {}, rebalance: s.default_rebalance });
+  };
+  const pickRisk = (riskLevel: number) => set({ riskLevel, pinnedRisk: null });
 
   function submit(e: FormEvent) {
     e.preventDefault();
     setFormError(null);
     try {
-      const builtParams: Record<string, unknown> = {};
-      for (const [key, prop] of paramProps) {
-        const raw = params[key];
-        if (raw === undefined || raw === "") continue;
-        const type = baseType(prop);
-        if (type === "object") builtParams[key] = parseWeights(String(raw));
-        else if (type === "boolean") builtParams[key] = raw;
-        else builtParams[key] = Number(raw);
-      }
-      onSubmit({
-        name: name.trim() || null,
-        strategy: strategyKey,
-        params: builtParams,
-        universe:
-          universeMode === "preset"
-            ? { preset }
-            : { symbols: customSymbols.split(/[\s,]+/).filter(Boolean) },
-        start_date: startDate,
-        end_date: endDate,
-        starting_cash: Number(cash),
-        rebalance,
-        risk_level: riskLevel,
-        costs: { fee_bps: Number(feeBps), slippage_bps: Number(slipBps) },
-        benchmark: benchmark.trim().toUpperCase() || "SPY",
-        holdout_years: holdoutYears.trim() ? Number(holdoutYears) : null,
-      });
+      onSubmit(toRequest(form, catalog));
     } catch (err) {
       setFormError((err as Error).message);
     }
   }
 
-  return (
-    <form className="card form" onSubmit={submit}>
-      <h2>New backtest</h2>
+  // ⌘↵ (Ctrl ↵ off a Mac) runs the backtest from anywhere in the form.
+  function onKeyDown(e: KeyboardEvent) {
+    if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && !busy && strategy.available) {
+      e.preventDefault();
+      formRef.current?.requestSubmit();
+    }
+  }
 
+  const params = paramProps(strategy).length > 0 && (
+    <StrategyParams strategy={strategy} values={form.params}
+      onChange={(params) => set({ params })} />
+  );
+  const customSymbols = (
+    <label>
+      Symbols (comma or space separated, up to 50)
+      <input className="mono" value={form.customSymbols}
+        onChange={(e) => set({ customSymbols: e.target.value })} />
+      <span className="hint">
+        Picking stocks you know did well is survivorship bias. Expect flattering results.
+      </span>
+    </label>
+  );
+  const runButton = (
+    <button type="submit" form={formId} className="run-button"
+      disabled={busy || !strategy.available} aria-keyshortcuts="Meta+Enter Control+Enter">
+      {busy ? "Running…" : "Run backtest"}
+      {/* A phone has no keyboard to press it on, and its board shows none. */}
+      {!busy && !isPhone && <span className="mono shortcut" aria-hidden="true">{RUN_SHORTCUT}</span>}
+    </button>
+  );
+  const errors = (formError || error) && <p className="error" role="alert">{formError ?? error}</p>;
+
+  if (isPhone) {
+    const periodChoices = [
+      { label: "Last year", start: yearsBefore(today, 1) },
+      { label: "Last 3 years", start: yearsBefore(today, 3) },
+      { label: "Last 5 years", start: yearsBefore(today, 5) },
+      { label: `${ALL_DATA_START} → today`, note: "all data", start: ALL_DATA_START },
+    ];
+    const period =
+      periodChoices.find((p) => p.start === form.startDate && form.endDate === today)?.label ??
+      `${form.startDate} → ${form.endDate === today ? "today" : form.endDate}`;
+    return (
+      <form ref={formRef} id={formId} className="lab-phone" onSubmit={submit} onKeyDown={onKeyDown}>
+        <div className="card accordion">
+          <Section n={1} title="Strategy" value={strategy.label} openFirst>
+            {(close) =>
+              catalog.strategies.map((s) => (
+                <Option key={s.key} pressed={s.key === form.strategy} disabled={!s.available}
+                  note={s.available ? s.default_rebalance : "locked"} warn={!s.available}
+                  onClick={() => { pickStrategy(s); close(); }}>
+                  {s.label}
+                </Option>
+              ))
+            }
+          </Section>
+          <Section n={2} title="What to invest in"
+            value={form.universeMode === "custom" ? "Custom symbols" : (universe?.label ?? form.preset)}>
+            {(close) => (
+              <>
+                {catalog.universes.map((u) => (
+                  <Option key={u.key} pressed={form.universeMode === "preset" && u.key === form.preset}
+                    note={u.survivorship_biased ? "biased" : String(u.symbols.length)}
+                    warn={u.survivorship_biased}
+                    onClick={() => { set({ universeMode: "preset", preset: u.key }); close(); }}>
+                    {u.label}
+                  </Option>
+                ))}
+                {canUseCustomUniverse && (
+                  <Option pressed={form.universeMode === "custom"} note="your list"
+                    onClick={() => set({ universeMode: "custom" })}>
+                    Custom symbols
+                  </Option>
+                )}
+                {form.universeMode === "custom" && customSymbols}
+              </>
+            )}
+          </Section>
+          <Section n={3} title="Period" value={period}>
+            {(close) => (
+              <>
+                {periodChoices.map((p) => (
+                  <Option key={p.label} note={p.note}
+                    pressed={p.start === form.startDate && form.endDate === today}
+                    onClick={() => { set({ startDate: p.start, endDate: today }); close(); }}>
+                    {p.label}
+                  </Option>
+                ))}
+                <div className="field-grid">
+                  <label>Start<input type="date" value={form.startDate}
+                    onChange={(e) => set({ startDate: e.target.value })} /></label>
+                  <label>End<input type="date" value={form.endDate}
+                    onChange={(e) => set({ endDate: e.target.value })} /></label>
+                </div>
+                <HoldoutSelect form={form} onChange={(holdoutYears) => set({ holdoutYears })} />
+              </>
+            )}
+          </Section>
+          <Section n={4} title="Simulated deposit" value={money(Number(form.cash) || 0)}>
+            {(close) => (
+              <>
+                {DEPOSITS.map((d) => (
+                  <Option key={d} pressed={Number(form.cash) === d}
+                    onClick={() => { set({ cash: String(d) }); close(); }}>
+                    {money(d)}
+                  </Option>
+                ))}
+                <label>Other amount (USD)<input type="number" min={100} step={100}
+                  value={form.cash} onChange={(e) => set({ cash: e.target.value })} /></label>
+              </>
+            )}
+          </Section>
+        </div>
+
+        <div className="card risk-compact">
+          <div className="spread">
+            <label htmlFor={`${formId}-risk`} className="tile-label">Risk level</label>
+            <span><span className="mono risk-number">{dial.number}</span>{" "}
+              <strong>· {dial.label}</strong></span>
+          </div>
+          {riskSlider}
+          {riskSettings && (
+            <span className="small sec">
+              Max {pctOf(riskSettings.max_position_weight)} per symbol · volatility target{" "}
+              {riskSettings.target_volatility ? `${pctOf(riskSettings.target_volatility)}/yr` : "none"}
+              {riskSettings.cash_buffer ? ` · ${pctOf(riskSettings.cash_buffer)} in cash` : ""}.
+              Not a loss limit.
+            </span>
+          )}
+          {pinnedNote}
+        </div>
+
+        <details className="card advanced">
+          <summary><span>Advanced</span><span className="mono small muted">{advancedSummary}</span></summary>
+          {params}
+          <AdvancedFields form={form} strategy={strategy} set={set} />
+        </details>
+
+        {biased && (
+          <p className="warning small">
+            {universe!.label} are today's winners, picked with hindsight. The result is labelled
+            and never ranked.
+          </p>
+        )}
+        <p className="small sec lab-phone-note">
+          Compared with buying and holding {benchmark} under the
+          same costs.
+          {form.holdoutYears ? ` Last ${holdoutLabel(form.holdoutYears).toLowerCase()} held out.` : ""}
+        </p>
+        <div className="run-bar">
+          {errors}
+          {runButton}
+        </div>
+      </form>
+    );
+  }
+
+  const chips = [
+    { label: "1 year ago", start: yearsBefore(today, 1) },
+    { label: "3 years", start: yearsBefore(today, 3) },
+    { label: "5 years", start: yearsBefore(today, 5) },
+    { label: `All data · ${ALL_DATA_START}`, start: ALL_DATA_START },
+  ];
+  const maxVol = Math.max(...catalog.risk_levels.map((r) => r.settings.target_volatility ?? 0));
+
+  return (
+    // ⌘↵ works from the aside too, where the Run button is.
+    <div className="lab" onKeyDown={onKeyDown}>
+      <form ref={formRef} id={formId} className="lab-form" onSubmit={submit}>
+        <fieldset className="card lab-panel">
+          <legend><Step n={1} />Strategy</legend>
+          <div className="option-cards strategies">
+            {catalog.strategies.map((s) => (
+              <button key={s.key} type="button" className="option-card" disabled={!s.available}
+                aria-pressed={s.key === form.strategy} onClick={() => pickStrategy(s)}>
+                <span className="spread"><strong>{s.label}</strong>
+                  <span className="mono small muted">{s.default_rebalance}</span></span>
+                <span className="small sec">{s.description}</span>
+                {!s.available && <span className="small card-warn">Locked · needs flag</span>}
+              </button>
+            ))}
+          </div>
+          {params && (
+            <div className="lab-params">
+              <span className="tile-label">Parameters · {strategy.label}</span>
+              {params}
+            </div>
+          )}
+        </fieldset>
+
+        <fieldset className="card lab-panel">
+          <legend><Step n={2} />What to invest in</legend>
+          {canUseCustomUniverse && (
+            <div className="chips universe-mode" role="group" aria-label="Universe type">
+              <button type="button" className="chip-toggle" aria-pressed={form.universeMode === "preset"}
+                onClick={() => set({ universeMode: "preset" })}>Preset</button>
+              <button type="button" className="chip-toggle" aria-pressed={form.universeMode === "custom"}
+                onClick={() => set({ universeMode: "custom" })}>Custom symbols</button>
+            </div>
+          )}
+          {form.universeMode === "preset" ? (
+            <div className="option-cards universes">
+              {catalog.universes.map((u) => (
+                <button key={u.key} type="button" className="option-card"
+                  aria-pressed={u.key === form.preset} onClick={() => set({ preset: u.key })}>
+                  <span className="spread"><strong>{u.label}</strong>
+                    <span className="mono small muted">{u.symbols.length}</span></span>
+                  <span className="mono symbols">{shortSymbols(u)}</span>
+                  {u.survivorship_biased && (
+                    <span className="small card-warn">Survivorship-biased · never ranked</span>
+                  )}
+                </button>
+              ))}
+            </div>
+          ) : (
+            customSymbols
+          )}
+        </fieldset>
+
+        <fieldset className="card lab-panel">
+          <legend><Step n={3} />Period and money</legend>
+          <div className="field-grid">
+            <label>Start<input type="date" value={form.startDate}
+              onChange={(e) => set({ startDate: e.target.value })} /></label>
+            <label>End<input type="date" value={form.endDate}
+              onChange={(e) => set({ endDate: e.target.value })} /></label>
+            <label>Simulated deposit (USD)<input type="number" min={100} step={100} value={form.cash}
+              onChange={(e) => set({ cash: e.target.value })} /></label>
+            <HoldoutSelect form={form} onChange={(holdoutYears) => set({ holdoutYears })} />
+          </div>
+          <div className="chips start-chips" role="group" aria-label="Start">
+            <span className="small muted" aria-hidden="true">Start</span>
+            {chips.map((c) => (
+              <button key={c.label} type="button" className="chip-toggle"
+                aria-pressed={c.start === form.startDate && form.endDate === today}
+                onClick={() => set({ startDate: c.start, endDate: today })}>
+                {c.label}
+              </button>
+            ))}
+          </div>
+        </fieldset>
+
+        <fieldset className="card lab-panel">
+          <legend><Step n={4} />Risk</legend>
+          <div className="spread risk-head">
+            <label htmlFor={`${formId}-risk`}>Risk level</label>
+            <span><span className="mono risk-number">{dial.number}</span>{" "}
+              <strong>· {dial.label}</strong></span>
+          </div>
+          {riskSlider}
+          <div className="dial-bars" aria-hidden="true"
+            style={{ gridTemplateColumns: `repeat(${catalog.risk_levels.length}, minmax(0, 1fr))` }}>
+            {catalog.risk_levels.map((r) => (
+              <span key={r.level} className={
+                form.pinnedRisk ? "" : r.level === form.riskLevel ? "current" : r.level < form.riskLevel ? "below" : ""
+              } style={{ height: `${Math.round(((r.settings.target_volatility ?? maxVol * 1.2) / (maxVol * 1.2)) * 100)}%` }} />
+            ))}
+          </div>
+          {riskSettings && <RiskTable settings={riskSettings} />}
+          {pinnedNote}
+          <p className="small sec risk-note">
+            <strong>A risk level is not a loss limit.</strong> It caps how much is exposed and
+            never adds leverage; a portfolio at any level can still lose money.
+          </p>
+        </fieldset>
+
+        <details className="card advanced">
+          <summary><span>Advanced</span><span className="mono small muted">{advancedSummary}</span></summary>
+          <AdvancedFields form={form} strategy={strategy} set={set} />
+        </details>
+      </form>
+
+      <aside className="lab-aside">
+        <div className="card stack">
+          <span className="tile-label">You're about to test</span>
+          <p className="about">
+            <strong>{strategy.label}</strong> on <strong>{universeName}</strong> from{" "}
+            <span className="mono">{form.startDate}</span> to <span className="mono">{form.endDate}</span>{" "}
+            with <span className="mono">{money(Number(form.cash) || 0)}</span>, at risk{" "}
+            <strong>{riskName}</strong>, against{" "}
+            <span className="mono">{benchmark}</span> under the
+            same costs{form.holdoutYears ? `, with the last ${holdoutLabel(form.holdoutYears).toLowerCase()} held out` : ""}.
+          </p>
+          {errors}
+          {runButton}
+          <span className="small muted center-text">
+            Typical runs finish in under a second. The result opens on its own page and is saved
+            to History.
+          </span>
+        </div>
+        <LastTime strategy={strategy} />
+        <div className="card stack small sec">
+          <span className="tile-label">How the simulation works</span>
+          <span>
+            Decisions use closes up to that day; orders fill at the next open, after fees and
+            slippage. Prices are split- and dividend-adjusted.
+          </span>
+        </div>
+      </aside>
+    </div>
+  );
+}
+
+function Step({ n }: { n: number }) {
+  return <span className="step mono" aria-hidden="true">{n}</span>;
+}
+
+/** The dial's heading: its level and that level's name, or for a pinned run its old-dial level
+ *  (or "–") and what the settings are. */
+function dialHeading(form: LabForm, levelLabel: string): { number: number | string; label: string } {
+  if (!form.pinnedRisk) return { number: form.riskLevel, label: levelLabel };
+  const legacy = form.pinnedRisk.legacyLevel;
+  return legacy != null
+    ? { number: legacy, label: "old 1–5 scale" }
+    : { number: "–", label: "the run's own settings" };
+}
+
+function RiskTable({ settings }: { settings: RiskSettings }) {
+  return (
+    <dl className="risk-table">
+      <div><dt className="tile-label">Max per symbol</dt>
+        <dd className="mono">{pctOf(settings.max_position_weight)}</dd></div>
+      <div><dt className="tile-label">Volatility target</dt>
+        <dd className="mono">{settings.target_volatility ? `${pctOf(settings.target_volatility)} / yr` : "none"}</dd></div>
+      <div><dt className="tile-label">Always in cash</dt>
+        <dd className="mono">{settings.cash_buffer ? pctOf(settings.cash_buffer) : "–"}</dd></div>
+    </dl>
+  );
+}
+
+function HoldoutSelect({ form, onChange }: { form: LabForm; onChange: (y: number | null) => void }) {
+  return (
+    <label>
+      Hold out the last
+      <select value={form.holdoutYears ?? ""}
+        onChange={(e) => onChange(e.target.value ? Number(e.target.value) : null)}>
+        {holdoutChoices(form).map((y) => (
+          <option key={y ?? "none"} value={y ?? ""}>{holdoutLabel(y)}</option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+function StrategyParams({ strategy, values, onChange }: {
+  strategy: StrategyInfo;
+  values: LabForm["params"];
+  onChange: (params: LabForm["params"]) => void;
+}) {
+  return (
+    <div className="field-grid">
+      {paramProps(strategy).map(([key, prop]) => {
+        const type = baseType(prop);
+        const label = prop.title ?? key;
+        if (type === "boolean") {
+          const checked = (values[key] as boolean | undefined) ?? Boolean(prop.default);
+          return (
+            <label key={key} className="check" title={prop.description}>
+              <input type="checkbox" checked={checked}
+                onChange={(e) => onChange({ ...values, [key]: e.target.checked })} />
+              {label}
+            </label>
+          );
+        }
+        return (
+          <label key={key} title={prop.description}>
+            {label}
+            <input
+              type={type === "object" ? "text" : "number"}
+              className={type === "object" ? "mono" : undefined}
+              min={prop.minimum}
+              max={prop.maximum}
+              step={type === "integer" ? 1 : "any"}
+              placeholder={
+                type === "object" ? "SPY:0.6, TLT:0.4 (blank = equal weight)" : String(prop.default ?? "")
+              }
+              value={(values[key] as string | undefined) ?? ""}
+              onChange={(e) => onChange({ ...values, [key]: e.target.value })}
+            />
+            {prop.description && <span className="hint">{prop.description}</span>}
+          </label>
+        );
+      })}
+    </div>
+  );
+}
+
+function AdvancedFields({ form, strategy, set }: {
+  form: LabForm;
+  strategy: StrategyInfo;
+  set: (patch: Partial<LabForm>) => void;
+}) {
+  return (
+    <div className="field-grid advanced-fields">
       <label>
-        Strategy
-        <select value={strategyKey} onChange={(e) => setStrategyKey(e.target.value)}>
-          {catalog.strategies.map((s) => (
-            <option key={s.key} value={s.key} disabled={!s.available}>
-              {s.label}
-              {s.available ? "" : " (not enabled)"}
+        Rebalance
+        <select value={form.rebalance} onChange={(e) => set({ rebalance: e.target.value as Rebalance })}>
+          {REBALANCE.map((r) => (
+            <option key={r} value={r}>
+              {r}{r === strategy.default_rebalance ? " (strategy default)" : ""}
             </option>
           ))}
         </select>
       </label>
-      <p className="hint">{strategy.description}</p>
+      <label>Fee (bps)<input type="number" min={0} step="any" value={form.feeBps}
+        onChange={(e) => set({ feeBps: e.target.value })} /></label>
+      <label>Slippage (bps)<input type="number" min={0} step="any" value={form.slipBps}
+        onChange={(e) => set({ slipBps: e.target.value })} /></label>
+      <label>Benchmark<input className="mono" value={form.benchmark}
+        onChange={(e) => set({ benchmark: e.target.value })} /></label>
+      <label className="wide">Name (optional)<input value={form.name} maxLength={120}
+        placeholder="e.g. Trend 200d, multi-asset" onChange={(e) => set({ name: e.target.value })} /></label>
+    </div>
+  );
+}
 
-      {paramProps.length > 0 && (
-        <fieldset>
-          <legend>Strategy parameters</legend>
-          {paramProps.map(([key, prop]) => {
-            const type = baseType(prop);
-            const label = prop.title ?? key;
-            if (type === "boolean") {
-              const checked = (params[key] as boolean | undefined) ?? Boolean(prop.default);
-              return (
-                <label key={key} className="check" title={prop.description}>
-                  <input
-                    type="checkbox"
-                    checked={checked}
-                    onChange={(e) => setParams({ ...params, [key]: e.target.checked })}
-                  />
-                  {label}
-                </label>
-              );
-            }
-            return (
-              <label key={key} title={prop.description}>
-                {label}
-                <input
-                  type={type === "object" ? "text" : "number"}
-                  min={prop.minimum}
-                  max={prop.maximum}
-                  step={type === "integer" ? 1 : "any"}
-                  placeholder={
-                    type === "object"
-                      ? "SPY:0.6, TLT:0.4 (blank = equal weight)"
-                      : String(prop.default ?? "")
-                  }
-                  value={(params[key] as string | undefined) ?? ""}
-                  onChange={(e) => setParams({ ...params, [key]: e.target.value })}
-                />
-                {prop.description && <span className="hint">{prop.description}</span>}
-              </label>
-            );
-          })}
-        </fieldset>
-      )}
-
-      <fieldset>
-        <legend>What to invest in</legend>
-        {canUseCustomUniverse && (
-          <div className="segmented" role="radiogroup">
-            <button
-              type="button"
-              aria-pressed={universeMode === "preset"}
-              onClick={() => setUniverseMode("preset")}
-            >
-              Preset
-            </button>
-            <button
-              type="button"
-              aria-pressed={universeMode === "custom"}
-              onClick={() => setUniverseMode("custom")}
-            >
-              Custom symbols
-            </button>
-          </div>
-        )}
-        {universeMode === "preset" ? (
-          <>
-            <select value={preset} onChange={(e) => setPreset(e.target.value)}>
-              {catalog.universes.map((u) => (
-                <option key={u.key} value={u.key}>
-                  {u.label}
-                </option>
-              ))}
-            </select>
-            {universe && (
-              <p className="hint">
-                {universe.description} <span className="mono">{universe.symbols.join(" ")}</span>
-              </p>
-            )}
-          </>
-        ) : (
-          <label>
-            Symbols (comma or space separated, up to 50)
-            <input value={customSymbols} onChange={(e) => setCustomSymbols(e.target.value)} />
-            <span className="hint">
-              Picking stocks you know did well is survivorship bias. Expect flattering results.
+/** The user's newest run with this strategy, so they remember what they tried. */
+function LastTime({ strategy }: { strategy: StrategyInfo }) {
+  const last = useQuery({
+    queryKey: ["backtests", "last", strategy.key],
+    queryFn: () =>
+      api<BacktestPage>(`/backtests?strategy=${encodeURIComponent(strategy.key)}&limit=1`),
+    select: (page) => page.items[0] ?? null,
+  });
+  if (last.isLoading || last.error) return null;
+  const run = last.data;
+  let figure: ReactNode = null;
+  if (run) {
+    const { badge } = labelRun(run);
+    const edge = sharpeEdge(run.verdict);
+    // A biased run is never ranked, so it shows why instead of a flattering number.
+    figure = badge.kind === "biased" || edge == null
+      ? <span className="small muted">{badge.text}</span>
+      : <span className={`mono strong ${edge > 0 ? "edge-up" : "edge-down"}`}>{signedNum(edge)} Sharpe edge</span>;
+  }
+  return (
+    <div className="card stack">
+      <span className="tile-label">Last time with this strategy</span>
+      {run ? (
+        <Link to={`/backtests/${run.id}`} className="last-run">
+          <span className="run-name">
+            <strong>{run.name || strategy.label}</strong>
+            <span className="small sec">
+              {ago(run.created_at)} · risk {riskLevelLabel(run.risk_level, run.legacy_risk_level)}
             </span>
-          </label>
-        )}
-      </fieldset>
-
-      <fieldset>
-        <legend>Period and money</legend>
-        <div className="row">
-          <label>
-            Start
-            <input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} />
-          </label>
-          <label>
-            End
-            <input type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} />
-          </label>
-        </div>
-        <div className="chips">
-          {[3, 5, 10].map((n) => (
-            <button key={n} type="button" className="chip" onClick={() => setStartDate(yearsAgo(n))}>
-              Last {n}y
-            </button>
-          ))}
-          <button type="button" className="chip" onClick={() => setStartDate("2016-06-01")}>
-            Since 2016
-          </button>
-        </div>
-        <label>
-          Hold out the last … years (optional)
-          <input
-            type="number"
-            min={1}
-            step={1}
-            placeholder="none"
-            value={holdoutYears}
-            onChange={(e) => setHoldoutYears(e.target.value)}
-          />
-          <span className="hint">
-            Reports those years separately from the rest, to check the strategy on a period it
-            wasn't tuned on. The simulation itself runs straight through. Leave at least a year
-            before them.
           </span>
-        </label>
-        <label>
-          Simulated deposit (USD)
-          <input
-            type="number"
-            min={100}
-            step={100}
-            value={cash}
-            onChange={(e) => setCash(e.target.value)}
-          />
-        </label>
-      </fieldset>
+          {figure}
+        </Link>
+      ) : (
+        <span className="small sec">You haven't run {strategy.label} yet.</span>
+      )}
+    </div>
+  );
+}
 
-      <fieldset>
-        <legend>Risk</legend>
-        <label>
-          <span className="spread">
-            <span>Risk level</span>
-            <strong>
-              {riskLevel} · {risk.label}
-            </strong>
-          </span>
-          <input
-            type="range"
-            min={1}
-            max={catalog.risk_levels.length}
-            value={riskLevel}
-            onChange={(e) => setRiskLevel(Number(e.target.value))}
-          />
-        </label>
-        <p className="hint">
-          {risk.settings.target_volatility
-            ? `Scales exposure down when recent volatility exceeds ${(risk.settings.target_volatility * 100).toFixed(0)}%/yr. `
-            : "No volatility cap. "}
-          Max {(risk.settings.max_position_weight * 100).toFixed(0)}% in any one symbol
-          {risk.settings.cash_buffer
-            ? `, ${(risk.settings.cash_buffer * 100).toFixed(0)}% always in cash`
-            : ""}
-          . Risk only limits exposure; it never adds leverage.
-        </p>
-        <p className="hint">
-          <strong>A risk level is not a loss limit.</strong> It caps how much is exposed, and a
-          portfolio at any level can still lose money.
-        </p>
-      </fieldset>
-
-      <details>
-        <summary>Advanced</summary>
-        <label>
-          Rebalance
-          <select value={rebalance} onChange={(e) => setRebalance(e.target.value as Rebalance)}>
-            {REBALANCE.map((r) => (
-              <option key={r} value={r}>
-                {r}
-                {r === strategy.default_rebalance ? " (strategy default)" : ""}
-              </option>
-            ))}
-          </select>
-        </label>
-        <div className="row">
-          <label>
-            Fee (bps)
-            <input type="number" min={0} step="any" value={feeBps}
-              onChange={(e) => setFeeBps(e.target.value)} />
-          </label>
-          <label>
-            Slippage (bps)
-            <input type="number" min={0} step="any" value={slipBps}
-              onChange={(e) => setSlipBps(e.target.value)} />
-          </label>
-        </div>
-        <label>
-          Benchmark
-          <input value={benchmark} onChange={(e) => setBenchmark(e.target.value)} />
-        </label>
-        <label>
-          Name (optional)
-          <input value={name} maxLength={120} onChange={(e) => setName(e.target.value)} />
-        </label>
-      </details>
-
-      {formError && <p className="error">{formError}</p>}
-      <button type="submit" disabled={busy || !strategy.available}>
-        {busy ? "Running…" : "Run backtest"}
+/** One accordion row of the phone form: its number, title and current value, opening onto its
+ *  choices. `children` gets a function that closes it, for choices that settle the row. */
+function Section({ n, title, value, openFirst, children }: {
+  n: number;
+  title: string;
+  value: string;
+  openFirst?: boolean;
+  children: (close: () => void) => ReactNode;
+}) {
+  const [open, setOpen] = useState(!!openFirst);
+  const panelId = useId();
+  return (
+    <div className="accordion-row">
+      <button type="button" className="accordion-head" aria-expanded={open} aria-controls={panelId}
+        onClick={() => setOpen(!open)}>
+        <span className="step mono" aria-hidden="true">{n}</span>
+        <span className="accordion-text">
+          <span className="small muted strong">{title}</span>
+          <span className="accordion-value">{value}</span>
+        </span>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+          strokeWidth="2" aria-hidden="true" className="chevron"><path d="m6 9 6 6 6-6" /></svg>
       </button>
-    </form>
+      {open && <div id={panelId} className="accordion-panel">{children(() => setOpen(false))}</div>}
+    </div>
+  );
+}
+
+function Option({ pressed, disabled, note, warn, onClick, children }: {
+  pressed: boolean;
+  disabled?: boolean;
+  note?: string;
+  warn?: boolean;
+  onClick: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <button type="button" className="option-row" aria-pressed={pressed} disabled={disabled}
+      onClick={onClick}>
+      <span>{children}</span>
+      {note && <span className={`small ${warn ? "card-warn" : "muted"}`}>{note}</span>}
+    </button>
   );
 }

@@ -33,11 +33,11 @@ with simply buying and holding an index fund under the same costs.
     ([PRD §6.4](docs/PRD.md#64-running-a-backtest)). With no volatility a Sharpe ratio is
     undefined, and the report says no comparison is possible.
   - A **data window** on every report: the first and last dates the backtest had prices for,
-    which can start later than the requested date. Under the verdict, the results page says
-    "Tested only from … to …: this period has no long bear market." when the window spans neither
-    the 2000–02 nor the 2008–09 bear market in full (peak to trough, by month), and otherwise
-    states the dates tested. Backtests saved before the window existed get it from their stored
-    dates.
+    which can start later than the requested date. Beside the verdict, with the run's other
+    warnings, the results page says "Tested only from … to …: this period has no long bear
+    market." when the window spans neither the 2000–02 nor the 2008–09 bear market in full (peak
+    to trough, by month), and otherwise states the dates tested. Backtests saved before the window
+    existed get it from their stored dates.
   - An optional **holdout**: the last N whole years before the end date, reported beside the
     in-sample years before them. The simulation still runs once, straight through. Each part gets
     its own metrics and verdict against the benchmark over its own dates, and the holdout is
@@ -61,6 +61,12 @@ with simply buying and holding an index fund under the same costs.
   reproduces its result, and show as "old 1–5 scale".
 - **Universes:** S&P 500 ETF; large/mid/small-cap ETFs; multi-asset; sectors; and a
   deliberately labelled *survivorship-biased* list of today's mega caps.
+- **Saved runs:** every finished backtest is saved to the user's History (`/lab/history`) and
+  opens on its own result page (`/backtests/:id`). **Duplicate & edit**, on the result page or in
+  History's ⋯ menu, opens New backtest at `/lab?from=<id>` with that run's whole configuration,
+  so running it unchanged sends the same request, old 1–5 dial settings included. A link can also
+  preselect a strategy and a universe (`/lab?strategy=<key>&universe=<preset key or custom>`); a
+  value the catalogue doesn't know, or the user can't use, falls back to the default with a note.
 - **Accounts and roles:** Supabase Auth, invite-only. The owner invites people from Supabase,
   and each sets a password on first arrival. One admin, set from the command line. New users
   get the default permissions.
