@@ -11,6 +11,7 @@ from fastapi.exceptions import RequestValidationError
 from psycopg.types.json import Jsonb
 from pydantic import Field, ValidationError
 
+from .. import research
 from ..access import flags_for, permissions_for, require_permission
 from ..auth import CurrentUser, current_user
 from ..config import get_settings
@@ -23,6 +24,7 @@ from ..engine.strategies import STRATEGIES
 from ..engine.universes import UNIVERSES
 from ..market.alpaca import AlpacaClient, AlpacaError
 from ..market.store import PostgresPriceStore
+from ..research import CUSTOM_UNIVERSE
 
 router = APIRouter(prefix="/backtests", tags=["backtests"])
 
@@ -114,8 +116,6 @@ def create_backtest(
 
 
 BIASED_PRESETS = [u.key for u in UNIVERSES.values() if u.survivorship_biased]
-CUSTOM_UNIVERSE = "custom"
-"""The `universe` filter value that picks runs on a custom symbol list rather than a preset."""
 
 # Whether a run was better risk-adjusted: the saved verdict's, or for rows saved before verdicts,
 # the one `verdict_from_summaries` derives (null when either Sharpe is missing).
@@ -126,6 +126,17 @@ _BETTER_SQL = """
 # The one definition of each list flag: the filters test it and each item carries it.
 _BIASED_SQL = "coalesce(request #>> '{universe,preset}' = any(%(biased)s), false)"
 _CUSTOM_SQL = "coalesce(jsonb_typeof(request #> '{universe,symbols}') = 'array', false)"
+# Rows saved before the verdict existed derive one, which needs the benchmark's summary from the
+# large report; other rows never read it. Ends in `as legacy_benchmark`; `_saved_verdict` reads it.
+_LEGACY_BENCHMARK_SQL = """
+    case when summary ? 'verdict' then null
+         else report #> '{benchmark,summary}' end as legacy_benchmark"""
+
+
+def _saved_verdict(summary: dict, legacy_benchmark: dict | None) -> dict:
+    """The run's saved verdict, or for a row saved before verdicts, the one its summaries give."""
+    verdict = summary.get("verdict")
+    return verdict if verdict is not None else verdict_from_summaries(summary, legacy_benchmark)
 
 
 def _like_pattern(text: str) -> str:
@@ -193,10 +204,7 @@ def list_backtests(
                    (request ->> 'holdout_years')::int as holdout_years,
                    {_BIASED_SQL} as biased,
                    {_CUSTOM_SQL} as custom,
-                   -- Rows saved before the verdict existed derive one, which needs the
-                   -- benchmark's Sharpe from the large report; other rows never read it.
-                   case when summary ? 'verdict' then null
-                        else report #> '{{benchmark,summary}}' end as legacy_benchmark
+                   {_LEGACY_BENCHMARK_SQL}
             from public.backtests where {matching}
             order by created_at desc, id desc limit %(limit)s offset %(offset)s
             """,
@@ -207,9 +215,8 @@ def list_backtests(
 
 def _list_item(row: dict) -> dict:
     summary = dict(row["summary"])
-    verdict = summary.pop("verdict", None)
-    if verdict is None:
-        verdict = verdict_from_summaries(summary, row["legacy_benchmark"])
+    verdict = _saved_verdict(summary, row["legacy_benchmark"])
+    summary.pop("verdict", None)
     item = {k: v for k, v in row.items() if k != "legacy_benchmark"}
     return {**item, "id": str(row["id"]), "summary": summary, "verdict": verdict}
 
@@ -304,7 +311,7 @@ def compare_backtests(
                 "config": row["config"],
                 "biased": row["biased"],
                 "custom": row["custom"],
-                "ranked": not row["biased"] and figures["sharpe_edge"] is not None,
+                "ranked": research.is_ranked(row["biased"], figures["sharpe_edge"]),
                 "window": {"first_date": series["dates"][0], "last_date": series["dates"][-1]},
                 **figures,
             }
@@ -319,6 +326,65 @@ def compare_backtests(
             else None
         ),
         "runs": runs,
+    }
+
+
+def _saved_run(row: dict) -> research.SavedRun:
+    return research.SavedRun(
+        id=row["id"],
+        name=row["name"],
+        strategy=row["strategy"],
+        created_at=row["created_at"],
+        universe=row["universe"],
+        biased=row["biased"],
+        custom=row["custom"],
+        holdout_years=row["holdout_years"],
+        verdict=_saved_verdict(row["summary"], row["legacy_benchmark"]),
+    )
+
+
+def _holdout_verdicts(conn, ids: list[UUID]) -> dict[UUID, dict]:
+    """The holdout verdict of each of these runs that had a holdout."""
+    rows = conn.execute(
+        """
+        select id, report #> '{holdout,verdict}' as verdict
+        from public.backtests where id = any(%s) and report #> '{holdout,verdict}' is not null
+        """,
+        (ids,),
+    ).fetchall()
+    return {row["id"]: row["verdict"] for row in rows}
+
+
+@router.get("/summary")
+def summarise_backtests(user: CurrentUser = Depends(current_user)) -> dict:
+    """The caller's research so far, over all of their runs: what Overview and Research show.
+    Only the caller's own runs count, the admin's included."""
+    with connection() as conn:
+        rows = conn.execute(
+            f"""
+            select id, name, strategy, created_at,
+                   coalesce(request #>> '{{universe,preset}}', %(custom)s) as universe,
+                   (request ->> 'holdout_years')::int as holdout_years,
+                   {_BIASED_SQL} as biased,
+                   {_CUSTOM_SQL} as custom,
+                   summary,
+                   {_LEGACY_BENCHMARK_SQL}
+            from public.backtests where user_id = %(user_id)s
+            """,
+            {"user_id": user.id, "biased": BIASED_PRESETS, "custom": CUSTOM_UNIVERSE},
+        ).fetchall()
+        runs = [_saved_run(row) for row in rows]
+        ranked, recent = research.ranking(runs), research.feed(runs)
+        # Holdout verdicts live in the large report, so only the runs that show one read it.
+        holdouts = _holdout_verdicts(conn, [run.id for run in recent + ranked[:1]])
+    return {
+        "ranking": [run.entry() for run in ranked],
+        "biased": [run.entry() for run in research.biased(runs)],
+        "strategies": research.strategy_figures(runs),
+        "grid": research.grid(runs),
+        "feed": [research.feed_item(run, holdouts.get(run.id)) for run in recent],
+        "top_runs": research.top_runs(ranked),
+        "road": research.road(ranked, holdouts.get(ranked[0].id) if ranked else None),
     }
 
 

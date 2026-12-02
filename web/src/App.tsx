@@ -11,6 +11,7 @@ import { HistoryPage } from "./pages/HistoryPage";
 import { LabPage } from "./pages/LabPage";
 import { LoginPage } from "./pages/LoginPage";
 import { MorePage } from "./pages/MorePage";
+import { ResearchPage } from "./pages/ResearchPage";
 import { SetPasswordPage } from "./pages/SetPasswordPage";
 
 export function App() {
@@ -39,6 +40,7 @@ export function App() {
         </Route>
         <Route path="backtests" element={<Navigate to="/lab/history" replace />} />
         <Route path="backtests/:id" element={<BacktestPage />} />
+        <Route path="research" element={<ResearchPage />} />
         <Route path="compare" element={<ComparePage />} />
         <Route path="account" element={<AccountPage />} />
         <Route path="more" element={<MorePage />} />

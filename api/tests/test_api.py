@@ -110,30 +110,33 @@ def save_run(
     sharpe: float | None,
     benchmark_sharpe: float = 0.6,
     holdout_years: int | None = None,
+    holdout_sharpe: float | None = None,
     saved_before_verdicts: bool = False,
-) -> None:
-    """Save a backtest row holding only what History reads, as the API stores it. With
-    `saved_before_verdicts`, the row has no verdict and the list derives one from its report."""
+) -> str:
+    """Save a backtest row holding only what History and the summary read, as the API stores
+    it, and return its ID. With `saved_before_verdicts`, the row has no verdict and the list
+    derives one from its report. With `holdout_years`, the report's holdout section has a Sharpe
+    of `holdout_sharpe` against the benchmark's whole-period one."""
     request = {**BACKTEST, "strategy": strategy, "universe": universe}
     request["holdout_years"] = holdout_years
     summary = {"sharpe": sharpe, "cagr": 0.07, "end_value": 30_000.0, "max_drawdown": -0.2}
     benchmark = {"sharpe": benchmark_sharpe, "cagr": 0.06}
+    report: dict = {"benchmark": {"summary": benchmark}}
     if not saved_before_verdicts:
         summary["verdict"] = verdict_from_summaries(summary, benchmark)
-    conn.execute(
-        """
-        insert into public.backtests
-          (user_id, name, strategy, request, summary, report, duration_ms)
-        values (%s, %s, %s, %s, %s, %s, 1)
-        """,
-        (
-            user_id,
-            name,
-            strategy,
-            Jsonb(request),
-            Jsonb(summary),
-            Jsonb({"benchmark": {"summary": benchmark}}),
-        ),
+    if holdout_years is not None:
+        held_out = {"sharpe": holdout_sharpe, "cagr": 0.05}
+        report["holdout"] = {"verdict": verdict_from_summaries(held_out, benchmark)}
+    return str(
+        conn.execute(
+            """
+            insert into public.backtests
+              (user_id, name, strategy, request, summary, report, duration_ms)
+            values (%s, %s, %s, %s, %s, %s, 1)
+            returning id
+            """,
+            (user_id, name, strategy, Jsonb(request), Jsonb(summary), Jsonb(report)),
+        ).fetchone()[0]
     )
 
 
@@ -174,13 +177,14 @@ def save_series_run(
 class History:
     alice: str
     bob: str
+    alice_id: str
 
 
 # Alice's runs, newest first. Better or worse is the run's Sharpe against SPY's 0.6.
 ALICE_RUNS = [
     "Old trend",  # better, saved before verdicts existed
     "Flat line",  # no Sharpe, so not comparable
-    "SPY_TLT 60/40",  # better, on a custom list, with a holdout
+    "SPY_TLT 60/40",  # better, on a custom list, with a holdout that was worse
     "Mega-cap momentum",  # better, on a survivorship-biased universe
     "Momentum top 3 sectors",  # worse
     "Trend 200d, multi-asset",  # better
@@ -223,6 +227,7 @@ def history(db) -> History:
         universe={"preset": None, "symbols": ["SPY", "TLT"]},
         sharpe=0.7,
         holdout_years=2,
+        holdout_sharpe=0.3,
     )
     save_run(
         db,
@@ -243,7 +248,7 @@ def history(db) -> History:
     )
     # Bob's run matches Alice's first by name, strategy, universe and verdict.
     save_run(db, bob_id, "Trend 200d, multi-asset", strategy="sma_trend", sharpe=0.84)
-    return History(alice, bob)
+    return History(alice, bob, alice_id)
 
 
 @pytest.mark.parametrize(
@@ -356,6 +361,220 @@ def test_history_shows_only_the_callers_runs(client, history):
 def test_history_rejects_an_unknown_verdict_filter(client, history):
     r = client.get("/backtests", params={"verdict": "best"}, headers=auth(history.alice))
     assert r.status_code == 422
+
+
+def summary(client, token: str) -> dict:
+    r = client.get("/backtests/summary", headers=auth(token))
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def test_summary_of_a_user_with_no_runs_is_empty(client, db):
+    _, token = make_user(db)
+    assert summary(client, token) == {
+        "ranking": [],
+        "biased": [],
+        "strategies": {},
+        "grid": [],
+        "feed": [],
+        "top_runs": [],
+        "road": None,
+    }
+
+
+def test_summary_ranks_runs_by_sharpe_edge(client, history):
+    ranking = summary(client, history.alice)["ranking"]
+    # Each run's Sharpe less SPY's 0.6; the oldest run's verdict is derived from its report.
+    assert [(r["name"], r["sharpe_edge"]) for r in ranking] == [
+        ("Old trend", pytest.approx(0.3)),
+        ("Trend 200d, multi-asset", pytest.approx(0.24)),
+        ("SPY_TLT 60/40", pytest.approx(0.1)),
+        (None, pytest.approx(-0.1)),
+        ("Momentum top 3 sectors", pytest.approx(-0.2)),
+    ]
+    trend = ranking[1]
+    assert (trend["strategy"], trend["universe"], trend["biased"], trend["custom"]) == (
+        "sma_trend",
+        "multi_asset",
+        False,
+        False,
+    )
+
+
+def test_summary_ranks_the_newer_of_two_runs_with_the_same_edge_first(client, db):
+    user_id, token = make_user(db)
+    save_run(db, user_id, "Older", sharpe=0.8)
+    save_run(db, user_id, "Newer", sharpe=0.8)
+    ranking = summary(client, token)["ranking"]
+    assert [r["name"] for r in ranking] == ["Newer", "Older"]
+
+
+def test_summary_returns_biased_runs_beside_the_ranking_never_in_it(client, history):
+    body = summary(client, history.alice)
+    # Mega-cap momentum's edge, 0.32, would top the ranking.
+    assert "Mega-cap momentum" not in {r["name"] for r in body["ranking"]}
+    assert [(r["name"], r["sharpe_edge"], r["biased"]) for r in body["biased"]] == [
+        ("Mega-cap momentum", pytest.approx(0.32), True)
+    ]
+    assert body["biased"][0]["universe"] == "mega_caps_today"
+
+
+def test_summary_ranks_custom_list_runs_and_flags_them(client, history):
+    ranking = summary(client, history.alice)["ranking"]
+    custom = [(r["name"], r["universe"], r["custom"]) for r in ranking if r["custom"]]
+    assert custom == [("SPY_TLT 60/40", "custom", True)]
+
+
+def test_summary_leaves_runs_with_no_comparable_verdict_unranked(client, history):
+    body = summary(client, history.alice)
+    listed = {r["name"] for r in body["ranking"] + body["biased"]}
+    assert "Flat line" not in listed
+
+
+def test_summary_ranks_a_holdout_run_on_its_whole_period(client, history):
+    ranking = summary(client, history.alice)["ranking"]
+    held_out = next(r for r in ranking if r["name"] == "SPY_TLT 60/40")
+    # Its holdout's edge is -0.3; the whole period's, which its headline verdict uses, is 0.1.
+    assert (held_out["sharpe_edge"], held_out["holdout_years"]) == (pytest.approx(0.1), 2)
+    assert [r["name"] for r in ranking].index("SPY_TLT 60/40") == 2
+
+
+def test_summary_gives_each_strategys_runs_best_edge_and_ranked_runs_beating_spy(client, history):
+    figures = {
+        key: (s["runs"], s["best_sharpe_edge"], s["beat_benchmark"], s["ranked"])
+        for key, s in summary(client, history.alice)["strategies"].items()
+    }
+    assert figures == {
+        "sma_trend": (2, pytest.approx(0.3), 2, 2),
+        # The biased run counts as a run, and not in the best edge or the ranked runs.
+        "momentum": (2, pytest.approx(-0.2), 0, 1),
+        # So does the run with no comparable verdict.
+        "fixed_weights": (2, pytest.approx(0.1), 1, 1),
+        "mean_reversion": (1, pytest.approx(-0.1), 0, 1),
+    }
+
+
+def test_summary_grid_gives_each_strategy_and_universe_tried_its_runs_and_best_edge(
+    client, db, history
+):
+    save_run(db, history.alice_id, "Trend 200d, slower", strategy="sma_trend", sharpe=0.7)
+    cells = {
+        (c["strategy"], c["universe"]): (c["runs"], c["best_sharpe_edge"], c["biased"])
+        for c in summary(client, history.alice)["grid"]
+    }
+    assert cells == {
+        ("sma_trend", "multi_asset"): (2, pytest.approx(0.24), False),
+        ("sma_trend", "us_index"): (1, pytest.approx(0.3), False),
+        ("momentum", "us_sectors"): (1, pytest.approx(-0.2), False),
+        # Flagged, so Overview shows its edge only beside the ranking.
+        ("momentum", "mega_caps_today"): (1, pytest.approx(0.32), True),
+        # Custom lists share one column.
+        ("fixed_weights", "custom"): (1, pytest.approx(0.1), False),
+        # A run with no comparable verdict has no edge to be best.
+        ("fixed_weights", "us_index"): (1, None, False),
+        ("mean_reversion", "us_index"): (1, pytest.approx(-0.1), False),
+    }
+
+
+def test_summary_feed_lists_the_five_newest_runs_with_verdicts_and_holdouts(client, history):
+    feed = summary(client, history.alice)["feed"]
+    assert [item["name"] for item in feed] == ALICE_RUNS[:5]
+    by_name = {item["name"]: item for item in feed}
+
+    held_out = by_name["SPY_TLT 60/40"]
+    assert (held_out["strategy"], held_out["universe"], held_out["custom"]) == (
+        "fixed_weights",
+        "custom",
+        True,
+    )
+    assert held_out["verdict"]["better_risk_adjusted"] is True
+    assert (held_out["holdout_years"], held_out["holdout_verdict"]["better_risk_adjusted"]) == (
+        2,
+        False,
+    )
+    # Saved before verdicts: one is derived. No holdout, so no holdout verdict.
+    old = by_name["Old trend"]
+    assert (old["verdict"]["better_risk_adjusted"], old["holdout_verdict"]) == (True, None)
+    assert old["created_at"] > by_name["Flat line"]["created_at"]
+    # The list's badge reads the flag, so a biased run never shows as better.
+    assert by_name["Mega-cap momentum"]["biased"] is True
+    assert by_name["Flat line"]["verdict"]["comparable"] is False
+
+
+def test_summary_top_runs_are_the_two_highest_ranked(client, history):
+    body = summary(client, history.alice)
+    # Not the biased run, whose edge is higher than both.
+    assert [run["name"] for run in body["top_runs"]] == ["Old trend", "Trend 200d, multi-asset"]
+
+
+def test_summary_road_follows_the_top_ranked_run_without_a_holdout(client, history):
+    road = summary(client, history.alice)["road"]
+    assert road["run"]["name"] == "Old trend"
+    assert road["sharpe_edge"] == pytest.approx(0.3)
+    assert (road["holdout_years"], road["holdout_verdict"]) == (None, None)
+
+
+def test_summary_road_gives_the_top_ranked_runs_holdout_verdict(client, db):
+    user_id, token = make_user(db)
+    top = save_run(db, user_id, "Held out", sharpe=0.9, holdout_years=3, holdout_sharpe=0.8)
+    # A newer run, so the feed's holdout lookups alone would miss the top run's.
+    for n in range(5):
+        save_run(db, user_id, f"Later {n}", sharpe=0.65)
+    road = summary(client, token)["road"]
+    assert road["run"] == {"id": top, "name": "Held out"}
+    assert road["sharpe_edge"] == pytest.approx(0.3)
+    assert road["holdout_years"] == 3
+    assert road["holdout_verdict"]["better_risk_adjusted"] is True
+
+
+def test_summary_has_no_road_or_top_runs_without_a_ranked_run(client, db):
+    user_id, token = make_user(db)
+    save_run(db, user_id, "Biased", universe={"preset": "mega_caps_today"}, sharpe=0.9)
+    save_run(db, user_id, "Flat", sharpe=None)
+    body = summary(client, token)
+    assert (body["ranking"], body["top_runs"], body["road"]) == ([], [], None)
+    assert len(body["feed"]) == 2
+
+
+def test_summary_counts_only_the_callers_runs(client, db, history):
+    bob = summary(client, history.bob)
+    assert [r["name"] for r in bob["ranking"]] == ["Trend 200d, multi-asset"]
+    assert bob["strategies"] == {
+        "sma_trend": {
+            "runs": 1,
+            "ranked": 1,
+            "beat_benchmark": 1,
+            "best_sharpe_edge": pytest.approx(0.24),
+        }
+    }
+    assert [item["name"] for item in bob["feed"]] == ["Trend 200d, multi-asset"]
+    # The admin may open anyone's run, but their summary is their own research.
+    _, admin = make_user(db, admin=True)
+    assert summary(client, admin)["feed"] == []
+
+
+def test_summary_covers_every_run_past_one_list_page(client, db):
+    user_id, token = make_user(db)
+    save_run(db, user_id, "Oldest and best", sharpe=1.6)
+    for n in range(204):
+        save_run(db, user_id, f"Run {n}", sharpe=0.5 + n / 1000)
+    body = summary(client, token)
+    # The list's largest page is 200, newest first, which would leave the best run out.
+    assert len(body["ranking"]) == 205
+    assert body["ranking"][0]["name"] == "Oldest and best"
+    assert body["road"]["run"]["name"] == "Oldest and best"
+    figures = body["strategies"]["momentum"]
+    # Runs 0 to 100 have Sharpe 0.5 to 0.6, which doesn't beat SPY's 0.6; the rest do.
+    assert (figures["runs"], figures["ranked"], figures["beat_benchmark"]) == (205, 205, 104)
+    assert body["grid"] == [
+        {
+            "strategy": "momentum",
+            "universe": "multi_asset",
+            "biased": False,
+            "runs": 205,
+            "best_sharpe_edge": pytest.approx(1.0),
+        }
+    ]
 
 
 def run_over(client, token: str, name: str, start: str, end: str) -> dict:
@@ -973,6 +1192,12 @@ def test_catalog_serves_the_ten_level_dial(client, db):
         "vol_lookback_days": 63,
         "cash_buffer": 0.0,
     }
+
+
+def test_catalog_names_the_dials_default_level(client, db):
+    """Research highlights it and New backtest starts on it, both from the live catalogue."""
+    _, token = make_user(db)
+    assert client.get("/catalog", headers=auth(token)).json()["default_risk_level"] == 5
 
 
 # --- account deletion -------------------------------------------------------------------

@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends
 
 from ..access import flags_for
 from ..auth import CurrentUser, current_user
-from ..engine.risk import RISK_PRESETS
+from ..engine.risk import DEFAULT_RISK_LEVEL, RISK_PRESETS
 from ..engine.simulator import Costs
 from ..engine.strategies import STRATEGIES
 from ..engine.universes import UNIVERSES
@@ -42,5 +42,6 @@ def catalog(user: CurrentUser = Depends(current_user)) -> dict:
             {"level": level, "label": label, "settings": settings.model_dump()}
             for level, (label, settings) in RISK_PRESETS.items()
         ],
+        "default_risk_level": DEFAULT_RISK_LEVEL,
         "default_costs": Costs().model_dump(),
     }

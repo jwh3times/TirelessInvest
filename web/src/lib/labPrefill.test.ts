@@ -85,6 +85,7 @@ const catalog: Catalog = {
     { level: 9, label: "Aggressive", settings: risk(1, 0.28) },
     { level: 10, label: "Unconstrained", settings: risk(1, null) },
   ],
+  default_risk_level: 5,
   default_costs: { fee_bps: 0, slippage_bps: 5 },
 };
 
@@ -118,6 +119,22 @@ describe("the form's defaults", () => {
       strategies: [{ ...catalog.strategies[3] }, ...catalog.strategies.slice(1, 3)],
     };
     expect(defaultForm({ ...ctx, catalog: locked }).strategy).toBe("momentum");
+  });
+
+  it("start on the risk level the catalogue names as the default", () => {
+    const form = defaultForm({ ...ctx, catalog: { ...catalog, default_risk_level: 7 } });
+    expect(form.riskLevel).toBe(7);
+  });
+
+  it("start on the catalogue's default even when the dial has no level 5", () => {
+    const levels = catalog.risk_levels.filter((r) => [1, 7, 10].includes(r.level));
+    const dial = { ...catalog, risk_levels: levels, default_risk_level: 7 };
+    expect(defaultForm({ ...ctx, catalog: dial }).riskLevel).toBe(7);
+  });
+
+  it("fall back to the first level when the default isn't on the dial", () => {
+    const dial = { ...catalog, default_risk_level: 11 };
+    expect(defaultForm({ ...ctx, catalog: dial }).riskLevel).toBe(1);
   });
 });
 

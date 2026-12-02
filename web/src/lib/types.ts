@@ -46,6 +46,8 @@ export interface Catalog {
   strategies: StrategyInfo[];
   universes: UniverseInfo[];
   risk_levels: { level: number; label: string; settings: RiskSettings }[];
+  /** The dial's default level: New backtest starts on it, and Research highlights it. */
+  default_risk_level: number;
   default_costs: { fee_bps: number; slippage_bps: number };
 }
 
@@ -220,6 +222,72 @@ export interface Comparison {
   dates: string[];
   benchmark: { symbol: string; summary: Metrics; growth: number[]; drawdown: number[] } | null;
   runs: ComparedRun[];
+}
+
+/** A saved run's identity, as the summary names its top runs. */
+export interface RunRef {
+  id: string;
+  name: string | null;
+}
+
+/** A run in the summary's ranking, or beside it when biased. */
+export interface RankedRun extends RunRef {
+  strategy: string;
+  /** A preset's key, or "custom". */
+  universe: string;
+  biased: boolean;
+  custom: boolean;
+  holdout_years: number | null;
+  /** Over the run's whole period; null when its verdict isn't comparable. */
+  sharpe_edge: number | null;
+  created_at: string;
+}
+
+/** How the caller's runs with one strategy have gone. The best edge and the runs that beat the
+ *  benchmark count ranked runs only. */
+export interface StrategyFigures {
+  runs: number;
+  ranked: number;
+  beat_benchmark: number;
+  best_sharpe_edge: number | null;
+}
+
+/** One strategy × universe the caller has tried. A biased cell's edge is never a ranking. */
+export interface GridCell {
+  strategy: string;
+  universe: string;
+  biased: boolean;
+  runs: number;
+  best_sharpe_edge: number | null;
+}
+
+/** A run in the recent-activity feed: as the ranking shows it, with its verdicts. */
+export interface FeedItem extends RankedRun {
+  verdict: Verdict;
+  /** Set when the run had a holdout. */
+  holdout_verdict: Verdict | null;
+}
+
+/** The caller's research so far, over all of their runs (`GET /backtests/summary`). */
+export interface ResearchSummary {
+  /** Ranked runs, highest Sharpe edge first. */
+  ranking: RankedRun[];
+  /** Runs on survivorship-biased universes: never ranked, shown beside the ranking. */
+  biased: RankedRun[];
+  /** Keyed by strategy; a strategy the caller hasn't run is absent. */
+  strategies: Record<string, StrategyFigures>;
+  grid: GridCell[];
+  /** The newest runs, newest first. */
+  feed: FeedItem[];
+  /** The two highest-ranked runs. */
+  top_runs: RunRef[];
+  /** The road to paper trading for the top-ranked run; null with no ranked run. */
+  road: {
+    run: RunRef;
+    sharpe_edge: number;
+    holdout_years: number | null;
+    holdout_verdict: Verdict | null;
+  } | null;
 }
 
 export interface AdminUser {
