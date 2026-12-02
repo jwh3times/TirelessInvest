@@ -6,6 +6,7 @@ import { supabase } from "./lib/supabase";
 import { AccountPage } from "./pages/AccountPage";
 import { AdminPage } from "./pages/AdminPage";
 import { BacktestPage } from "./pages/BacktestPage";
+import { ComparePage } from "./pages/ComparePage";
 import { HistoryPage } from "./pages/HistoryPage";
 import { LabPage } from "./pages/LabPage";
 import { LoginPage } from "./pages/LoginPage";
@@ -38,6 +39,7 @@ export function App() {
         </Route>
         <Route path="backtests" element={<Navigate to="/lab/history" replace />} />
         <Route path="backtests/:id" element={<BacktestPage />} />
+        <Route path="compare" element={<ComparePage />} />
         <Route path="account" element={<AccountPage />} />
         <Route path="more" element={<MorePage />} />
         <Route

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import shutil
 from dataclasses import dataclass
 from datetime import date
@@ -15,7 +16,7 @@ from psycopg.types.json import Jsonb
 
 from tirelessinvest.engine.backtest import BacktestRequest, run_backtest
 from tirelessinvest.engine.data import SyntheticPriceStore
-from tirelessinvest.engine.metrics import verdict_from_summaries
+from tirelessinvest.engine.metrics import performance, verdict_from_summaries
 from tirelessinvest.engine.risk import LEGACY_RISK_PRESETS
 from tirelessinvest.jobs.migrate import apply_migrations
 
@@ -133,6 +134,39 @@ def save_run(
             Jsonb(summary),
             Jsonb({"benchmark": {"summary": benchmark}}),
         ),
+    )
+
+
+def save_series_run(
+    conn,
+    user_id: str,
+    name: str,
+    equity: list[float],
+    *,
+    universe: dict = MULTI_ASSET,
+    benchmark: str = "SPY",
+    start: str = "2020-01-02",
+) -> str:
+    """Save a backtest row holding only what Compare reads: its equity, from `start` on business
+    days, against a benchmark that climbs steadily with small swings. Return its ID."""
+    dates = [d.date().isoformat() for d in pd.bdate_range(start, periods=len(equity))]
+    spy = [100.0 * (1.0003**i) * (1 + 0.004 * math.sin(i * 0.9)) for i in range(len(equity))]
+    request = {**BACKTEST, "universe": universe, "benchmark": benchmark}
+    report = {
+        "config": {**request, "symbols": ["SPY", "TLT"], "rebalance": "monthly"},
+        "benchmark": {"symbol": benchmark, "summary": {}},
+        "series": {"dates": dates, "equity": equity, "benchmark": spy},
+    }
+    return str(
+        conn.execute(
+            """
+            insert into public.backtests
+              (user_id, name, strategy, request, summary, report, duration_ms)
+            values (%s, %s, 'momentum', %s, '{}', %s, 1)
+            returning id
+            """,
+            (user_id, name, Jsonb(request), Jsonb(report)),
+        ).fetchone()[0]
     )
 
 
@@ -322,6 +356,202 @@ def test_history_shows_only_the_callers_runs(client, history):
 def test_history_rejects_an_unknown_verdict_filter(client, history):
     r = client.get("/backtests", params={"verdict": "best"}, headers=auth(history.alice))
     assert r.status_code == 422
+
+
+def run_over(client, token: str, name: str, start: str, end: str) -> dict:
+    """Run and save a backtest over `start` to `end`; return the saved record."""
+    body = {**BACKTEST, "name": name, "start_date": start, "end_date": end}
+    created = client.post("/backtests", json=body, headers=auth(token))
+    assert created.status_code == 201, created.text
+    return created.json()
+
+
+def compare(client, token: str, *ids: str):
+    return client.get("/backtests/compare", params={"ids": list(ids)}, headers=auth(token))
+
+
+def test_compare_remeasures_each_run_over_the_dates_they_share(client, db):
+    _, alice = make_user(db)
+    early = run_over(client, alice, "Early", "2019-01-01", "2023-12-31")
+    late = run_over(client, alice, "Late", "2021-01-01", "2024-06-28")
+
+    r = compare(client, alice, early["id"], late["id"])
+    assert r.status_code == 200, r.text
+    body = r.json()
+    early_dates = early["report"]["series"]["dates"]
+    late_dates = late["report"]["series"]["dates"]
+    shared = [d for d in early_dates if d in set(late_dates)]
+    assert body["dates"] == shared
+    assert (body["shared_window"]["first_date"], body["shared_window"]["last_date"]) == (
+        late_dates[0],
+        early_dates[-1],
+    )
+
+    runs = {run["name"]: run for run in body["runs"]}
+    stored = {"Early": early["report"], "Late": late["report"]}
+    for name, run in runs.items():
+        # Measured over the shared dates only, so not the figures each run saved.
+        assert run["summary"]["sharpe"] != pytest.approx(stored[name]["summary"]["sharpe"])
+        assert run["verdict"]["benchmark_sharpe"] != pytest.approx(
+            stored[name]["verdict"]["benchmark_sharpe"]
+        )
+        assert run["sharpe_edge"] == pytest.approx(
+            run["verdict"]["sharpe"] - run["verdict"]["benchmark_sharpe"]
+        )
+        assert len(run["growth"]) == len(run["drawdown"]) == len(shared)
+        assert run["growth"][0] == pytest.approx(10_000)
+        assert run["config"]["start_date"] == stored[name]["config"]["start_date"]
+    series = early["report"]["series"]
+    in_shared = pd.Series(series["equity"], index=pd.to_datetime(early_dates))[shared[0] :]
+    assert runs["Early"]["summary"]["sharpe"] == pytest.approx(performance(in_shared)["sharpe"])
+    assert body["benchmark"]["symbol"] == "SPY"
+    assert body["benchmark"]["growth"][0] == pytest.approx(10_000)
+    assert len(body["benchmark"]["drawdown"]) == len(shared)
+
+
+def test_compare_says_when_runs_share_no_dates(client, db):
+    _, alice = make_user(db)
+    first = run_over(client, alice, "2015", "2015-01-01", "2016-06-30")
+    second = run_over(client, alice, "2019", "2019-01-01", "2020-06-30")
+
+    body = compare(client, alice, first["id"], second["id"]).json()
+    assert (body["shared_window"], body["dates"], body["benchmark"]) == (None, [], None)
+    assert [run["name"] for run in body["runs"]] == ["2015", "2019"]
+    for run in body["runs"]:
+        assert (run["summary"], run["verdict"], run["sharpe_edge"], run["growth"]) == (
+            None,
+            None,
+            None,
+            None,
+        )
+    assert body["runs"][1]["window"]["first_date"] == second["report"]["series"]["dates"][0]
+
+
+@pytest.mark.parametrize("count", [0, 1, 5], ids=["none", "one", "five"])
+def test_compare_takes_two_to_four_backtests(client, db, count):
+    user_id, alice = make_user(db)
+    ids = [save_series_run(db, user_id, f"run {n}", [100.0, 101.0, 102.0]) for n in range(count)]
+    r = compare(client, alice, *ids)
+    assert (r.status_code, r.json()["detail"]) == (422, "compare 2 to 4 backtests")
+
+
+def test_compare_takes_up_to_four_backtests(client, db):
+    user_id, alice = make_user(db)
+    ids = [
+        save_series_run(db, user_id, f"run {n}", wave(30, 0.001, 0.01, 1 + n / 10))
+        for n in range(4)
+    ]
+    r = compare(client, alice, *ids)
+    assert r.status_code == 200, r.text
+    assert sorted(run["id"] for run in r.json()["runs"]) == sorted(ids)
+
+
+def test_compare_takes_each_backtest_once(client, db):
+    user_id, alice = make_user(db)
+    run = save_series_run(db, user_id, "Twice", [100.0, 101.0, 100.5])
+    r = compare(client, alice, run, run)
+    assert (r.status_code, r.json()["detail"]) == (422, "name each backtest once")
+
+
+def test_compare_needs_two_shared_dates_to_measure(client, db):
+    user_id, alice = make_user(db)
+    first = save_series_run(db, user_id, "First", [100.0, 101.0, 100.5])
+    # Starts on the first run's last day: one date in common, too few for a return.
+    last = save_series_run(db, user_id, "Last", [100.0, 99.0, 100.5], start="2020-01-06")
+    body = compare(client, alice, first, last).json()
+    assert (body["shared_window"], body["dates"]) == (None, [])
+
+
+def test_compare_measures_runs_that_share_two_dates(client, db):
+    user_id, alice = make_user(db)
+    first = save_series_run(db, user_id, "First", [100.0, 101.0, 100.5])
+    # Starts on the first run's second day: two dates in common, one return to measure.
+    later = save_series_run(db, user_id, "Later", [100.0, 99.0, 100.5], start="2020-01-03")
+    body = compare(client, alice, first, later).json()
+    assert body["dates"] == ["2020-01-03", "2020-01-06"]
+    assert body["shared_window"] is not None
+    assert all(run["growth"] is not None for run in body["runs"])
+
+
+def test_compare_ranks_runs_by_sharpe_edge(client, db):
+    user_id, alice = make_user(db)
+    days = 300
+    weaker = save_series_run(db, user_id, "Weaker", wave(days, 0.0003, 0.012, 1.3))
+    stronger = save_series_run(db, user_id, "Stronger", wave(days, 0.0015, 0.004, 1.1))
+    runs = compare(client, alice, weaker, stronger).json()["runs"]
+    assert [run["name"] for run in runs] == ["Stronger", "Weaker"]
+    assert runs[0]["sharpe_edge"] > runs[1]["sharpe_edge"]
+    assert all(run["ranked"] for run in runs)
+
+
+def test_compare_refuses_runs_measured_against_different_benchmarks(client, db):
+    user_id, alice = make_user(db)
+    spy = save_series_run(db, user_id, "Against SPY", [100.0, 101.0, 100.5])
+    qqq = save_series_run(db, user_id, "Against QQQ", [100.0, 99.0, 100.5], benchmark="QQQ")
+    r = compare(client, alice, spy, qqq)
+    assert r.status_code == 422
+    assert "benchmark" in r.json()["detail"]
+
+
+def test_compare_hides_another_users_backtest(client, db):
+    alice_id, alice = make_user(db)
+    bob_id, _ = make_user(db)
+    mine = save_series_run(db, alice_id, "Mine", [100.0, 101.0, 100.5])
+    theirs = save_series_run(db, bob_id, "Theirs", [100.0, 99.0, 100.5])
+    r = compare(client, alice, mine, theirs)
+    assert r.status_code == 404
+    assert "Theirs" not in r.text
+
+
+def test_compare_says_a_missing_backtest_is_not_found(client, db):
+    user_id, alice = make_user(db)
+    mine = save_series_run(db, user_id, "Mine", [100.0, 101.0, 100.5])
+    r = compare(client, alice, mine, "00000000-0000-4000-8000-000000000000")
+    assert (r.status_code, r.json()["detail"]) == (404, "backtest not found")
+
+
+def test_admin_can_compare_another_users_backtests(client, db):
+    alice_id, _ = make_user(db)
+    _, admin = make_user(db, admin=True)
+    first = save_series_run(db, alice_id, "First", [100.0, 101.0, 100.5])
+    second = save_series_run(db, alice_id, "Second", [100.0, 99.0, 100.5])
+    r = compare(client, admin, first, second)
+    assert r.status_code == 200, r.text
+    assert sorted(run["name"] for run in r.json()["runs"]) == ["First", "Second"]
+
+
+def wave(n: int, drift: float, swing: float, step: float) -> list[float]:
+    """A price path that climbs by `drift` a day with a `swing` that varies by `step`."""
+    values = [100.0]
+    for i in range(1, n):
+        values.append(values[-1] * (1 + drift + swing * math.sin(i * step)))
+    return values
+
+
+def test_compare_never_puts_a_biased_or_incomparable_run_first(client, db):
+    user_id, alice = make_user(db)
+    days = 300
+    biased = save_series_run(
+        db,
+        user_id,
+        "Biased",
+        wave(days, 0.002, 0.002, 1.7),
+        universe={"preset": "mega_caps_today", "symbols": None},
+    )
+    flat = save_series_run(db, user_id, "Flat", [100.0] * days)
+    plain = save_series_run(db, user_id, "Plain", wave(days, 0.0005, 0.01, 1.3))
+
+    runs = compare(client, alice, biased, flat, plain).json()["runs"]
+    assert [run["name"] for run in runs] == ["Plain", "Flat", "Biased"]
+    by_name = {run["name"]: run for run in runs}
+    # The biased run has the higher edge, and still comes last, flagged and unranked.
+    assert by_name["Biased"]["sharpe_edge"] > by_name["Plain"]["sharpe_edge"]
+    assert (by_name["Biased"]["biased"], by_name["Biased"]["ranked"]) == (True, False)
+    assert by_name["Plain"]["ranked"] is True
+    # No volatility, so no Sharpe: the verdict's comparable-false shape, and no edge.
+    assert by_name["Flat"]["verdict"]["comparable"] is False
+    assert by_name["Flat"]["verdict"]["better_risk_adjusted"] is None
+    assert (by_name["Flat"]["sharpe_edge"], by_name["Flat"]["ranked"]) == (None, False)
 
 
 VERDICT_KEYS = {

@@ -16,6 +16,7 @@ from ..auth import CurrentUser, current_user
 from ..config import get_settings
 from ..db import connection
 from ..engine.backtest import BacktestError, BacktestRequest, data_window, run_backtest
+from ..engine.compare import UNMEASURED, SavedSeries, compare_series
 from ..engine.data import PriceStore, SyntheticPriceStore
 from ..engine.metrics import verdict_from_summaries
 from ..engine.strategies import STRATEGIES
@@ -229,12 +230,96 @@ def _with_derived_fields(report: dict) -> dict:
     return report
 
 
-def _owned(conn, backtest_id: UUID, user: CurrentUser) -> dict:
-    row = conn.execute("select * from public.backtests where id = %s", (backtest_id,)).fetchone()
+def _visible(row: dict | None, user: CurrentUser) -> dict:
+    """The backtest row, when the caller may see it: their own, or any for the admin."""
     # 404 (not 403) for other people's backtests so IDs can't be probed.
     if row is None or (row["user_id"] != user.id and not user.is_admin):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "backtest not found")
     return row
+
+
+def _owned(conn, backtest_id: UUID, user: CurrentUser) -> dict:
+    row = conn.execute("select * from public.backtests where id = %s", (backtest_id,)).fetchone()
+    return _visible(row, user)
+
+
+MIN_COMPARED, MAX_COMPARED = 2, 4
+
+
+def _compare_order(run: dict) -> tuple:
+    """Ranked runs first, by Sharpe edge; then unranked ones; biased runs always last, so that
+    hindsight can never put one first."""
+    edge = run["sharpe_edge"]
+    return (run["biased"], not run["ranked"], -edge if edge is not None else 0.0)
+
+
+@router.get("/compare")
+def compare_backtests(
+    user: CurrentUser = Depends(current_user),
+    ids: list[UUID] = Query(
+        [], description=f"{MIN_COMPARED} to {MAX_COMPARED} of the caller's backtests, each once."
+    ),
+) -> dict:
+    """The backtests re-measured over the dates they all share, against their benchmark, with
+    growth and drawdown series rescaled to $10,000. `shared_window` is null when they share
+    fewer than two dates, too few to measure a return, and then no run carries figures."""
+    if not MIN_COMPARED <= len(ids) <= MAX_COMPARED:
+        raise HTTPException(422, f"compare {MIN_COMPARED} to {MAX_COMPARED} backtests")
+    if len(set(ids)) != len(ids):
+        raise HTTPException(422, "name each backtest once")
+    with connection() as conn:
+        rows = conn.execute(
+            f"""
+            select id, user_id, name, strategy, created_at,
+                   report -> 'config' as config,
+                   report -> 'series' as series,
+                   report #>> '{{benchmark,symbol}}' as benchmark_symbol,
+                   {_BIASED_SQL} as biased,
+                   {_CUSTOM_SQL} as custom
+            from public.backtests where id = any(%(ids)s)
+            """,
+            {"ids": ids, "biased": BIASED_PRESETS},
+        ).fetchall()
+    by_id = {row["id"]: row for row in rows}
+    ordered = [_visible(by_id.get(backtest_id), user) for backtest_id in ids]
+    if len({row["benchmark_symbol"] for row in ordered}) > 1:
+        raise HTTPException(422, "these backtests use different benchmarks")
+
+    measured = compare_series(
+        [
+            SavedSeries(r["series"]["dates"], r["series"]["equity"], r["series"]["benchmark"])
+            for r in ordered
+        ]
+    )
+    runs = []
+    for i, row in enumerate(ordered):
+        series = row["series"]
+        figures = measured["runs"][i] if measured else UNMEASURED
+        runs.append(
+            {
+                "id": str(row["id"]),
+                "name": row["name"],
+                "strategy": row["strategy"],
+                "created_at": row["created_at"],
+                "config": row["config"],
+                "biased": row["biased"],
+                "custom": row["custom"],
+                "ranked": not row["biased"] and figures["sharpe_edge"] is not None,
+                "window": {"first_date": series["dates"][0], "last_date": series["dates"][-1]},
+                **figures,
+            }
+        )
+    runs.sort(key=_compare_order)
+    return {
+        "shared_window": measured["shared_window"] if measured else None,
+        "dates": measured["dates"] if measured else [],
+        "benchmark": (
+            {"symbol": ordered[0]["benchmark_symbol"], **measured["benchmark"]}
+            if measured
+            else None
+        ),
+        "runs": runs,
+    }
 
 
 @router.get("/{backtest_id}")

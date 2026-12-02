@@ -191,6 +191,37 @@ export interface HistoryFilters {
   verdict?: "better" | "worse";
 }
 
+/** One run in a comparison. Its figures are re-measured over the shared dates, so they differ
+ *  from what its own result page shows; they are null when the runs share no dates. */
+export interface ComparedRun {
+  id: string;
+  name: string | null;
+  strategy: string;
+  created_at: string;
+  config: RunConfig;
+  biased: boolean;
+  custom: boolean;
+  /** Not biased and with a Sharpe edge: only ranked runs are ordered by their edge. */
+  ranked: boolean;
+  /** The run's own data window, before cutting to the shared dates. */
+  window: { first_date: string; last_date: string };
+  summary: Metrics | null;
+  verdict: Verdict | null;
+  sharpe_edge: number | null;
+  /** Growth of $10,000 and drawdown, a value for each of the comparison's dates. */
+  growth: number[] | null;
+  drawdown: number[] | null;
+}
+
+/** Two to four runs over the dates they all share, ranked runs first and biased runs last. */
+export interface Comparison {
+  /** Null when the runs share no dates; then no run carries figures. */
+  shared_window: DataWindow | null;
+  dates: string[];
+  benchmark: { symbol: string; summary: Metrics; growth: number[]; drawdown: number[] } | null;
+  runs: ComparedRun[];
+}
+
 export interface AdminUser {
   id: string;
   email: string;

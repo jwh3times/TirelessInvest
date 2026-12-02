@@ -67,6 +67,18 @@ with simply buying and holding an index fund under the same costs.
   so running it unchanged sends the same request, old 1–5 dial settings included. A link can also
   preselect a strategy and a universe (`/lab?strategy=<key>&universe=<preset key or custom>`); a
   value the catalogue doesn't know, or the user can't use, falls back to the default with a note.
+  History's ticks survive a filter change, and its Delete takes only the ticked runs on screen.
+- **Compare:** two to four saved runs side by side at `/compare?ids=<id>,<id>`. The address is
+  the whole comparison, so it survives a reload and can be bookmarked; nothing is saved. The API
+  (`GET /backtests/compare`) cuts every run and the benchmark to the dates all the runs share,
+  rescales them to $10,000 and measures them again, so a run's figures and
+  [Sharpe edge](GLOSSARY.md) there can differ from its own result page's. Runs that share fewer
+  than two dates are listed with their own windows and no figures. Ranked runs come first by
+  Sharpe edge, then runs with none; survivorship-biased runs come last, labelled. Growth and
+  drawdown are overlaid with the benchmark dashed (table view available), the metrics sit side
+  by side, and settings that differ are marked. Runs on different benchmarks can't be compared.
+  Runs arrive from History's ticks or ⋯ menu, or a result page's **Add to compare**, which, like
+  Compare's **+ Add from History**, opens History with those runs ticked.
 - **Accounts and roles:** Supabase Auth, invite-only. The owner invites people from Supabase,
   and each sets a password on first arrival. One admin, set from the command line. New users
   get the default permissions.
