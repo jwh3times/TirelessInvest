@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { AuthShell } from "../components/AuthShell";
+import { AuthError, AuthShell } from "../components/AuthShell";
 import { supabase } from "../lib/supabase";
 
 // An expired or already-used invitation link lands here with its error in the URL fragment,
@@ -32,15 +32,17 @@ export function LoginPage() {
 
   return (
     <AuthShell onSubmit={submit}>
-      <h1>Sign in</h1>
-      <p className="muted">
-        Test investing strategies on historical prices with simulated money.
-      </p>
+      <div className="auth-head">
+        <h2>Sign in</h2>
+        <p>TirelessInvest is invite-only for now.</p>
+      </div>
+      <AuthError message={error} />
       <label>
         Email
         <input
           type="email"
           autoComplete="email"
+          placeholder="you@example.com"
           required
           value={email}
           onChange={(e) => setEmail(e.target.value)}
@@ -56,11 +58,10 @@ export function LoginPage() {
           onChange={(e) => setPassword(e.target.value)}
         />
       </label>
-      {error && <p className="error">{error}</p>}
-      <button type="submit" disabled={busy}>
+      <button type="submit" className="auth-submit" disabled={busy}>
         Sign in
       </button>
-      <p className="muted">TirelessInvest is invite-only for now.</p>
+      <p className="auth-note">There is no sign-up. The owner sends invitations by email.</p>
     </AuthShell>
   );
 }
