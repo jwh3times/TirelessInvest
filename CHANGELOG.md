@@ -18,6 +18,15 @@ version with no section of its own (0.7.4, 0.7.5 and 0.7.10): its changes are in
 
 No unreleased changes.
 
+## [0.8.8] - 2026-12-02
+
+### Changed
+
+- `docs/agents/merging.md` records how to recognise a pull request whose CI never started because
+  GitHub dropped its event during an Actions outage: no runs at all on the head, and the required
+  checks missing, which waiting for the recovery doesn't fix. The remedy is an empty commit pushed
+  to the branch, with the user's OK, since it moves the pull request's head.
+
 ## [0.8.7] - 2026-12-02
 
 ### Changed
