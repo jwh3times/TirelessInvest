@@ -11,6 +11,7 @@ import { HistoryPage } from "./pages/HistoryPage";
 import { LabPage } from "./pages/LabPage";
 import { LoginPage } from "./pages/LoginPage";
 import { MorePage } from "./pages/MorePage";
+import { OverviewPage } from "./pages/OverviewPage";
 import { ResearchPage } from "./pages/ResearchPage";
 import { SetPasswordPage } from "./pages/SetPasswordPage";
 
@@ -32,8 +33,7 @@ export function App() {
   return (
     <Routes>
       <Route element={<Layout />}>
-        {/* Overview takes `/` once it exists (#146). */}
-        <Route index element={<Navigate to="/lab" replace />} />
+        <Route index element={<OverviewPage />} />
         <Route path="lab" element={<LabLayout />}>
           <Route index element={<LabPage />} />
           <Route path="history" element={<HistoryPage />} />
