@@ -17,6 +17,13 @@ and `open-pr.md`; this file holds the steps around a merge and what has gone wro
   and read the `CodeQL` check run's summary ("1 new alert…"). A job with no `permissions:` of its
   own, in a workflow with no top-level block, raises `actions/missing-workflow-permissions`; both
   workflows set one, so a new workflow needs it too.
+- **No runs at all on the head means GitHub dropped the event.** During an Actions incident on
+  githubstatus.com, a PR can open with no CI or CodeQL run created: `land.mjs pr` reports
+  `missing-checks`, `mergeStateStatus` is `BLOCKED`, `gh run list --branch <branch>` is empty and
+  `gh api repos/jwh3times/TirelessInvest/commits/<sha>/check-runs` has a `total_count` of 0.
+  GitHub does not replay a dropped event, so waiting for the recovery brings no runs (#179 waited
+  two hours). Once Actions is operational again, ask the user before pushing an empty commit to the
+  branch (`git commit --allow-empty`): it moves the PR's head. Every check then runs on it.
 
 ## Merging several PRs
 
