@@ -79,18 +79,34 @@ with simply buying and holding an index fund under the same costs.
   by side, and settings that differ are marked. Runs on different benchmarks can't be compared.
   Runs arrive from History's ticks or ⋯ menu, or a result page's **Add to compare**, which, like
   Compare's **+ Add from History**, opens History with those runs ticked.
-- **Research:** at `/research`, the first tab in the desktop header and the phone's bottom bar.
-  Its Strategies, Universes and Risk dial tabs come from the live catalogue (`GET /catalog`, which
-  also names the dial's default level, the one New backtest starts on), and the open tab is kept
-  in the address (`?tab=universes`, `?tab=risk`). Each strategy card lists its parameters'
-  defaults and the user's record with it: their runs, the best Sharpe edge and how many ranked
-  runs beat SPY. A strategy the user can't run, because a flag keeps it from them or they lack
-  `backtest:run`, says "Not enabled for you"; the others link to New backtest with that strategy
-  selected. The record comes from `GET /backtests/summary`, which reads all of the caller's own
-  runs and [ranks](GLOSSARY.md) them by each run's own whole-period Sharpe edge (a holdout run's
-  included), not Compare's shared dates. It also returns the survivorship-biased runs beside the
-  ranking, a strategy-by-universe grid with custom lists in one column, the five newest runs with
-  their verdicts, the two top-ranked runs, and the top-ranked run's Sharpe edge and holdout.
+- **Overview:** the landing page at `/`, and the first tab both in the desktop header (Overview,
+  Research, Lab, Compare, and Admin for the admin) and in the phone's bottom bar (Overview,
+  Research, Lab, Compare, More). It is drawn from `GET /backtests/summary` (see Research) and the
+  catalogue. A leaderboard lists the top five [ranked](GLOSSARY.md) runs by Sharpe edge. A
+  strategy-by-universe research map shows each combination's best Sharpe edge and run count, with
+  custom lists in one column; an untried combination the user can run offers **+ Run**, which
+  opens New backtest with that strategy and universe selected. One switch, off on every visit,
+  adds survivorship-biased runs after the leaderboard's, unnumbered and labelled "Biased · not
+  ranked", and shows the biased universes' edges on the map; neither is ever coloured as a win or
+  a loss. Below them sit the risk dial's volatility target by level with the default level marked
+  (table view available), the newest runs with their verdicts, and the road to paper trading for
+  the top-ranked run: beat SPY risk-adjusted, a holdout that agrees, the 2000–02 and 2008–09
+  history gate, then Phase 2. A user with no runs sees a "Run your first backtest" panel beside the
+  risk dial instead. On a phone it shows the leaderboard, the map one universe at a time and a
+  compact road.
+- **Research:** at `/research`, the tab after Overview in the desktop header and the phone's
+  bottom bar. Its Strategies, Universes and Risk dial tabs come from the live catalogue
+  (`GET /catalog`, which also names the dial's default level, the one New backtest starts on), and
+  the open tab is kept in the address (`?tab=universes`, `?tab=risk`). Each strategy card lists
+  its parameters' defaults and the user's record with it: their runs, the best Sharpe edge and
+  how many ranked runs beat SPY. A strategy the user can't run, because a flag keeps it from them
+  or they lack `backtest:run`, says "Not enabled for you"; the others link to New backtest with
+  that strategy selected. The record comes from `GET /backtests/summary`, which reads all of the
+  caller's own runs and [ranks](GLOSSARY.md) them by each run's own whole-period Sharpe edge (a
+  holdout run's included), not Compare's shared dates. It also returns the survivorship-biased
+  runs beside the ranking, a strategy-by-universe grid with custom lists in one column, the five
+  newest runs with their verdicts, the two top-ranked runs, and the top-ranked run's Sharpe edge
+  and holdout.
 - **Accounts and roles:** Supabase Auth, invite-only. The owner invites people from Supabase,
   and each sets a password on first arrival. One admin, set from the command line. New users
   get the default permissions.
