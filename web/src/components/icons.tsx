@@ -81,3 +81,11 @@ export const LinkIcon = ({ size }: IconProps) => (
     <path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7" />
   </Icon>
 );
+
+export const CompareIcon = ({ size }: IconProps) => (
+  <Icon size={size}><path d="M3 17l5-6 4 3 5-7 4 4" /><path d="M3 20l5-3 4 1 5-4 4 1" strokeDasharray="2 3" /></Icon>
+);
+
+export const CloseIcon = ({ size }: IconProps) => (
+  <Icon size={size}><path d="M6 6l12 12M18 6L6 18" /></Icon>
+);

@@ -32,7 +32,7 @@ interface SeriesDef {
 
 type Point = { date: string; strategy: number | null; benchmark: number | null };
 
-const compactMoney = (v: number) =>
+export const compactMoney = (v: number) =>
   new Intl.NumberFormat("en-US", {
     style: "currency",
     currency: "USD",
@@ -40,12 +40,12 @@ const compactMoney = (v: number) =>
     maximumFractionDigits: 1,
   }).format(v);
 
-const year = (d: string) => d.slice(0, 4);
-const axisTick = { fill: "var(--sec)", fontSize: 11, fontFamily: "var(--mono)" };
-const MARGIN = { top: 8, right: 16, bottom: 0, left: 0 };
+export const year = (d: string) => d.slice(0, 4);
+export const axisTick = { fill: "var(--sec)", fontSize: 11, fontFamily: "var(--mono)" };
+export const MARGIN = { top: 8, right: 16, bottom: 0, left: 0 };
 
 /** One tick per year (its first date in `dates`), thinned to at most about ten. */
-function yearTicks(dates: string[]): string[] {
+export function yearTicks(dates: string[]): string[] {
   const firsts = dates.filter((d, i) => i === 0 || year(dates[i - 1]) !== year(d));
   const step = Math.ceil(firsts.length / 10);
   return firsts.filter((_, i) => i % step === 0);

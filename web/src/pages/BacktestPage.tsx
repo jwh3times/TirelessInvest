@@ -1,12 +1,13 @@
 // A saved backtest's result page (#142), at its own address. Its header names the run and its
-// settings and holds the result's actions: Copy link and Duplicate & edit (#143); Add to compare
-// (#147) joins them later.
+// settings and holds the result's actions: Copy link, Add to compare (#147) and Duplicate & edit
+// (#143).
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { CopyIcon, LinkIcon } from "../components/icons";
+import { CompareIcon, CopyIcon, LinkIcon } from "../components/icons";
 import { Results } from "../components/Results";
 import { api } from "../lib/api";
+import { historyCompareLink } from "../lib/compareUrl";
 import { ago, dateTime } from "../lib/format";
 import { duplicateLink } from "../lib/labPrefill";
 import { configPills } from "../lib/resultView";
@@ -71,6 +72,10 @@ export function BacktestPage() {
         </div>
         <div className="result-actions">
           <CopyLink id={q.data!.id} />
+          {/* To History with this run ticked, to pick the runs to compare it with. */}
+          <Link to={historyCompareLink([q.data!.id])} className="button-link ghost">
+            <CompareIcon size={16} /> Add to compare
+          </Link>
           <Link to={duplicateLink(q.data!.id)} className="button-link ghost">
             <CopyIcon size={16} /> Duplicate &amp; edit
           </Link>

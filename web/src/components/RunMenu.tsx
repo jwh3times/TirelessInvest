@@ -8,12 +8,14 @@ interface Props {
   name: string;
   busy: boolean;
   onDelete: () => void;
+  /** Compares this run with the ticked ones, or ticks it when there are none to compare with. */
+  onCompare: () => void;
 }
 
-/** A saved run's ⋯ menu: Open, Duplicate & edit and Delete (Compare joins with #147).
+/** A saved run's ⋯ menu: Open, Compare, Duplicate & edit and Delete.
  *  It is a popover, so it sits in the top layer above the table's scroll box instead of being
  *  clipped by it, and the browser closes it on Escape or a click outside. */
-export function RunMenu({ id, name, busy, onDelete }: Props) {
+export function RunMenu({ id, name, busy, onDelete, onCompare }: Props) {
   const menuId = useId();
   const trigger = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
@@ -53,6 +55,12 @@ export function RunMenu({ id, name, busy, onDelete }: Props) {
       </button>
       <div ref={menu} id={menuId} popover="auto" className="row-menu card">
         <Link to={`/backtests/${id}`} className="menu-item">Open</Link>
+        <button type="button" className="menu-item" onClick={() => {
+          menu.current?.hidePopover();
+          onCompare();
+        }}>
+          Compare
+        </button>
         <Link to={duplicateLink(id)} className="menu-item">Duplicate &amp; edit</Link>
         <button type="button" className="menu-item menu-danger" disabled={busy} onClick={() => {
           menu.current?.hidePopover();

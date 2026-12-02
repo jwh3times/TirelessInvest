@@ -506,11 +506,48 @@ button.link.small { min-height: 0; padding: 0; }
   border-radius: 2px; }
 .phone-heat-cell.empty { background: var(--pnl2); }
 .result.phone > .card > .small, .result.phone .card > p.small { margin: 0; }
+
+/* Compare (#147), after the Compare board. */
+.compare-page { display: flex; flex-direction: column; gap: 16px; }
+.compare-header { align-items: flex-end; }
+.compare-intro { margin: 0; font-size: 14px; }
+.compare-runs { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.compare-runs .pills { flex-wrap: wrap; }
+.compare-chip { gap: 6px; padding: 2px 4px 2px 10px; min-height: 32px; }
+.compare-chip-note { color: var(--bmTx); font-weight: 600; }
+.chip-remove { width: 28px; height: 28px; min-height: 0; padding: 0; border: 0; border-radius: 50%;
+  background: transparent; color: var(--sec); display: inline-flex; align-items: center;
+  justify-content: center; }
+.chip-remove:hover { background: var(--pnl2); color: var(--tx); }
+.add-from-history { min-height: 40px; display: inline-flex; align-items: center; padding: 0 14px;
+  border-radius: 9px; border: 1px dashed var(--bd); color: var(--accTx); text-decoration: none;
+  font-weight: 600; font-size: 14px; }
+.compare-note { margin: 0; }
+.compare-columns { display: grid; gap: 16px; align-items: start; grid-template-columns: minmax(0, 1fr); }
+/* The metrics sit beside the charts as the board draws them; more than two runs need the width. */
+@media (min-width: 1440px) {
+  .compare-columns:not(.stacked) { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
+}
+.compare-growth, .compare-metrics { min-width: 0; }
+.compare-metrics { display: flex; flex-direction: column; gap: 10px; }
+.compare-metrics .table.metrics td:first-child { padding-right: 8px; }
+.compare-metrics .verdict-badge { white-space: nowrap; font-family: var(--sans); }
+.compare-col { display: inline-flex; align-items: center; gap: 6px; }
+.compare-col > svg { flex: none; }
+.chart-tables.single { grid-template-columns: minmax(0, 1fr); }
+.compare-settings td { vertical-align: top; }
+.compare-settings tr.differs td:first-child { color: var(--tx); font-weight: 600; }
+.differs-mark { color: var(--accTx); font-size: 12px; }
+.compare-windows { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column;
+  gap: 6px; }
+.history-card.selected { border-color: var(--acc); }
 @media (max-width: 759px) {
   .result-title h2 { font-size: 20px; }
   .result-header { align-items: flex-start; }
   .pills { flex-wrap: nowrap; overflow-x: auto; margin: 0 -16px; padding: 0 16px 2px;
     width: calc(100% + 32px); scrollbar-width: none; }
+  /* Compare's chips each carry a ×, so they wrap rather than scroll out of reach. */
+  .compare-runs .pills { flex-wrap: wrap; overflow: visible; margin: 0; padding: 0; width: auto; }
   .verdict { font-size: 16px; }
 }
 .tile { background: var(--pnl); border: 1px solid var(--bd); border-radius: 12px; padding: 14px; }

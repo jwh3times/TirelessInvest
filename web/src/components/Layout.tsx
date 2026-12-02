@@ -7,7 +7,7 @@ import { useAuth } from "../lib/auth";
 import { releaseLabel } from "../lib/release";
 import { AccountMenu } from "./AccountMenu";
 import { Brand, BrandMark } from "./Brand";
-import { LabIcon, MoreIcon, PlusIcon } from "./icons";
+import { CompareIcon, LabIcon, MoreIcon, PlusIcon } from "./icons";
 import { ThemeButton } from "./ThemeButton";
 
 interface Area {
@@ -28,6 +28,12 @@ const LAB: BarArea = {
   icon: <LabIcon size={22} />,
   owns: (p) => p.startsWith("/lab") || p.startsWith("/backtests"),
 };
+const COMPARE: BarArea = {
+  to: "/compare",
+  label: "Compare",
+  icon: <CompareIcon size={22} />,
+  owns: (p) => p.startsWith("/compare"),
+};
 const ADMIN: Area = {
   to: "/admin",
   label: "Admin",
@@ -46,6 +52,7 @@ function pageTitle(path: string): string {
   if (path === "/lab") return "New backtest";
   if (path === "/lab/history") return "History";
   if (path.startsWith("/backtests/")) return "Backtest";
+  if (path === "/compare") return "Compare";
   if (path === "/account") return "Account";
   if (path.startsWith("/admin")) return "Admin";
   if (path === "/more") return "More";
@@ -56,7 +63,7 @@ export function Layout() {
   const { me } = useAuth();
   const { pathname } = useLocation();
   // Hiding the Admin tab is cosmetic; the API enforces admin on every /admin call.
-  const tabs = me?.is_admin ? [LAB, ADMIN] : [LAB];
+  const tabs = me?.is_admin ? [LAB, COMPARE, ADMIN] : [LAB, COMPARE];
   const current = (area: Area) => (area.owns(pathname) ? "page" : undefined);
 
   return (
@@ -97,7 +104,7 @@ export function Layout() {
       </footer>
 
       <nav aria-label="Main" className="tab-bar phone-only">
-        {[LAB, MORE].map((t) => (
+        {[LAB, COMPARE, MORE].map((t) => (
           <Link key={t.to} to={t.to} aria-current={current(t)}>
             {t.icon}
             {t.label}

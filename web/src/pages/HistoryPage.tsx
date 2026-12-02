@@ -1,11 +1,19 @@
 // Lab › History (#141), after the History boards: search and filters kept in the URL, a total
-// that follows them, ticked runs deleted together, and cards in place of the table on a phone.
+// that follows them, ticked runs compared (#147) or deleted together, and cards in place of the
+// table on a phone.
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { SearchIcon } from "../components/icons";
 import { RunMenu } from "../components/RunMenu";
 import { api, ApiError, send } from "../lib/api";
+import {
+  addRun,
+  compareLink,
+  MAX_COMPARED,
+  MIN_COMPARED,
+  parseCompareIds,
+} from "../lib/compareUrl";
 import { ago, dateTime, money, num, pct, signedNum, signedPct } from "../lib/format";
 import { labelRun, sharpeEdge } from "../lib/runLabel";
 import type { BacktestListItem, BacktestPage, Catalog, HistoryFilters } from "../lib/types";
@@ -72,6 +80,7 @@ function UniverseNote({ run }: { run: BacktestListItem }) {
 
 export function HistoryPage() {
   const queryClient = useQueryClient();
+  const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const filters = useMemo(() => readFilters(params), [params]);
   const filtered = Object.values(filters).some(Boolean);
@@ -79,6 +88,7 @@ export function HistoryPage() {
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [deleting, setDeleting] = useState(false);
   const [failures, setFailures] = useState<string[]>([]);
+  const [compareFull, setCompareFull] = useState(false);
 
   const catalog = useQuery({ queryKey: ["catalog"], queryFn: () => api<Catalog>("/catalog") });
   const names = catalogNames(catalog.data);
@@ -93,9 +103,12 @@ export function HistoryPage() {
   });
   const runs = list.data?.pages.flatMap((p) => p.items) ?? [];
   const total = list.data?.pages.at(-1)?.total ?? 0;
-  // Only ticks on listed rows count: a run that failed to delete because it was already gone
-  // stays in `selected` but has no row.
+  // Ticks outlast a filter change, so a run to compare can be searched for, but Delete only
+  // takes the ticked runs on screen: a run a filter hides is never deleted unseen.
   const ticked = runs.filter((r) => selected.has(r.id)).map((r) => r.id);
+  const hidden = selected.size - ticked.length;
+  /** Every ticked run, shown or not, in the order ticked: what Compare compares. */
+  const selectedIds = [...selected];
 
   const setFilter = (key: keyof HistoryFilters, value: string | undefined) =>
     setParams(
@@ -116,8 +129,35 @@ export function HistoryPage() {
     return () => clearTimeout(t);
   }, [search, filters.q]);
 
-  // Ticked runs a new filter hides would be deleted unseen, so a filter change clears the ticks.
-  useEffect(() => setSelected(new Set()), [filters]);
+  // Arriving from Compare's + Add from History or a result's Add to compare: `?compare=` ticks
+  // those runs, then goes.
+  useEffect(() => {
+    const carried = parseCompareIds(params.get("compare"));
+    if (!carried.length) return;
+    setSelected((prev) => new Set([...prev, ...carried]));
+    setParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        next.delete("compare");
+        return next;
+      },
+      { replace: true },
+    );
+  }, [params]);
+
+  /** The ⋯ menu's Compare: with ticked runs, compares this one with them; else ticks it. With
+   *  four ticked there is no room, and the selection bar says so rather than leave it out. */
+  const compareWith = (id: string) => {
+    const added = addRun(selectedIds, id);
+    if (!added.added && added.reason === "full") {
+      setCompareFull(true);
+      return;
+    }
+    if (added.ids.length >= MIN_COMPARED) navigate(compareLink(added.ids));
+    else setSelected(new Set(added.ids));
+  };
+  // The note goes once the ticks change.
+  useEffect(() => setCompareFull(false), [selected]);
 
   const clearFilters = () => {
     setSearch("");
@@ -151,8 +191,8 @@ export function HistoryPage() {
       messages.push(`${run ? runName(run, names) : ids[i]}: ${reason}`);
     });
     setFailures(messages);
-    // What failed stays ticked, ready for another try.
-    setSelected(new Set(failed));
+    // What failed stays ticked, ready for another try, and so does every tick not deleted.
+    setSelected((prev) => new Set([...[...prev].filter((id) => !ids.includes(id)), ...failed]));
     setDeleting(false);
     await queryClient.invalidateQueries({ queryKey: ["backtests"] });
   }
@@ -207,12 +247,27 @@ export function HistoryPage() {
         </span>
       </div>
 
-      {ticked.length > 0 && (
+      {selected.size > 0 && (
         <div role="region" aria-label="Selection" className="selection-bar">
-          <span className="strong"><span className="mono">{ticked.length}</span> selected</span>
-          <button type="button" className="ghost danger-text" disabled={deleting}
+          <span className="strong">
+            <span className="mono">{selected.size}</span> selected
+            {hidden > 0 && <span className="sec"> · {hidden} not shown by these filters</span>}
+          </span>
+          {selectedIds.length >= MIN_COMPARED && selectedIds.length <= MAX_COMPARED && (
+            <Link to={compareLink(selectedIds)} className="button-link">Compare</Link>
+          )}
+          <span className="small sec" role="status">
+            {selectedIds.length < MIN_COMPARED
+              ? `Tick ${MIN_COMPARED - selectedIds.length} to ${MAX_COMPARED - selectedIds.length} more to compare`
+              : selectedIds.length > MAX_COMPARED
+                ? `Compare takes up to ${MAX_COMPARED} runs`
+                : compareFull
+                  ? `Compare takes up to ${MAX_COMPARED} runs: untick one to add another`
+                  : null}
+          </span>
+          <button type="button" className="ghost danger-text" disabled={deleting || !ticked.length}
             onClick={() => remove(ticked)}>
-            {deleting ? "Deleting…" : "Delete"}
+            {deleting ? "Deleting…" : hidden > 0 ? `Delete ${ticked.length} shown` : "Delete"}
           </button>
           <button type="button" className="link clear" onClick={() => setSelected(new Set())}>
             Clear
@@ -264,7 +319,8 @@ export function HistoryPage() {
               <tbody>
                 {runs.map((b) => (
                   <HistoryRow key={b.id} run={b} names={names} selected={selected.has(b.id)}
-                    onToggle={() => toggle(b.id)} busy={deleting} onDelete={() => remove([b.id])} />
+                    onToggle={() => toggle(b.id)} busy={deleting} onDelete={() => remove([b.id])}
+                    onCompare={() => compareWith(b.id)} />
                 ))}
               </tbody>
             </table>
@@ -272,7 +328,8 @@ export function HistoryPage() {
           <div className="history-cards phone-only">
             {runs.map((b) => (
               <HistoryCard key={b.id} run={b} names={names} busy={deleting}
-                onDelete={() => remove([b.id])} />
+                selected={selected.has(b.id)} onToggle={() => toggle(b.id)}
+                onDelete={() => remove([b.id])} onCompare={() => compareWith(b.id)} />
             ))}
           </div>
         </>
@@ -298,17 +355,17 @@ interface RowProps {
   run: BacktestListItem;
   names: Names;
   busy: boolean;
+  selected: boolean;
+  onToggle: () => void;
   onDelete: () => void;
+  onCompare: () => void;
 }
 
 function runName(run: BacktestListItem, names: Names) {
   return run.name || names.strategy(run.strategy);
 }
 
-function HistoryRow({ run, names, selected, onToggle, busy, onDelete }: RowProps & {
-  selected: boolean;
-  onToggle: () => void;
-}) {
+function HistoryRow({ run, names, selected, onToggle, busy, onDelete, onCompare }: RowProps) {
   const s = run.summary;
   const edge = sharpeEdge(run.verdict);
   const name = runName(run, names);
@@ -341,19 +398,29 @@ function HistoryRow({ run, names, selected, onToggle, busy, onDelete }: RowProps
       <td className="num muted">{pct(s.max_drawdown)}</td>
       <td><Badge run={run} /></td>
       <td className="mono small muted" title={dateTime(run.created_at)}>{ago(run.created_at)}</td>
-      <td><RunMenu id={run.id} name={name} busy={busy} onDelete={onDelete} /></td>
+      <td>
+        <RunMenu id={run.id} name={name} busy={busy} onDelete={onDelete} onCompare={onCompare} />
+      </td>
     </tr>
   );
 }
 
-function HistoryCard({ run, names, busy, onDelete }: RowProps) {
+/** A phone's run card. Cards have no checkbox: the ⋯ menu's Compare ticks a run, and a ticked
+ *  card says so and can be unticked. */
+function HistoryCard({ run, names, busy, selected, onToggle, onDelete, onCompare }: RowProps) {
   const edge = sharpeEdge(run.verdict);
   const name = runName(run, names);
   const { customLabel } = labelRun(run);
   const meta = [names.strategy(run.strategy), customLabel ?? names.universe(run),
     `risk ${run.legacy_risk_level ?? run.risk_level}`];
   return (
-    <article className="history-card card">
+    <article className={`history-card card${selected ? " selected" : ""}`}>
+      {selected && (
+        <div className="spread small">
+          <span className="strong edge-up">✓ Ticked</span>
+          <button type="button" className="link small" onClick={onToggle}>Untick {name}</button>
+        </div>
+      )}
       <div className="spread">
         <div className="run-name">
           <Link to={`/backtests/${run.id}`}>{name}</Link>
@@ -367,7 +434,7 @@ function HistoryCard({ run, names, busy, onDelete }: RowProps) {
           <span className="muted">Sharpe</span> {num(run.verdict.sharpe)}{" "}
           <span className={edgeTone(edge, run.biased)}>{signedNum(edge)}</span>
         </span>
-        <RunMenu id={run.id} name={name} busy={busy} onDelete={onDelete} />
+        <RunMenu id={run.id} name={name} busy={busy} onDelete={onDelete} onCompare={onCompare} />
       </div>
     </article>
   );

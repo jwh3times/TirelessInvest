@@ -1,7 +1,7 @@
 // What a backtest's result page shows (#142), worked out from the saved report alone. No React and
 // no network, so each piece is tested on its own (resultView.test.ts).
 import { money, num, pct, riskLevelLabel, signedNum, signedPct } from "./format";
-import type { Catalog, Report } from "./types";
+import type { Catalog, Report, RunConfig, StrategyInfo } from "./types";
 
 export type Tone = "better" | "worse" | "neutral";
 
@@ -275,7 +275,7 @@ export function kpiTiles(report: Report): KpiTile[] {
   ];
 }
 
-const REBALANCE: Record<string, string> = {
+export const REBALANCE: Record<string, string> = {
   never: "No rebalancing",
   daily: "Daily",
   weekly: "Weekly",
@@ -283,16 +283,21 @@ const REBALANCE: Record<string, string> = {
   quarterly: "Quarterly",
 };
 
+/** A run's strategy parameters in short ("Top N 3"), named by the catalogue's strategy once it
+ *  has loaded. A table of weights is too long to show; the holdings show what the run ended with. */
+export function paramTexts(config: RunConfig, strategy: StrategyInfo | undefined): string[] {
+  const props = strategy?.params_schema.properties ?? {};
+  return Object.entries(config.params ?? {})
+    .filter(([, v]) => typeof v === "number" || typeof v === "boolean")
+    .map(([key, v]) => `${props[key]?.title ?? key} ${v === true ? "on" : v === false ? "off" : v}`);
+}
+
 /** The run's settings in short, as the pills under its title show them. The catalogue names
  *  them once it has loaded; until then, the keys the report saved. */
 export function configPills(report: Report, catalog: Catalog | undefined): string[] {
   const c = report.config;
   const strategy = catalog?.strategies.find((s) => s.key === c.strategy);
-  const props = strategy?.params_schema.properties ?? {};
-  const params = Object.entries(c.params ?? {})
-    // A table of weights is too long for a pill; the holdings show what the run ended with.
-    .filter(([, v]) => typeof v === "number" || typeof v === "boolean")
-    .map(([key, v]) => `${props[key]?.title ?? key} ${v === true ? "on" : v === false ? "off" : v}`);
+  const params = paramTexts(c, strategy);
   const preset = "preset" in c.universe ? c.universe.preset : null;
   const shown = c.symbols.slice(0, c.symbols.length > 5 ? 4 : 5);
   const more = c.symbols.length - shown.length;
