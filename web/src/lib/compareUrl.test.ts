@@ -34,6 +34,10 @@ describe("parseCompareIds", () => {
     expect(parseCompareIds(`${A},${B},${A.toUpperCase()},${B}`)).toEqual([A, B]);
   });
 
+  it("lowercases an ID written in capitals", () => {
+    expect(parseCompareIds(`${A.toUpperCase()},${B}`)).toEqual([A, B]);
+  });
+
   it("drops what is not a run ID, and spaces around one", () => {
     expect(parseCompareIds(` ${A} ,not-an-id,${B}x,x${C},${B}`)).toEqual([A, B]);
   });
@@ -65,6 +69,10 @@ describe("historyCompareLink", () => {
 describe("addRun", () => {
   it("adds a run at the end", () => {
     expect(addRun([A, B], C)).toEqual({ ids: [A, B, C], added: true });
+  });
+
+  it("adds a run written in capitals in lower case, as the URL holds it", () => {
+    expect(addRun([A], B.toUpperCase())).toEqual({ ids: [A, B], added: true });
   });
 
   it("refuses a run already in the comparison", () => {

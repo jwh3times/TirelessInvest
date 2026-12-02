@@ -462,6 +462,17 @@ def test_compare_needs_two_shared_dates_to_measure(client, db):
     assert (body["shared_window"], body["dates"]) == (None, [])
 
 
+def test_compare_measures_runs_that_share_two_dates(client, db):
+    user_id, alice = make_user(db)
+    first = save_series_run(db, user_id, "First", [100.0, 101.0, 100.5])
+    # Starts on the first run's second day: two dates in common, one return to measure.
+    later = save_series_run(db, user_id, "Later", [100.0, 99.0, 100.5], start="2020-01-03")
+    body = compare(client, alice, first, later).json()
+    assert body["dates"] == ["2020-01-03", "2020-01-06"]
+    assert body["shared_window"] is not None
+    assert all(run["growth"] is not None for run in body["runs"])
+
+
 def test_compare_ranks_runs_by_sharpe_edge(client, db):
     user_id, alice = make_user(db)
     days = 300
@@ -490,6 +501,23 @@ def test_compare_hides_another_users_backtest(client, db):
     r = compare(client, alice, mine, theirs)
     assert r.status_code == 404
     assert "Theirs" not in r.text
+
+
+def test_compare_says_a_missing_backtest_is_not_found(client, db):
+    user_id, alice = make_user(db)
+    mine = save_series_run(db, user_id, "Mine", [100.0, 101.0, 100.5])
+    r = compare(client, alice, mine, "00000000-0000-4000-8000-000000000000")
+    assert (r.status_code, r.json()["detail"]) == (404, "backtest not found")
+
+
+def test_admin_can_compare_another_users_backtests(client, db):
+    alice_id, _ = make_user(db)
+    _, admin = make_user(db, admin=True)
+    first = save_series_run(db, alice_id, "First", [100.0, 101.0, 100.5])
+    second = save_series_run(db, alice_id, "Second", [100.0, 99.0, 100.5])
+    r = compare(client, admin, first, second)
+    assert r.status_code == 200, r.text
+    assert sorted(run["name"] for run in r.json()["runs"]) == ["First", "Second"]
 
 
 def wave(n: int, drift: float, swing: float, step: float) -> list[float]:
