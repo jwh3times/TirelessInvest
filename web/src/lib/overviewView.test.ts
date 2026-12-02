@@ -238,6 +238,19 @@ describe("the research map", () => {
     expect(cellAt(map, "momentum", "old_preset")).toEqual({ kind: "untried" });
   });
 
+  it("gives a retired universe one column, however many strategies tried it", () => {
+    const retired: ResearchSummary = {
+      ...noRuns,
+      grid: [
+        { strategy: "momentum", universe: "old_preset", biased: false, runs: 1, best_sharpe_edge: 0.1 },
+        { strategy: "fixed_weights", universe: "old_preset", biased: false, runs: 1, best_sharpe_edge: 0.2 },
+      ],
+    };
+    const map = researchMap(retired, catalog, everything, false);
+    expect(map.columns.filter((c) => c.key === "old_preset")).toHaveLength(1);
+    expect(cellAt(map, "fixed_weights", "old_preset")).toMatchObject({ edge: "+0.20" });
+  });
+
   it("opens on a phone at the universe the user has tried most strategies on", () => {
     const map = researchMap(tried, catalog, everything, false);
     // sp500 holds two tried strategies; multi_asset and mega_caps one each.
@@ -254,6 +267,31 @@ describe("the research map", () => {
     expect(multi.columns[mapStartColumn(multi)].key).toBe("multi_asset");
     // A zero edge didn't beat SPY.
     expect(cellAt(multi, "fixed_weights", "multi_asset")).toMatchObject({ edge: "0.00", tone: "worse" });
+  });
+
+  it("opens on a phone at the first of two universes tried equally", () => {
+    const even: ResearchSummary = {
+      ...noRuns,
+      grid: [
+        { strategy: "momentum", universe: "multi_asset", biased: false, runs: 1, best_sharpe_edge: 0.1 },
+        { strategy: "fixed_weights", universe: "sp500", biased: false, runs: 1, best_sharpe_edge: 0.1 },
+      ],
+    };
+    const map = researchMap(even, catalog, everything, false);
+    expect(map.columns[mapStartColumn(map)].key).toBe("sp500");
+  });
+
+  it("counts a biased universe's hidden cells when choosing where the phone opens", () => {
+    const onBiased: ResearchSummary = {
+      ...noRuns,
+      grid: [
+        { strategy: "momentum", universe: "mega_caps", biased: true, runs: 1, best_sharpe_edge: 0.3 },
+        { strategy: "fixed_weights", universe: "mega_caps", biased: true, runs: 1, best_sharpe_edge: 0.2 },
+        { strategy: "momentum", universe: "sp500", biased: false, runs: 4, best_sharpe_edge: 0.1 },
+      ],
+    };
+    const map = researchMap(onBiased, catalog, everything, false);
+    expect(map.columns[mapStartColumn(map)].key).toBe("mega_caps");
   });
 
   it("opens on a phone at the first universe when nothing has been tried", () => {
@@ -299,6 +337,15 @@ describe("the leaderboard", () => {
     expect([a.name, a.note]).toEqual(["Run a", "Momentum rotation · S&P 500"]);
     expect([b.name, b.note]).toEqual(["Fixed allocation", "Fixed allocation · Multi-asset"]);
     expect(c.note).toBe("Momentum rotation · Custom universe");
+  });
+
+  it("names a strategy or universe the catalogue no longer lists by its key", () => {
+    const gone = run("r", 0.1, { name: null, strategy: "old_strategy", universe: "old_preset" });
+    const retired = { ...noRuns, ranking: [gone] };
+    expect(leaderboard(retired, catalog, false).rows[0]).toMatchObject({
+      name: "old_strategy",
+      note: "old_strategy · old_preset",
+    });
   });
 
   it("leaves biased runs out, and says how many there are", () => {
@@ -476,6 +523,11 @@ describe("the activity feed", () => {
     expect(n.badge.kind).toBe("not_comparable");
     expect(n.holdout).toBe("3-year holdout: not comparable");
   });
+
+  it("gives a holdout with no verdict yet no verdict", () => {
+    const summary = { ...noRuns, feed: [item("h", verdict(true), { holdout_years: 2 }, null)] };
+    expect(activity(summary, catalog, now)[0].holdout).toBe("2-year holdout");
+  });
 });
 
 describe("the risk dial's bars", () => {
@@ -487,6 +539,17 @@ describe("the risk dial's bars", () => {
       { level: 5, height: 1, isDefault: true, noTarget: false, label: "Level 5 (default): 12% a year" },
       { level: 10, height: 1, isDefault: false, noTarget: true, label: "Level 10: no volatility target" },
     ]);
+  });
+
+  it("stay drawable when no level has a volatility target above zero", () => {
+    const flat = {
+      ...catalog,
+      risk_levels: [
+        { level: 1, label: "Zero", settings: risk(0.2, 0) },
+        { level: 2, label: "None", settings: risk(1, null) },
+      ],
+    };
+    expect(riskBars(flat).map((b) => b.height)).toEqual([0, 1]);
   });
 
   it("mark the default the catalogue names", () => {
