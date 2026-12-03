@@ -35,6 +35,10 @@ const query = (key: string, ids: string[]) => {
 /** The Compare page for these runs. */
 export const compareLink = (ids: string[]) => `/compare${query("ids", ids)}`;
 
+/** The API's comparison of these runs, which takes each ID as its own `ids` parameter. */
+export const compareApiPath = (ids: string[]) =>
+  `/backtests/compare?${ids.map((id) => `ids=${encodeURIComponent(id)}`).join("&")}`;
+
 /** History, with these runs ticked, to add more to the comparison. */
 export const historyCompareLink = (ids: string[]) => `/lab/history${query("compare", ids)}`;
 

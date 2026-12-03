@@ -1,31 +1,37 @@
-// Overview (#146), the landing page, after the Overview and Phone Overview boards: the leaderboard,
-// the research map, the risk dial, recent activity and the road to paper trading, from the
-// summary over all of the user's runs and the live catalogue. Top runs (#148) and the status
-// strip (#149) join it later.
+// Overview (#146), the landing page, after the Overview and Phone Overview boards: Top runs (#148),
+// the leaderboard, the research map, the risk dial, recent activity and the road to paper
+// trading, from the summary over all of the user's runs and the live catalogue. The status strip
+// (#149) joins it later.
 import { useQuery } from "@tanstack/react-query";
 import { type CSSProperties, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { Segmented } from "../components/Charts";
+import { TopRunsChart, TopRunsLegend, TopRunsTable } from "../components/CompareCharts";
 import { useIsPhone } from "../components/useIsPhone";
 import { api } from "../lib/api";
 import { useAuth } from "../lib/auth";
+import { compareApiPath, MIN_COMPARED } from "../lib/compareUrl";
 import {
   type Access,
   activity,
+  comparedGrowth,
   dialNote,
   FULL_SHADE,
   leaderboard,
   type MapCell,
   mapStartColumn,
+  oneRunGrowth,
   type ResearchMap,
   researchMap,
   type Road,
   riskBars,
   roadToPaperTrading,
+  type TopRuns,
+  topRuns,
 } from "../lib/overviewView";
 import { riskRows } from "../lib/researchView";
 import { TONE_CLASS } from "../lib/resultView";
-import type { Catalog, ResearchSummary } from "../lib/types";
+import type { BacktestRecord, Catalog, Comparison, ResearchSummary } from "../lib/types";
 
 /** Whether runs on survivorship-biased universes are shown beside the ranking. One switch serves
  *  the leaderboard and the map; it starts off on every visit. */
@@ -403,6 +409,69 @@ function RoadPanel({ road, phone }: { road: Road; phone: boolean }) {
   );
 }
 
+/** Growth of $10,000 for the top two ranked runs against the benchmark, over the dates they
+ *  share, from Compare; with one ranked run, that run alone over its own dates. */
+function TopRunsPanel({ top, phone }: { top: TopRuns; phone: boolean }) {
+  const [view, setView] = useState<"chart" | "table">("chart");
+  const ids = top.runs.map((r) => r.id);
+  const pair = ids.length >= MIN_COMPARED;
+  // The keys Compare and the result page use, so either page opens on what this fetched.
+  const comparison = useQuery({
+    queryKey: ["backtests", "compare", ids],
+    queryFn: () => api<Comparison>(compareApiPath(ids)),
+    enabled: pair,
+  });
+  const record = useQuery({
+    queryKey: ["backtests", ids[0]],
+    queryFn: () => api<BacktestRecord>(`/backtests/${ids[0]}`),
+    enabled: !pair,
+  });
+  const source = pair ? comparison : record;
+  const growth = pair
+    ? comparison.data && comparedGrowth(top, comparison.data)
+    : record.data && oneRunGrowth(top.runs[0], record.data.report);
+  const whose = pair ? "your top runs" : "your top run";
+  const title = `Growth of $10,000, ${whose} vs ${growth ? growth.benchmark.symbol : "the benchmark"}`;
+
+  return (
+    <section className="card overview-panel top-runs" aria-labelledby="top-runs-title">
+      <div className="overview-head wrap">
+        <div className="stack-tight">
+          <span className="tile-label">{phone ? "Top runs · growth of $10,000" : "Top runs"}</span>
+          <h2 id="top-runs-title" className={phone ? "sr-only" : "panel-title"}>{title}</h2>
+        </div>
+        {growth && (
+          <Segmented label="View" value={view} onChange={setView}
+            options={[{ value: "chart", label: "Chart" }, { value: "table", label: "Table" }]} />
+        )}
+      </div>
+      {source.error ? (
+        <p className="error small">{source.error.message}</p>
+      ) : source.isLoading ? (
+        <p className="muted small">Loading…</p>
+      ) : !growth ? (
+        <p className="sec small overview-empty">
+          {pair
+            ? "Your top two runs share no dates, so they can't be drawn together."
+            : "Your top run has too few dates to draw."}
+        </p>
+      ) : view === "table" ? (
+        <TopRunsTable growth={growth} />
+      ) : (
+        <>
+          {!phone && <TopRunsLegend growth={growth} />}
+          <TopRunsChart growth={growth} height={phone ? 160 : 320} />
+          {phone && <TopRunsLegend growth={growth} />}
+        </>
+      )}
+      <div className="overview-foot small sec">
+        <span>{pair ? "Over the dates both runs share." : "Your only ranked run so far."}</span>
+        <Link to={top.compareLink}>Open in Compare</Link>
+      </div>
+    </section>
+  );
+}
+
 /** A new user's Overview: one panel pointing to the Lab, with the risk dial beside it. */
 function FirstRun({ catalog, canRun }: { catalog: Catalog; canRun: boolean }) {
   return (
@@ -448,6 +517,7 @@ export function OverviewPage() {
   const offered = catalog.data;
   const research = summary.data;
   const toggle: BiasToggle = { showBiased, onToggle: () => setShowBiased((v) => !v) };
+  const top = topRuns(research, offered);
 
   return (
     <div className="overview">
@@ -457,14 +527,15 @@ export function OverviewPage() {
         <FirstRun catalog={offered} canRun={access.canRun} />
       ) : phone ? (
         <>
+          {top && <TopRunsPanel top={top} phone />}
           <Leaderboard summary={research} catalog={offered} phone {...toggle} />
           <PhoneMap map={researchMap(research, offered, access, showBiased)} {...toggle} />
           <RoadPanel road={roadToPaperTrading(research)} phone />
         </>
       ) : (
         <>
-          {/* Top runs (#148) joins the leaderboard in this row. */}
-          <div className="overview-row">
+          <div className={top ? "overview-row top-runs-row" : "overview-row"}>
+            {top && <TopRunsPanel top={top} phone={false} />}
             <Leaderboard summary={research} catalog={offered} phone={false} {...toggle} />
           </div>
           <DesktopMap map={researchMap(research, offered, access, showBiased)} {...toggle} />
