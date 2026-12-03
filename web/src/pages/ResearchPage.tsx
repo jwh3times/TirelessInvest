@@ -2,8 +2,8 @@
 // from the live catalogue, with how the user's own runs with each strategy have gone, from the
 // summary over all of their runs.
 import { useQuery } from "@tanstack/react-query";
-import { useRef, type KeyboardEvent } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link } from "react-router-dom";
+import { PageTabs, useTabParam } from "../components/PageTabs";
 import { api } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { paramChips, riskRows, strategyRecord, testLink } from "../lib/researchView";
@@ -21,42 +21,6 @@ const TABS = [
   { key: "universes", label: "Universes" },
   { key: "risk", label: "Risk dial" },
 ] as const;
-type TabKey = (typeof TABS)[number]["key"];
-
-function useTab(): [TabKey, (tab: TabKey) => void] {
-  const [params, setParams] = useSearchParams();
-  const asked = params.get("tab");
-  const tab = TABS.find((t) => t.key === asked)?.key ?? "strategies";
-  // The tab is in the URL so a reload or a shared link opens it; switching doesn't stack history.
-  const setTab = (next: TabKey) =>
-    setParams(next === "strategies" ? {} : { tab: next }, { replace: true });
-  return [tab, setTab];
-}
-
-function Tabs({ tab, onPick }: { tab: TabKey; onPick: (tab: TabKey) => void }) {
-  const buttons = useRef<(HTMLButtonElement | null)[]>([]);
-  // The arrow keys move between tabs, as a tablist's do.
-  const onKeyDown = (e: KeyboardEvent, index: number) => {
-    const step = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
-    if (!step) return;
-    e.preventDefault();
-    const next = (index + step + TABS.length) % TABS.length;
-    onPick(TABS[next].key);
-    buttons.current[next]?.focus();
-  };
-  return (
-    <div role="tablist" aria-label="Research sections" className="research-tabs">
-      {TABS.map((t, i) => (
-        <button key={t.key} ref={(el) => { buttons.current[i] = el; }} type="button" role="tab"
-          id={`research-tab-${t.key}`} aria-controls="research-panel"
-          aria-selected={tab === t.key} tabIndex={tab === t.key ? 0 : -1}
-          onClick={() => onPick(t.key)} onKeyDown={(e) => onKeyDown(e, i)}>
-          {t.label}
-        </button>
-      ))}
-    </div>
-  );
-}
 
 function StrategyCard({ strategy, figures, pending, canRun }: {
   strategy: StrategyInfo;
@@ -190,7 +154,7 @@ function RiskDial({ catalog }: { catalog: Catalog }) {
 }
 
 export function ResearchPage() {
-  const [tab, setTab] = useTab();
+  const [tab, setTab] = useTabParam(TABS);
   // Without it the Lab refuses every run, so no strategy gets a Test link. The API checks it too.
   const canRun = useAuth().me?.permissions.includes("backtest:run") ?? false;
   const catalog = useQuery({ queryKey: ["catalog"], queryFn: () => api<Catalog>("/catalog") });
@@ -211,7 +175,7 @@ export function ResearchPage() {
             with how your own runs have gone.
           </p>
         </div>
-        <Tabs tab={tab} onPick={setTab} />
+        <PageTabs id="research" label="Research sections" tabs={TABS} tab={tab} onPick={setTab} />
       </section>
 
       <div id="research-panel" role="tabpanel" aria-labelledby={`research-tab-${tab}`}>

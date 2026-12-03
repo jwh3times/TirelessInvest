@@ -248,7 +248,6 @@ button.ghost.danger-text { color: var(--negTx); background: var(--pnl); }
 .more-list a > svg:last-child { color: var(--mut); }
 .more-section { display: flex; flex-direction: column; gap: 8px; }
 .more .sign-out { min-height: 50px; color: var(--negTx); }
-.narrow { max-width: 1100px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
 
 /* New backtest (#143), after the Lab boards: numbered panels beside an aside that sums up the run
    and holds Run; on a phone, one accordion with a Run bar at the bottom. */
@@ -413,7 +412,7 @@ fieldset { border: none; padding: 0; margin: 0; display: flex; flex-direction: c
 legend { margin-bottom: 6px; padding: 0; }
 label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 600;
   color: var(--tx2); }
-label.check, label.switch { flex-direction: row; align-items: center; gap: 8px; font-weight: 500; }
+label.check { flex-direction: row; align-items: center; gap: 8px; font-weight: 500; }
 input, select {
   font: inherit; font-size: 14px; font-weight: 400; color: var(--tx); background: var(--pnl2);
   border: 1px solid var(--bd); border-radius: 10px; padding: 0 12px; min-height: 44px; width: 100%;
@@ -615,21 +614,69 @@ button.link.small { min-height: 0; padding: 0; }
 .table th.num { font-family: var(--sans); font-size: 11px; }
 .table.monthly td { padding: 6px; border: 2px solid var(--pnl); border-radius: 4px; }
 
-/* Admin */
-.flag { display: flex; flex-direction: column; gap: 10px; }
-.overrides ul { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column;
-  gap: 4px; font-size: 14px; }
-.overrides li { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
-.overrides select { width: auto; }
+/* Admin (#140), after the Admin board. */
+.admin { display: flex; flex-direction: column; gap: 18px; width: 100%; max-width: 1400px;
+  margin: 0 auto; }
+.admin-title { display: flex; align-items: center; gap: 10px; }
+.admin-title h2 { margin: 0; font-size: 26px; }
+.admin-intro { margin: 0; font-size: 14px; }
+.admin-section { display: flex; flex-direction: column; gap: 12px; }
+.admin-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px;
+  margin: 0; }
+.admin-tiles .tile { padding: 16px; border-radius: 14px; }
+.admin-tiles dd { margin: 0; }
+.admin-tiles .tile-value { font-size: 24px; }
+.admin-tile-note { font-size: 12px; }
+/* The tables scroll inside their panel, never the page (390px). */
+.card.admin-table { padding: 0; overflow-x: auto; }
+.admin-table .table th, .admin-table .table td { padding: 12px 14px; white-space: nowrap; }
+.admin-table .table td.admin-detail { white-space: normal; min-width: 220px; font-size: 13px; }
+.admin-table .mono { font-size: 13px; }
+.admin-table .pill.mono { font-size: 12px; }
+.admin-pill { margin-left: 6px; font-size: 11px; padding: 3px 9px; }
+.admin-pill.accent { background: color-mix(in srgb, var(--acc) 16%, transparent); color: var(--accTx); }
+.admin-check { width: 20px; height: 20px; accent-color: var(--btn); }
+.admin-note { margin: 0; font-size: 13px; }
+.admin-empty { margin: 0; padding: 14px; }
+.card.admin-flag { padding: 18px; display: flex; flex-direction: column; gap: 12px; }
+.admin-flag-head { display: flex; justify-content: space-between; gap: 14px; flex-wrap: wrap;
+  align-items: center; }
+.admin-flag-name { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.admin-flag-name h3 { margin: 0; font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }
+.admin-flag-name p { margin: 0; font-size: 13px; }
+.admin-flag-actions { display: flex; gap: 14px; align-items: center; }
+.admin-flag-actions .danger-text { min-height: 40px; }
+.switch-button.admin-switch { color: var(--tx); font-size: 14px; font-weight: 600; align-self: auto; }
+.admin-overrides { display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+  border-top: 1px solid var(--ln); padding-top: 12px; }
+.admin-overrides > .tile-label { margin-right: 6px; }
+.admin-override { gap: 6px; padding-right: 4px; }
+.pill-button { min-height: 26px; padding: 0 8px; border: 0; border-radius: 999px; font-size: 12px;
+  font-weight: 600; background: var(--pnl); color: var(--tx2); }
+.pill-button:hover:not(:disabled) { color: var(--accTx); }
+.admin-override-add { margin-left: auto; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.admin-override-add select { width: auto; min-height: 40px; font-size: 13px; }
+.admin-override-add button { min-height: 40px; font-size: 13px; }
+.card.admin-new-flag { padding: 18px; display: flex; flex-direction: row; flex-wrap: wrap; gap: 12px;
+  align-items: flex-end; }
+.admin-new-key { flex: 1 1 220px; }
+.admin-new-desc { flex: 3 1 320px; }
+.admin-new-flag button[type="submit"] { min-height: 44px; padding: 0 18px; }
+@media (max-width: 759px) {
+  .admin-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .admin-override-add { margin-left: 0; width: 100%; }
+  .admin-override-add select { flex: 1; min-width: 0; }
+  .pill-button { min-height: 32px; }
+}
 
 /* Research (#145), after the Research board. */
 .research { display: flex; flex-direction: column; gap: 18px; }
 .research-intro { margin: 0; font-size: 14px; max-width: 680px; }
-.research-tabs { display: flex; background: var(--pnl); border: 1px solid var(--bd);
+.page-tabs { display: flex; background: var(--pnl); border: 1px solid var(--bd);
   border-radius: 12px; padding: 4px; }
-.research-tabs button { min-height: 40px; padding: 0 16px; border: 0; border-radius: 9px;
+.page-tabs button { min-height: 40px; padding: 0 16px; border: 0; border-radius: 9px;
   background: transparent; color: var(--sec); }
-.research-tabs button[aria-selected="true"] { background: var(--pnl2); color: var(--tx); }
+.page-tabs button[aria-selected="true"] { background: var(--pnl2); color: var(--tx); }
 .research-grid { display: grid; gap: 16px;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); }
 .research-grid.universes { grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); }
@@ -661,8 +708,8 @@ button.link.small { min-height: 0; padding: 0; }
 .research-dial p { margin: 0; }
 .research-dial tr.default-level td { background: color-mix(in srgb, var(--acc) 10%, transparent); }
 @media (max-width: 759px) {
-  .research-tabs { width: 100%; box-sizing: border-box; }
-  .research-tabs button { flex: 1; padding: 0 8px; }
+  .page-tabs { width: 100%; box-sizing: border-box; }
+  .page-tabs button { flex: 1; padding: 0 8px; }
   .research-card, .research-dial { padding: 16px; }
   .research-dial th .phone-only { display: inline !important; }
   .research-dial .table th, .research-dial .table td { padding: 10px 4px; }
@@ -727,8 +774,9 @@ a.map-cell.open:hover { border-color: var(--acc); color: var(--accTx); }
   position: relative; flex: none; }
 .switch-track span { position: absolute; top: 2px; left: 2px; width: 16px; height: 16px;
   border-radius: 50%; background: #ffffff; transition: left 0.15s; }
-.switch-button[aria-pressed="true"] .switch-track { background: var(--btn); }
-.switch-button[aria-pressed="true"] .switch-track span { left: 18px; }
+/* On: a toggle button (aria-pressed) or a role="switch" (aria-checked), such as Admin's flags. */
+.switch-button:is([aria-pressed="true"], [aria-checked="true"]) .switch-track { background: var(--btn); }
+.switch-button:is([aria-pressed="true"], [aria-checked="true"]) .switch-track span { left: 18px; }
 
 .map-chips { display: flex; gap: 6px; overflow-x: auto; margin: 0 -16px; padding: 0 16px 2px;
   scrollbar-width: none; }
