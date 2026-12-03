@@ -125,8 +125,18 @@ with simply buying and holding an index fund under the same costs.
   panel, or the sign-in and set-password pages, and remembered in that browser, so every one of
   them shows the same choice. The fonts ship with the app, so no page asks a third
   party for them.
-- **Admin dashboard:** per-user permissions, feature flags (global switch plus per-user
-  overrides), and an audit log of every admin change.
+- **Admin dashboard:** at `/admin`, labelled "Owner only", for the admin alone: the last tab in
+  the desktop header, and on a phone an entry on the More page. Its tabs are Users & permissions,
+  Feature flags and Audit log, and the open tab is kept in the address (`?tab=flags`,
+  `?tab=audit`). Users & permissions opens on tiles counting users, those active this week
+  (signed in within the last seven calendar days, today included), backtests saved and
+  [suspended users](GLOSSARY.md), worked out in the browser from `GET /admin/users`. Below them, a
+  table lists each user's join date, last sign-in ("today", "yesterday", "N days ago", then the
+  date, or "never"), backtest count, an "admin" or "suspended" label, and a checkbox per
+  permission (the admin's row reads "all"). Feature flags shows a card per flag with its global
+  switch ("On for everyone" or "Off globally"), Delete, and its per-user overrides, each of which
+  can be flipped or removed, with a picker to add one; a form below creates a flag. The audit log
+  records every admin change, with its target and details as plain text and users named by email.
 
 ## Architecture
 
