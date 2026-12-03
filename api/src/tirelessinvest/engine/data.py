@@ -8,7 +8,7 @@ is a total return.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime
 from typing import Protocol
 
 import numpy as np
@@ -68,6 +68,20 @@ class PriceStore(Protocol):
         """Each symbol's first trading day with data, or None when it isn't known."""
         ...
 
+    def coverage(self) -> PriceCoverage:
+        """How fresh and how long the stored prices are, for `GET /status`."""
+        ...
+
+
+@dataclass(frozen=True)
+class PriceCoverage:
+    """When the last complete sync ran, and the first and last stored days; each None when
+    nothing is stored."""
+
+    last_synced_at: datetime | None = None
+    first_date: date | None = None
+    last_date: date | None = None
+
 
 def synthetic_bars(
     symbols: list[str],
@@ -114,3 +128,7 @@ class SyntheticPriceStore:
     def first_dates(self, symbols: list[str]) -> dict[str, date | None]:
         # Synthetic prices exist for every symbol from any start, so none starts late.
         return dict.fromkeys(symbols)
+
+    def coverage(self) -> PriceCoverage:
+        # Nothing is stored or synced: prices are made up for each request.
+        return PriceCoverage()

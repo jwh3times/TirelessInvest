@@ -128,6 +128,15 @@ export interface DataWindow {
   notice: string | null;
 }
 
+/** `GET /status`: how fresh and how long the stored prices are. */
+export interface PriceStatus {
+  /** When every tracked symbol had last synced (the last complete nightly sync); null before
+   *  the first. */
+  last_synced_at: string | null;
+  /** The earliest to the latest stored day; null when no price is stored. */
+  data_window: DataWindow | null;
+}
+
 /** One stretch of a backtest with a holdout, measured over its own dates against the benchmark. */
 export interface HoldoutSection {
   first_date: string;

@@ -1353,6 +1353,91 @@ def test_first_trading_dates_of_a_custom_list_need_the_custom_universe_permissio
     assert bad.json()["detail"][0]["loc"][:2] == ["query", "symbols"]
 
 
+# --- status -----------------------------------------------------------------------------
+
+
+@pytest.fixture
+def price_table(client, db):
+    """An empty price table, read the way production reads it. Returns a function that stores
+    each symbol's days, with when the symbol last synced. What other tests stored is put back
+    afterwards, since the database is shared by the session."""
+    from tirelessinvest.market.store import PostgresPriceStore
+    from tirelessinvest.routes.backtests import get_price_store
+
+    # Temporary tables live as long as this test's connection.
+    db.execute("create temp table kept_symbols as select * from public.symbols")
+    db.execute("create temp table kept_prices as select * from public.prices_daily")
+    db.execute("delete from public.symbols")  # and, by cascade, every stored price
+
+    def store(symbol: str, synced: datetime, days: list[date]) -> None:
+        db.execute(
+            "insert into public.symbols (symbol, last_synced_at) values (%s, %s)", (symbol, synced)
+        )
+        for day in days:
+            db.execute(
+                "insert into public.prices_daily (symbol, date, open, high, low, close)"
+                " values (%s, %s, 101.5, 102, 100, 101.75)",
+                (symbol, day),
+            )
+
+    overrides = client.app.dependency_overrides
+    overrides[get_price_store] = lambda: PostgresPriceStore(None, BACKFILL_FLOOR)
+    yield store
+    overrides.pop(get_price_store)
+    with db.transaction():
+        db.execute("delete from public.symbols")
+        db.execute("insert into public.symbols select * from kept_symbols")
+        db.execute("insert into public.prices_daily select * from kept_prices")
+
+
+def test_status_gives_the_last_full_sync_and_the_stored_data_window(client, db, price_table):
+    """The last sync is the stalest symbol's, when every symbol had last synced; the window runs
+    from the earliest stored day to the latest, whichever symbols hold them."""
+    nightly = datetime(2026, 12, 2, 22, 31, tzinfo=UTC)
+    earlier = datetime(2026, 12, 1, 22, 32, tzinfo=UTC)
+    price_table("SPY", nightly, [date(2016, 6, 1), date(2026, 11, 27)])
+    price_table("TLT", earlier, [date(2016, 5, 31), date(2026, 11, 25)])
+    _, token = make_user(db, invited=True)
+
+    r = client.get("/status", headers=auth(token))
+    assert r.status_code == 200, r.text
+    status = r.json()
+    assert datetime.fromisoformat(status["last_synced_at"]) == earlier
+    assert status["data_window"] == {
+        "first_date": "2016-05-31",
+        "last_date": "2026-11-27",
+        "notice": "Tested only from 2016-05-31 to 2026-11-27: this period has no long bear market.",
+    }
+    # Metadata only: no price, and nothing per symbol.
+    assert sorted(status) == ["data_window", "last_synced_at"]
+
+
+@pytest.mark.parametrize(
+    "first, last",
+    # Each from its peak's month to its trough's: 2000–02, then 2008–09.
+    [(date(2000, 3, 1), date(2002, 10, 31)), (date(2007, 10, 1), date(2009, 3, 31))],
+    ids=["2000-02", "2008-09"],
+)
+def test_status_has_no_notice_when_the_data_window_spans_a_long_bear_market(
+    client, db, price_table, first, last
+):
+    price_table("SPY", datetime(2026, 12, 2, 22, 31, tzinfo=UTC), [first, last])
+    _, token = make_user(db)
+    window = client.get("/status", headers=auth(token)).json()["data_window"]
+    assert window == {"first_date": str(first), "last_date": str(last), "notice": None}
+
+
+def test_status_of_an_empty_price_table_has_no_sync_and_no_window(client, db, price_table):
+    _, token = make_user(db)
+    r = client.get("/status", headers=auth(token))
+    assert r.status_code == 200, r.text
+    assert r.json() == {"last_synced_at": None, "data_window": None}
+
+
+def test_status_needs_a_signed_in_user(client):
+    assert client.get("/status").status_code == 401
+
+
 # --- account deletion -------------------------------------------------------------------
 
 
