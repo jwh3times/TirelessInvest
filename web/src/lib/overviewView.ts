@@ -424,17 +424,16 @@ export function comparedGrowth(top: TopRuns, comparison: Comparison): TopRunsGro
 }
 
 /** One ranked run against its benchmark from its own saved report, as Compare can't take one run
- *  alone: Compare's calculation on one run, over the dates both have values. Null when fewer than
- *  two do, too few to draw. */
+ *  alone: Compare's calculation on one run, over the dates the benchmark has a value (the run has
+ *  one on every date). Null when fewer than two do, too few to draw. */
 export function oneRunGrowth(
   run: TopRuns["runs"][number],
   report: { benchmark: { symbol: string }; series: Pick<Report["series"], "dates" | "equity" | "benchmark"> },
 ): TopRunsGrowth | null {
   const { series } = report;
   const kept = series.dates.flatMap((date, i) => {
-    const equity = series.equity[i];
     const benchmark = series.benchmark[i];
-    return equity == null || benchmark == null ? [] : [{ date, equity, benchmark }];
+    return benchmark == null ? [] : [{ date, equity: series.equity[i], benchmark }];
   });
   if (kept.length < 2) return null;
   return {

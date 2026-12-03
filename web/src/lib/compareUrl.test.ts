@@ -65,6 +65,10 @@ describe("compareApiPath", () => {
   it("asks the API for each run as its own ids parameter, in order", () => {
     expect(compareApiPath([B, A])).toBe(`/backtests/compare?ids=${B}&ids=${A}`);
   });
+
+  it("encodes an ID so it can't break the query", () => {
+    expect(compareApiPath(["a&b", A])).toBe(`/backtests/compare?ids=a%26b&ids=${A}`);
+  });
 });
 
 describe("historyCompareLink", () => {
