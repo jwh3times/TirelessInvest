@@ -110,13 +110,20 @@ with simply buying and holding an index fund under the same costs.
 - **Accounts and roles:** Supabase Auth, invite-only. The owner invites people from Supabase,
   and each sets a password on first arrival. One admin, set from the command line. New users
   get the default permissions.
+- **Account:** at `/account`, reached from the desktop account menu or, on a phone, the More
+  page. Its Profile shows the user's email, when the account was created, their permissions, how
+  many backtests they have saved, and how their password was set (on accepting the invitation, or
+  when the account was created). `GET /me` returns the creation date and the saved-backtest count
+  with the rest, and the page refetches it on every visit. Its Appearance panel picks the theme
+  (below) from cards that preview each look.
 - **Account deletion:** users delete their own account from the Account page by typing their
   email address. It is immediate and permanent: their backtests, permissions and flag overrides
   go with it, and admin audit entries about them stay with their identity replaced by "deleted
   user". The admin's own account can't be deleted this way.
 - **Theme:** System (follows the device), Light or Dark, chosen from the header's theme button,
-  Appearance in the account menu or, on a phone, the More page, or the sign-in and set-password
-  pages, and remembered in that browser. The fonts ship with the app, so no page asks a third
+  Appearance in the account menu or, on a phone, the More page, the Account page's Appearance
+  panel, or the sign-in and set-password pages, and remembered in that browser, so every one of
+  them shows the same choice. The fonts ship with the app, so no page asks a third
   party for them.
 - **Admin dashboard:** per-user permissions, feature flags (global switch plus per-user
   overrides), and an audit log of every admin change.

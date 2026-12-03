@@ -1,4 +1,4 @@
-"""The signed-in user's own account: who they are, and deleting it."""
+"""The signed-in user's own account: who they are, what it holds, and deleting it."""
 
 from __future__ import annotations
 
@@ -15,12 +15,23 @@ router = APIRouter(tags=["account"])
 
 @router.get("/me")
 def me(user: CurrentUser = Depends(current_user)) -> dict:
+    with connection() as conn:
+        account = conn.execute(
+            "select u.created_at, "
+            "(select count(*) from public.backtests b where b.user_id = u.id) as backtest_count "
+            "from auth.users u where u.id = %s",
+            (user.id,),
+        ).fetchone()
+    if account is None:  # deleted by a concurrent request since current_user looked
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "unknown user")
     return {
         "id": str(user.id),
         "email": user.email,
         "is_admin": user.is_admin,
         "permissions": sorted(permissions_for(user)),
         "flags": flags_for(user),
+        "created_at": account["created_at"],
+        "backtest_count": account["backtest_count"],
     }
 
 
