@@ -1,23 +1,33 @@
 // What Overview (#146) shows of the user's summary and the live catalogue: the leaderboard, the
 // research map, the risk dial, the activity feed and the road to paper trading. Pure, so it is
 // tested on its own; the page only lays it out.
+import { compareLink } from "./compareUrl";
 import { ago, pct, signedNum } from "./format";
 import { newBacktestLink } from "./labPrefill";
 import type { Tone } from "./resultView";
 import { BIASED_LABEL, labelRun, type RunLabels } from "./runLabel";
-import type { Catalog, GridCell, RankedRun, ResearchSummary } from "./types";
+import type {
+  Catalog,
+  Comparison,
+  GridCell,
+  RankedRun,
+  Report,
+  ResearchSummary,
+} from "./types";
 
 const CUSTOM = "custom";
 
 /** The labels lists show for a run's strategy and universe, from the catalogue; a key it no
- *  longer lists shows as itself. */
+ *  longer lists shows as itself. An unnamed run is called by its strategy. */
 function catalogNames(catalog: Catalog) {
+  const strategy = (key: string) => catalog.strategies.find((s) => s.key === key)?.label ?? key;
   return {
-    strategy: (key: string) => catalog.strategies.find((s) => s.key === key)?.label ?? key,
+    strategy,
     universe: (key: string) =>
       key === CUSTOM
         ? "Custom universe"
         : (catalog.universes.find((u) => u.key === key)?.label ?? key),
+    run: (run: Pick<RankedRun, "name" | "strategy">) => run.name || strategy(run.strategy),
   };
 }
 
@@ -58,7 +68,7 @@ export function leaderboard(
   const row = (run: RankedRun, rank: string): LeaderRow => ({
     id: run.id,
     rank,
-    name: run.name || names.strategy(run.strategy),
+    name: names.run(run),
     note: run.biased
       ? BIASED_LABEL
       : `${names.strategy(run.strategy)} · ${names.universe(run.universe)}`,
@@ -243,7 +253,7 @@ export function activity(summary: ResearchSummary, catalog: Catalog, now = Date.
     }
     return {
       id: item.id,
-      name: item.name || names.strategy(item.strategy),
+      name: names.run(item),
       badge,
       holdout,
       when: ago(item.created_at, now),
@@ -356,5 +366,79 @@ export function roadToPaperTrading(summary: ResearchSummary): Road {
     steps,
     done: steps.filter((s) => s.done).length,
     next: steps.find((s) => !s.done) ?? null,
+  };
+}
+
+export interface TopRuns {
+  /** The highest-ranked runs, best first: one or two. */
+  runs: { id: string; name: string }[];
+  /** Compare, opened on exactly these runs. */
+  compareLink: string;
+}
+
+/** The runs Top runs puts against the benchmark, named as the leaderboard names them; null with
+ *  no ranked run, when it is hidden. */
+export function topRuns(summary: ResearchSummary, catalog: Catalog): TopRuns | null {
+  const names = catalogNames(catalog);
+  // The summary names its top runs by identity; the ranking they head holds their strategies, in
+  // the same order.
+  const top = new Set(summary.top_runs.map((r) => r.id));
+  const runs = summary.ranking
+    .filter((r) => top.has(r.id))
+    .map((r) => ({ id: r.id, name: names.run(r) }));
+  if (runs.length === 0) return null;
+  return { runs, compareLink: compareLink(runs.map((r) => r.id)) };
+}
+
+/** Top runs' lines: each run's growth of $10,000 and the benchmark's, over the same dates. */
+export interface TopRunsGrowth {
+  dates: string[];
+  runs: { id: string; name: string; growth: number[] }[];
+  benchmark: { symbol: string; growth: number[] };
+}
+
+/** What Compare starts every series at. */
+const GROWTH_START = 10_000;
+
+const cents = (v: number) => Math.round(v * 100) / 100;
+
+/** `values` rescaled to start at $10,000, to the cent, as Compare rescales them. */
+const rescaled = (values: number[]) => values.map((v) => cents((v / values[0]) * GROWTH_START));
+
+/** The top runs against their benchmark from Compare's response, named as Top runs names them.
+ *  They keep Compare's order, by Sharpe edge over the shared dates, so each run is drawn in the
+ *  style Compare gives it. Null when they share no dates. */
+export function comparedGrowth(top: TopRuns, comparison: Comparison): TopRunsGrowth | null {
+  if (!comparison.shared_window) return null;
+  // The API measures the benchmark exactly when the runs share dates.
+  const benchmark = comparison.benchmark!;
+  return {
+    dates: comparison.dates,
+    runs: comparison.runs.map((c) => ({
+      id: c.id,
+      name: top.runs.find((r) => r.id === c.id)?.name ?? c.name ?? "",
+      growth: c.growth ?? [],
+    })),
+    benchmark: { symbol: benchmark.symbol, growth: benchmark.growth },
+  };
+}
+
+/** One ranked run against its benchmark from its own saved report, as Compare can't take one run
+ *  alone: Compare's calculation on one run, over the dates the benchmark has a value (the run has
+ *  one on every date). Null when fewer than two do, too few to draw. */
+export function oneRunGrowth(
+  run: TopRuns["runs"][number],
+  report: { benchmark: { symbol: string }; series: Pick<Report["series"], "dates" | "equity" | "benchmark"> },
+): TopRunsGrowth | null {
+  const { series } = report;
+  const kept = series.dates.flatMap((date, i) => {
+    const benchmark = series.benchmark[i];
+    return benchmark == null ? [] : [{ date, equity: series.equity[i], benchmark }];
+  });
+  if (kept.length < 2) return null;
+  return {
+    dates: kept.map((k) => k.date),
+    runs: [{ ...run, growth: rescaled(kept.map((k) => k.equity)) }],
+    benchmark: { symbol: report.benchmark.symbol, growth: rescaled(kept.map((k) => k.benchmark)) },
   };
 }

@@ -2,15 +2,20 @@ import { describe, expect, it } from "vitest";
 import { prefillFromQuery } from "./labPrefill";
 import {
   activity,
+  comparedGrowth,
   dialNote,
   leaderboard,
   mapStartColumn,
+  oneRunGrowth,
   researchMap,
   riskBars,
   roadToPaperTrading,
+  topRuns,
 } from "./overviewView";
 import type {
   Catalog,
+  ComparedRun,
+  Comparison,
   RankedRun,
   ResearchSummary,
   RiskSettings,
@@ -569,5 +574,111 @@ describe("the risk dial's bars", () => {
       "Bar height is the volatility target. Level 10 (marked) is the default: it caps each " +
         "symbol at 100%, with no volatility target. It limits exposure; it is not a loss limit.",
     );
+  });
+});
+
+describe("top runs", () => {
+  // Compare's address keeps run IDs only, so these are real UUIDs.
+  const ID1 = "11111111-1111-4111-8111-111111111111";
+  const ID2 = "22222222-2222-4222-8222-222222222222";
+  const withRanking = (ranking: RankedRun[]): ResearchSummary => ({
+    ...noRuns,
+    ranking,
+    top_runs: ranking.slice(0, 2).map(({ id, name }) => ({ id, name })),
+    feed: [],
+  });
+
+  it("are hidden with no ranked run", () => {
+    expect(topRuns(withRanking([]), catalog)).toBeNull();
+  });
+
+  it("are the two highest-ranked runs, best first, and open in Compare together", () => {
+    const top = topRuns(
+      withRanking([
+        run(ID1, 0.31, { name: "Trend on multi-asset" }),
+        run(ID2, 0.12, { name: null, strategy: "fixed_weights" }),
+        run("33333333-3333-4333-8333-333333333333", 0.05),
+      ]),
+      catalog,
+    );
+    expect(top).toEqual({
+      runs: [
+        { id: ID1, name: "Trend on multi-asset" },
+        { id: ID2, name: "Fixed allocation" },
+      ],
+      compareLink: `/compare?ids=${ID1},${ID2}`,
+    });
+  });
+
+  // Built inside each test, so a failure fails that test rather than the file's collection.
+  describe("with one ranked run", () => {
+    const one = () => topRuns(withRanking([run(ID1, 0.2, { name: "Trend" })]), catalog)!;
+
+    it("put it alone against the benchmark, and still open it in Compare", () => {
+      expect(one()).toEqual({ runs: [{ id: ID1, name: "Trend" }], compareLink: `/compare?ids=${ID1}` });
+    });
+
+    // Compare's calculation on one run: the dates it and its benchmark both have, rescaled to
+    // $10,000 at the first and rounded to the cent.
+    it("draw its growth of $10,000 over the dates its benchmark has values for too", () => {
+      const series = {
+        dates: ["2020-01-02", "2020-01-03", "2020-01-06", "2020-01-07"],
+        equity: [29000, 30000, 31000, 33000],
+        benchmark: [null, 300, 330, 315],
+      };
+      expect(oneRunGrowth(one().runs[0], { benchmark: { symbol: "SPY" }, series })).toEqual({
+        dates: ["2020-01-03", "2020-01-06", "2020-01-07"],
+        runs: [{ id: ID1, name: "Trend", growth: [10000, 10333.33, 11000] }],
+        benchmark: { symbol: "SPY", growth: [10000, 11000, 10500] },
+      });
+    });
+
+    it("draw nothing when fewer than two dates have both values", () => {
+      const series = { dates: ["2020-01-02", "2020-01-03"], equity: [1, 2], benchmark: [null, 3] };
+      expect(oneRunGrowth(one().runs[0], { benchmark: { symbol: "SPY" }, series })).toBeNull();
+    });
+
+    it("draw two dates, the fewest a line needs", () => {
+      const series = { dates: ["2020-01-02", "2020-01-03"], equity: [1, 2], benchmark: [4, 3] };
+      expect(oneRunGrowth(one().runs[0], { benchmark: { symbol: "SPY" }, series })?.dates).toEqual([
+        "2020-01-02",
+        "2020-01-03",
+      ]);
+    });
+  });
+
+  describe("with two ranked runs", () => {
+    const two = () =>
+      topRuns(
+        withRanking([run(ID1, 0.31, { name: "Trend" }), run(ID2, 0.12, { name: "Momentum" })]),
+        catalog,
+      )!;
+    const compared = (id: string, growth: number[]) =>
+      ({ id, name: "As saved", growth }) as unknown as ComparedRun;
+    // Compare orders runs by their Sharpe edge over the shared dates, which can put the second
+    // first.
+    const comparison: Comparison = {
+      shared_window: { first_date: "2020-01-03", last_date: "2020-01-06", notice: null },
+      dates: ["2020-01-03", "2020-01-06"],
+      benchmark: { symbol: "SPY", summary: {}, growth: [10000, 10100], drawdown: [0, 0] },
+      runs: [compared(ID2, [10000, 10400]), compared(ID1, [10000, 10200])],
+    };
+
+    // Each run's line style follows its place, so keeping Compare's order keeps its style there.
+    it("draw Compare's growth of each over their shared dates, in Compare's order", () => {
+      expect(comparedGrowth(two(), comparison)).toEqual({
+        dates: ["2020-01-03", "2020-01-06"],
+        runs: [
+          { id: ID2, name: "Momentum", growth: [10000, 10400] },
+          { id: ID1, name: "Trend", growth: [10000, 10200] },
+        ],
+        benchmark: { symbol: "SPY", growth: [10000, 10100] },
+      });
+    });
+
+    it("draw nothing when the two share no dates", () => {
+      const none: Comparison = { shared_window: null, dates: [], benchmark: null, runs: [] };
+      expect(comparedGrowth(two(), none)).toBeNull();
+    });
   });
 });

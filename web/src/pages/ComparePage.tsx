@@ -10,6 +10,7 @@ import { CloseIcon, WarningIcon } from "../components/icons";
 import { useIsPhone } from "../components/useIsPhone";
 import { api, ApiError } from "../lib/api";
 import {
+  compareApiPath,
   historyCompareLink,
   MAX_COMPARED,
   MIN_COMPARED,
@@ -20,9 +21,6 @@ import { compareMetricRows, rankLabels, settingRows } from "../lib/compareView";
 import { TONE_CLASS } from "../lib/resultView";
 import { labelRun } from "../lib/runLabel";
 import type { BacktestRecord, Catalog, Comparison, ComparedRun } from "../lib/types";
-
-const comparePath = (ids: string[]) =>
-  `/backtests/compare?${ids.map((id) => `ids=${encodeURIComponent(id)}`).join("&")}`;
 
 const strategyName = (key: string, catalog: Catalog | undefined) =>
   catalog?.strategies.find((s) => s.key === key)?.label ?? key;
@@ -241,7 +239,7 @@ export function ComparePage() {
   const catalog = useQuery({ queryKey: ["catalog"], queryFn: () => api<Catalog>("/catalog") });
   const comparison = useQuery({
     queryKey: ["backtests", "compare", ids],
-    queryFn: () => api<Comparison>(comparePath(ids)),
+    queryFn: () => api<Comparison>(compareApiPath(ids)),
     enabled: ids.length >= MIN_COMPARED,
   });
 

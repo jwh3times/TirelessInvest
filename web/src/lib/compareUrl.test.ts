@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   addRun,
+  compareApiPath,
   compareLink,
   historyCompareLink,
   MAX_COMPARED,
@@ -56,6 +57,17 @@ describe("compareLink", () => {
 
   it("names at most four runs, each once", () => {
     expect(compareLink([A, B, A, C, D, E])).toBe(`/compare?ids=${A},${B},${C},${D}`);
+  });
+});
+
+describe("compareApiPath", () => {
+  // FastAPI reads a list query parameter from repeats, not from one comma-separated value.
+  it("asks the API for each run as its own ids parameter, in order", () => {
+    expect(compareApiPath([B, A])).toBe(`/backtests/compare?ids=${B}&ids=${A}`);
+  });
+
+  it("encodes an ID so it can't break the query", () => {
+    expect(compareApiPath(["a&b", A])).toBe(`/backtests/compare?ids=a%26b&ids=${A}`);
   });
 });
 

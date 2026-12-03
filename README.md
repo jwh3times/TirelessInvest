@@ -97,18 +97,23 @@ with simply buying and holding an index fund under the same costs.
 - **Overview:** the landing page at `/`, and the first tab both in the desktop header (Overview,
   Research, Lab, Compare, and Admin for the admin) and in the phone's bottom bar (Overview,
   Research, Lab, Compare, More). It is drawn from `GET /backtests/summary` (see Research) and the
-  catalogue. A leaderboard lists the top five [ranked](GLOSSARY.md) runs by Sharpe edge. A
-  strategy-by-universe research map shows each combination's best Sharpe edge and run count, with
-  custom lists in one column; an untried combination the user can run offers **+ Run**, which
-  opens New backtest with that strategy and universe selected. One switch, off on every visit,
+  catalogue. Top runs draws growth of $10,000 for the two top-ranked runs against their benchmark
+  over the dates they share, from Compare's `GET /backtests/compare`, so it matches Compare's chart
+  (table view available); **Open in Compare** opens Compare on exactly those runs. With one
+  ranked run it draws that run against its benchmark from the run's own saved series; with none
+  it is hidden. On a wide screen it sits beside the leaderboard, which lists the top five
+  [ranked](GLOSSARY.md) runs by Sharpe edge. A strategy-by-universe research map shows each
+  combination's best Sharpe edge and run count, with custom lists in one column; an untried
+  combination the user can run offers **+ Run**, which opens New backtest with that strategy and
+  universe selected. One switch, off on every visit,
   adds survivorship-biased runs after the leaderboard's, unnumbered and labelled "Biased · not
   ranked", and shows the biased universes' edges on the map; neither is ever coloured as a win or
   a loss. Below them sit the risk dial's volatility target by level with the default level marked
   (table view available), the newest runs with their verdicts, and the road to paper trading for
   the top-ranked run: beat SPY risk-adjusted, a holdout that agrees, the 2000–02 and 2008–09
   history gate, then Phase 2. A user with no runs sees a "Run your first backtest" panel beside the
-  risk dial instead. On a phone it shows the leaderboard, the map one universe at a time and a
-  compact road.
+  risk dial instead. On a phone it shows Top runs first, then the leaderboard, the map one
+  universe at a time and a compact road.
 - **Research:** at `/research`, the tab after Overview in the desktop header and the phone's
   bottom bar. Its Strategies, Universes and Risk dial tabs come from the live catalogue
   (`GET /catalog`, which also names the dial's default level, the one New backtest starts on), and
