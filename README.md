@@ -95,11 +95,12 @@ with simply buying and holding an index fund under the same costs.
   Runs arrive from History's ticks or ⋯ menu, or a result page's **Add to compare**, which, like
   Compare's **+ Add from History**, opens History with those runs ticked.
 - **Overview:** the landing page at `/`, and the first tab both in the desktop header (Overview,
-  Research, Lab, Compare, and Admin for the admin) and in the phone's bottom bar (Overview,
-  Research, Lab, Compare, More). It is drawn from `GET /backtests/summary` (see Research) and the
-  catalogue. A status strip at the top comes from `GET /status`, which any signed-in user, an
-  invited one included, can read: when the last complete price sync ran (the stalest tracked
-  symbol's last sync) and the earliest and latest stored price dates, with no prices. It reads
+  Research, Lab, Compare, Portfolios, and Admin for the admin) and in the phone's bottom bar
+  (Overview, Research, Lab, Compare, More). It is drawn from `GET /backtests/summary` (see
+  Research) and the catalogue. A status strip at the top comes from `GET /status`, which any
+  signed-in user, an invited one included, can read: when the last complete price sync ran (the
+  stalest tracked symbol's last sync) and the earliest and latest stored price dates, with no
+  prices. It reads
   "Nightly sync OK · HH:MM UTC", or "Nightly sync stale · last ran <date> <time> UTC" once the
   weekday 22:30 UTC sync is more than an hour overdue (never at a weekend), "Prices not synced
   yet" before the first sync, or "Sync status unavailable" when the request fails. Beside it sit
@@ -135,6 +136,22 @@ with simply buying and holding an index fund under the same costs.
   runs beside the ranking, a strategy-by-universe grid with custom lists in one column, the five
   newest runs with their verdicts, the two top-ranked runs, and the top-ranked run's Sharpe edge
   and holdout.
+- **Paper portfolios:** a placeholder at `/portfolios`, since paper portfolios are Phase 2
+  ([PRD §7](docs/PRD.md#7-phase-2-autonomous-paper-portfolios-draft)) and nothing about them is
+  built. It is a greyed Portfolios tab with a "Phase 2" pill after Compare in the desktop header,
+  and on a phone the Paper portfolios entry on the More page. The page explains what a paper
+  portfolio is meant to be and shows the gate a strategy must pass, for the user's top-ranked run:
+  the same road to paper trading as Overview's, from `GET /backtests/summary`. A disabled "Create
+  portfolio · not yet available" button sits beside the introduction, a sketch of the portfolio
+  card to come beside the gate, and below them the note that trading anyone else's real money is
+  permanently out of scope.
+- **How it works:** at `/how-it-works`, linked from the footer and, on a phone, from "How the
+  simulation works" on the More page; it has no tab. A static page setting out the simulation's
+  rules in plain words, with a contents row: decisions on closes filled at the next day's open,
+  costs and the smallest trade made, the benchmark and the risk-adjusted verdict, the data window
+  and its warnings, the risk dial (linking to Research's Risk dial tab) and the holdout. It follows
+  [PRD §6.4](docs/PRD.md#64-running-a-backtest) and [§6.7](docs/PRD.md#67-the-risk-dial-built),
+  and being static it is kept in step with the engine by hand.
 - **Accounts and roles:** Supabase Auth, invite-only. The owner invites people from Supabase,
   and each sets a password on first arrival. One admin, set from the command line. New users
   get the default permissions.
