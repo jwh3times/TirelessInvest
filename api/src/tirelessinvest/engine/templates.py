@@ -1,0 +1,91 @@
+"""New backtest's templates: well-known starting points, each a complete set of form values.
+
+A template's `config` is a backtest request without its end date, which the form sets to today.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import Any
+
+from .risk import DEFAULT_RISK_LEVEL
+from .simulator import Costs
+from .strategies import Rebalance
+
+# The start of the stored price data, as the form's "All data" choice (web/src/lib/labPrefill.ts)
+# uses it.
+ALL_DATA_START = "2016-06-01"
+# Level 10 caps nothing, so a fixed mix is held as written: at the default level the 40% cap per
+# symbol would turn 60% SPY into 40% and leave the rest in cash.
+UNCAPPED = 10
+# Every template holds out its last two years, so its result is checked on years it wasn't
+# chosen on, as the pre-run check asks.
+HOLDOUT_YEARS = 2
+
+
+@dataclass(frozen=True, kw_only=True)
+class Template:
+    key: str
+    name: str
+    description: str
+    strategy: str
+    universe: str
+    rebalance: Rebalance
+    params: dict[str, Any] = field(default_factory=dict)
+    risk_level: int = DEFAULT_RISK_LEVEL
+
+    def config(self) -> dict[str, Any]:
+        return {
+            "strategy": self.strategy,
+            "params": self.params,
+            "universe": {"preset": self.universe},
+            "start_date": ALL_DATA_START,
+            "starting_cash": 10_000,
+            "rebalance": self.rebalance,
+            "risk_level": self.risk_level,
+            "costs": Costs().model_dump(),
+            "benchmark": "SPY",
+            "holdout_years": HOLDOUT_YEARS,
+        }
+
+
+TEMPLATES: tuple[Template, ...] = (
+    Template(
+        key="sixty_forty",
+        name="60/40 SPY + TLT",
+        description="The classic balanced mix: 60% US stocks, 40% long Treasuries, rebalanced "
+        "each quarter.",
+        strategy="fixed_weights",
+        universe="multi_asset",
+        rebalance="quarterly",
+        params={"weights": {"SPY": 0.6, "TLT": 0.4}},
+        risk_level=UNCAPPED,
+    ),
+    Template(
+        key="trend_multi_asset",
+        name="Trend 200d on multi-asset",
+        description="Hold each asset only while it is above its 200-day average.",
+        strategy="sma_trend",
+        universe="multi_asset",
+        rebalance="monthly",
+        params={"sma_days": 200},
+    ),
+    Template(
+        key="momentum_sectors",
+        name="Momentum top 3 on US sectors",
+        description="Each month, hold the three sectors with the best trailing year.",
+        strategy="momentum",
+        universe="us_sectors",
+        rebalance="monthly",
+        params={"top_n": 3},
+    ),
+    Template(
+        key="buy_and_hold_spy",
+        name="Buy and hold SPY",
+        description="All in the S&P 500 and never trade: the baseline every strategy has to beat.",
+        strategy="fixed_weights",
+        universe="us_index",
+        rebalance="never",
+        risk_level=UNCAPPED,
+    ),
+)

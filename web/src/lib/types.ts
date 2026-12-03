@@ -37,6 +37,9 @@ export interface UniverseInfo {
   description: string;
   symbols: string[];
   survivorship_biased: boolean;
+  /** Each symbol's first trading day with stored prices, as `YYYY-MM-DD`; null when it isn't
+   *  known, as under synthetic prices. */
+  first_dates: Record<string, string | null>;
 }
 
 export interface RiskSettings {
@@ -53,6 +56,22 @@ export interface Catalog {
   /** The dial's default level: New backtest starts on it, and Research highlights it. */
   default_risk_level: number;
   default_costs: { fee_bps: number; slippage_bps: number };
+  /** New backtest's starting points, each a complete set of form values. */
+  templates: TemplateInfo[];
+  /** The long bear markets, peak to trough as `YYYY-MM`: a result whose data window spans
+   *  neither says so. */
+  long_bear_markets: { peak: string; trough: string }[];
+}
+
+/** A template: a backtest request without its end date, which the form sets to today. */
+export interface TemplateInfo {
+  key: string;
+  name: string;
+  description: string;
+  config: Omit<BacktestRequest, "name" | "end_date" | "universe" | "rebalance"> & {
+    universe: { preset: string };
+    rebalance: Rebalance;
+  };
 }
 
 export interface BacktestRequest {

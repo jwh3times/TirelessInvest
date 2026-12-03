@@ -99,6 +99,7 @@ const catalog: Catalog = {
       description: "",
       symbols: ["XLK"],
       survivorship_biased: false,
+      first_dates: {},
     },
   ],
   risk_levels: [
@@ -108,6 +109,8 @@ const catalog: Catalog = {
   ],
   default_risk_level: 5,
   default_costs: { fee_bps: 0, slippage_bps: 5 },
+  templates: [],
+  long_bear_markets: [],
 };
 
 describe("the risk dial's rows", () => {

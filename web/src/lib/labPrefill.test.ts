@@ -4,6 +4,8 @@ import {
   holdoutChoices,
   prefillFromQuery,
   prefillFromRun,
+  prefillFromTemplate,
+  templateLink,
   toRequest,
 } from "./labPrefill";
 import type { Catalog, RiskSettings, RunConfig } from "./types";
@@ -65,13 +67,16 @@ const catalog: Catalog = {
   ],
   universes: [
     { key: "us_index", label: "S&P 500 index fund", description: "", symbols: ["SPY"],
-      survivorship_biased: false },
+      survivorship_biased: false, first_dates: { SPY: "2016-01-04" } },
     { key: "multi_asset", label: "Multi-asset", description: "", symbols: ["SPY", "TLT", "GLD"],
-      survivorship_biased: false },
-    { key: "us_sectors", label: "US sectors", description: "", symbols: ["XLB", "XLK"],
-      survivorship_biased: false },
+      survivorship_biased: false,
+      first_dates: { SPY: "2016-01-04", TLT: "2016-01-04", GLD: "2016-01-04" } },
+    { key: "us_sectors", label: "US sectors", description: "", symbols: ["XLB", "XLK", "XLC"],
+      survivorship_biased: false,
+      first_dates: { XLB: "2016-01-04", XLK: "2016-01-04", XLC: "2018-06-19" } },
     { key: "mega_caps_today", label: "Today's mega caps", description: "",
-      symbols: ["AAPL", "MSFT"], survivorship_biased: true },
+      symbols: ["AAPL", "MSFT"], survivorship_biased: true,
+      first_dates: { AAPL: "2016-01-04", MSFT: "2016-01-04" } },
   ],
   risk_levels: [
     { level: 1, label: "Preservation", settings: risk(0.2, 0.04, 0.1) },
@@ -87,6 +92,64 @@ const catalog: Catalog = {
   ],
   default_risk_level: 5,
   default_costs: { fee_bps: 0, slippage_bps: 5 },
+  // Two of the API's templates as it serves them, and one on a strategy that is locked here.
+  templates: [
+    {
+      key: "sixty_forty",
+      name: "60/40 SPY + TLT",
+      description: "The classic balanced mix.",
+      config: {
+        strategy: "fixed_weights",
+        params: { weights: { SPY: 0.6, TLT: 0.4 } },
+        universe: { preset: "multi_asset" },
+        start_date: "2016-06-01",
+        starting_cash: 10000,
+        rebalance: "quarterly",
+        risk_level: 10,
+        costs: { fee_bps: 0, slippage_bps: 5 },
+        benchmark: "SPY",
+        holdout_years: 2,
+      },
+    },
+    {
+      key: "momentum_sectors",
+      name: "Momentum top 3 on US sectors",
+      description: "The three best sectors.",
+      config: {
+        strategy: "momentum",
+        params: { top_n: 3 },
+        universe: { preset: "us_sectors" },
+        start_date: "2016-06-01",
+        starting_cash: 10000,
+        rebalance: "monthly",
+        risk_level: 5,
+        costs: { fee_bps: 0, slippage_bps: 5 },
+        benchmark: "SPY",
+        holdout_years: 2,
+      },
+    },
+    {
+      key: "pullbacks",
+      name: "Pullbacks",
+      description: "Buy the dips.",
+      config: {
+        strategy: "mean_reversion",
+        params: { hold_n: 2 },
+        universe: { preset: "us_sectors" },
+        start_date: "2016-06-01",
+        starting_cash: 10000,
+        rebalance: "weekly",
+        risk_level: 5,
+        costs: { fee_bps: 0, slippage_bps: 5 },
+        benchmark: "SPY",
+        holdout_years: 2,
+      },
+    },
+  ],
+  long_bear_markets: [
+    { peak: "2000-03", trough: "2002-10" },
+    { peak: "2007-10", trough: "2009-03" },
+  ],
 };
 
 const ctx = { catalog, canUseCustomUniverse: true, today: "2026-12-01" };
@@ -353,6 +416,58 @@ describe("prefilling from a past run (Duplicate & edit)", () => {
   it("sends no trade threshold for a run saved without one", () => {
     const { rebalance_threshold: _, ...noThreshold } = saved();
     expect(rerun(noThreshold as RunConfig)).not.toHaveProperty("rebalance_threshold");
+  });
+});
+
+describe("prefilling from a template", () => {
+  it("makes the template's request, ending today and named after the template", () => {
+    const { form, notes } = prefillFromTemplate("sixty_forty", ctx);
+    expect(notes).toEqual([]);
+    expect(toRequest(form, catalog)).toEqual({
+      name: "60/40 SPY + TLT",
+      strategy: "fixed_weights",
+      params: { weights: { SPY: 0.6, TLT: 0.4 } },
+      universe: { preset: "multi_asset" },
+      start_date: "2016-06-01",
+      end_date: "2026-12-01",
+      starting_cash: 10000,
+      rebalance: "quarterly",
+      risk_level: 10,
+      costs: { fee_bps: 0, slippage_bps: 5 },
+      benchmark: "SPY",
+      holdout_years: 2,
+    });
+  });
+
+  it("shows the template's values in the form's inputs", () => {
+    expect(prefillFromTemplate("momentum_sectors", ctx).form).toMatchObject({
+      strategy: "momentum",
+      params: { top_n: "3" },
+      universeMode: "preset",
+      preset: "us_sectors",
+      rebalance: "monthly",
+      riskLevel: 5,
+      pinnedRisk: null,
+    });
+  });
+
+  it("starts on the default strategy, keeping the rest, when you can't run the template's", () => {
+    const { form, notes } = prefillFromTemplate("pullbacks", ctx);
+    expect(form).toMatchObject({ strategy: "fixed_weights", params: {}, preset: "us_sectors" });
+    expect(notes).toEqual([
+      "Mean reversion isn't enabled for your account, so the form starts on Fixed allocation.",
+    ]);
+  });
+
+  it("starts fresh, with a note, for a template that doesn't exist", () => {
+    expect(prefillFromTemplate("gone", ctx)).toEqual({
+      form: defaultForm(ctx),
+      notes: ['There is no template "gone", so the form starts fresh.'],
+    });
+  });
+
+  it("links to New backtest with the template chosen", () => {
+    expect(templateLink("sixty_forty")).toBe("/lab?template=sixty_forty");
   });
 });
 
