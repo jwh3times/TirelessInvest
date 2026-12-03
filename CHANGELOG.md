@@ -18,6 +18,12 @@ version with no section of its own (0.7.4, 0.7.5 and 0.7.10): its changes are in
 
 No unreleased changes.
 
+## [0.8.13] - 2026-12-03
+
+### Changed
+
+- build(deps): Bump `recharts` from `3.11.2` to `3.11.3` in `/web` in the npm-minor-and-patch group (#186)
+
 ## [0.8.12] - 2026-12-03
 
 ### Added
