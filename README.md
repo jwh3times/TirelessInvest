@@ -97,15 +97,23 @@ with simply buying and holding an index fund under the same costs.
 - **Overview:** the landing page at `/`, and the first tab both in the desktop header (Overview,
   Research, Lab, Compare, and Admin for the admin) and in the phone's bottom bar (Overview,
   Research, Lab, Compare, More). It is drawn from `GET /backtests/summary` (see Research) and the
-  catalogue. Top runs draws growth of $10,000 for the two top-ranked runs against their benchmark
-  over the dates they share, from Compare's `GET /backtests/compare`, so it matches Compare's chart
-  (table view available); **Open in Compare** opens Compare on exactly those runs. With one
-  ranked run it draws that run against its benchmark from the run's own saved series; with none
-  it is hidden. On a wide screen it sits beside the leaderboard, which lists the top five
-  [ranked](GLOSSARY.md) runs by Sharpe edge. A strategy-by-universe research map shows each
-  combination's best Sharpe edge and run count, with custom lists in one column; an untried
-  combination the user can run offers **+ Run**, which opens New backtest with that strategy and
-  universe selected. One switch, off on every visit,
+  catalogue. A status strip at the top comes from `GET /status`, which any signed-in user, an
+  invited one included, can read: when the last complete price sync ran (the stalest tracked
+  symbol's last sync) and the earliest and latest stored price dates, with no prices. It reads
+  "Nightly sync OK · HH:MM UTC", or "Nightly sync stale · last ran <date> <time> UTC" once the
+  weekday 22:30 UTC sync is more than an hour overdue (never at a weekend), "Prices not synced
+  yet" before the first sync, or "Sync status unavailable" when the request fails. Beside it sit
+  the stored data window, "No long bear market in range" when that window spans neither long
+  bear market, and, on a wide screen, the catalogue's universe and symbol counts; a phone shows
+  the sync, the window and the notice as pills. Top runs draws growth of $10,000 for the two
+  top-ranked runs against their benchmark over the dates they share, from Compare's
+  `GET /backtests/compare`, so it matches Compare's chart (table view available); **Open in
+  Compare** opens Compare on exactly those runs. With one ranked run it draws that run against its
+  benchmark from the run's own saved series; with none it is hidden. On a wide screen it sits
+  beside the leaderboard, which lists the top five [ranked](GLOSSARY.md) runs by Sharpe edge. A
+  strategy-by-universe research map shows each combination's best Sharpe edge and run count, with
+  custom lists in one column; an untried combination the user can run offers **+ Run**, which
+  opens New backtest with that strategy and universe selected. One switch, off on every visit,
   adds survivorship-biased runs after the leaderboard's, unnumbered and labelled "Biased · not
   ranked", and shows the biased universes' edges on the map; neither is ever coloured as a win or
   a loss. Below them sit the risk dial's volatility target by level with the default level marked

@@ -424,11 +424,16 @@ Both services deploy from `jwh3times/TirelessInvest`, with:
 
 | Job | Schedule | What it does | Idempotent | On failure |
 |---|---|---|---|---|
-| `price-sync` | `30 22 * * 1-5` (UTC) = 5:30 pm EST / 6:30 pm EDT, after the US close in both | 1. Makes sure every preset-universe symbol is tracked and backfilled. 2. Re-downloads the **full** adjusted history of every tracked symbol and upserts it. | Yes (upsert on symbol + date) | Exits non-zero; Railway shows the failed run; the next weekday retries. No alerting yet (§11). |
+| `price-sync` | `30 22 * * 1-5` (UTC) = 5:30 pm EST / 6:30 pm EDT, after the US close in both | 1. Makes sure every preset-universe symbol is tracked and backfilled. 2. Re-downloads the **full** adjusted history of every tracked symbol and upserts it. | Yes (upsert on symbol + date) | Exits non-zero; Railway shows the failed run; the next weekday retries. Overview's status strip shows the sync as stale an hour after a run fails or doesn't start. No alerting yet (§11). |
 
 **Why a full re-download:** with `adjustment=all`, every dividend or split rescales a symbol's
 whole past. Appending only new days would mix two price bases and invent jumps on those dates.
 Cost: about 30 symbols × 10 years ≈ 75k rows, a few Alpaca requests per night.
+
+**The schedule is in the web app too:** Overview's status strip (`GET /status`) counts the sync
+as stale once the latest weekday 22:30 UTC run is more than an hour overdue, and
+`web/src/lib/statusView.ts` hard-codes that schedule. Change it there when the cron schedule
+changes.
 
 **Railway cron rules:**
 

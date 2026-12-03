@@ -750,6 +750,14 @@ button.link.small { min-height: 0; padding: 0; }
   .overview-row.top-runs-row { grid-template-columns: minmax(0, 2fr) minmax(340px, 1fr); }
 }
 .top-runs .legend { font-size: 13px; color: var(--tx2); }
+.status-strip { display: flex; flex-wrap: wrap; gap: 6px 22px; padding-bottom: 10px;
+  font-size: 12px; color: var(--sec); border-bottom: 1px solid var(--ln); }
+.status-strip .warn, .status-sync.stale { color: var(--bmTx); }
+.status-sync.ok .status-dot { color: var(--ok); }
+.status-strip.phone { flex-wrap: nowrap; gap: 8px; overflow-x: auto; padding-bottom: 2px;
+  border-bottom: 0; }
+.status-strip.phone .pill { font-size: 11px; gap: 4px; }
+.status-strip.phone .pill.status-sync.stale { background: var(--warnBg); }
 .card.overview-panel { display: flex; flex-direction: column; gap: 12px; padding: 18px; min-width: 0; }
 .overview-panel h2.tile-label { margin: 0; }
 .overview-panel p { margin: 0; }

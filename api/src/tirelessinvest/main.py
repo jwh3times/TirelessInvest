@@ -12,7 +12,7 @@ from fastapi.responses import JSONResponse
 
 from .config import get_settings
 from .db import close_pool
-from .routes import account, admin, backtests, catalog
+from .routes import account, admin, backtests, catalog, status
 
 
 def running_commit() -> str | None:
@@ -62,6 +62,7 @@ def create_app() -> FastAPI:
     app.include_router(account.router)
     app.include_router(backtests.router)
     app.include_router(admin.router)
+    app.include_router(status.router)
     return app
 
 

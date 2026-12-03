@@ -9,7 +9,7 @@ import pandas as pd
 import psycopg
 
 from ..db import connection
-from ..engine.data import Bars
+from ..engine.data import Bars, PriceCoverage
 from .alpaca import AlpacaClient
 
 log = logging.getLogger(__name__)
@@ -55,6 +55,22 @@ class PostgresPriceStore:
                 {"symbols": symbols, "floor": self.backfill_floor},
             ).fetchall()
         return {r["symbol"]: r["first_date"] for r in rows}
+
+    def coverage(self) -> PriceCoverage:
+        """The stalest last sync of the symbols that have synced, which is the last complete
+        nightly sync (a run that fails partway leaves some symbols older), and the earliest and
+        latest stored days across all symbols. A symbol is registered without a sync time only
+        for the moment before its first sync sets one."""
+        with connection() as conn:
+            row = conn.execute(
+                """
+                select
+                  (select min(last_synced_at) from public.symbols) as last_synced_at,
+                  (select min(date) from public.prices_daily) as first_date,
+                  (select max(date) from public.prices_daily) as last_date
+                """
+            ).fetchone()
+        return PriceCoverage(row["last_synced_at"], row["first_date"], row["last_date"])
 
     def ensure_history(self, symbols: list[str], start: date) -> None:
         """Backfill any symbol we have never fetched, or not fetched back far enough."""

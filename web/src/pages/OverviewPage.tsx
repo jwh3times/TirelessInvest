@@ -1,7 +1,7 @@
 // Overview (#146), the landing page, after the Overview and Phone Overview boards: Top runs (#148),
 // the leaderboard, the research map, the risk dial, recent activity and the road to paper
-// trading, from the summary over all of the user's runs and the live catalogue. The status strip
-// (#149) joins it later.
+// trading, from the summary over all of the user's runs and the live catalogue, under the status
+// strip (#149) of how fresh and how long the stored prices are.
 import { useQuery } from "@tanstack/react-query";
 import { type CSSProperties, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
@@ -31,7 +31,44 @@ import {
 } from "../lib/overviewView";
 import { riskRows } from "../lib/researchView";
 import { TONE_CLASS } from "../lib/resultView";
-import type { BacktestRecord, Catalog, Comparison, ResearchSummary } from "../lib/types";
+import { statusStrip, UNKNOWN_SYNC } from "../lib/statusView";
+import type {
+  BacktestRecord,
+  Catalog,
+  Comparison,
+  PriceStatus,
+  ResearchSummary,
+} from "../lib/types";
+
+/** How fresh and how long the stored prices are, above everything else. It adds to the page
+ *  rather than holding it up, so it waits for `GET /status` without a placeholder; if that fails,
+ *  it says the sync's status is unknown. */
+function StatusStrip({ catalog, phone }: { catalog: Catalog; phone: boolean }) {
+  const status = useQuery({ queryKey: ["status"], queryFn: () => api<PriceStatus>("/status") });
+  if (!status.data && !status.error) return null;
+  const view = status.data && statusStrip(status.data, catalog.universes, new Date());
+  const sync = view?.sync ?? UNKNOWN_SYNC;
+  const dot = <span className="status-dot" aria-hidden>●</span>;
+  if (phone) {
+    return (
+      <div className="status-strip phone mono" role="status">
+        <span className={`pill status-sync ${sync.tone}`}>{dot}{sync.short}</span>
+        {view?.window && <span className="pill">{view.window.short}</span>}
+        {view?.notice && (
+          <span className="pill pill-warn" title={view.notice.title}>{view.notice.short}</span>
+        )}
+      </div>
+    );
+  }
+  return (
+    <div className="status-strip mono" role="status">
+      <span className={`status-sync ${sync.tone}`}>{dot} {sync.text}</span>
+      {view?.window && <span>{view.window.text}</span>}
+      {view && <span>{view.universes}</span>}
+      {view?.notice && <span className="warn" title={view.notice.title}>{view.notice.text}</span>}
+    </div>
+  );
+}
 
 /** Whether runs on survivorship-biased universes are shown beside the ranking. One switch serves
  *  the leaderboard and the map; it starts off on every visit. */
@@ -523,6 +560,7 @@ export function OverviewPage() {
     <div className="overview">
       {/* On a phone the top bar's h1 already says Overview. */}
       <h1 className="sr-only desktop-only">Overview</h1>
+      <StatusStrip catalog={offered} phone={phone} />
       {research.feed.length === 0 ? (
         <FirstRun catalog={offered} canRun={access.canRun} />
       ) : phone ? (
