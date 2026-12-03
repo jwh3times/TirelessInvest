@@ -18,6 +18,15 @@ version with no section of its own (0.7.4, 0.7.5 and 0.7.10): its changes are in
 
 No unreleased changes.
 
+## [0.8.15] - 2026-12-03
+
+### Changed
+
+- The Doc map in `docs/agents/docs.md` now sends a change to what a page shows (`web/src/pages/`)
+  to the README, which describes each page panel by panel. It also sends a change to the
+  price-sync schedule, which `web/src/lib/statusView.ts` hard-codes, to
+  `docs/INFRASTRUCTURE.md` §9.
+
 ## [0.8.14] - 2026-12-03
 
 ### Added
