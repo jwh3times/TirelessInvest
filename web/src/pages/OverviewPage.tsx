@@ -7,6 +7,7 @@ import { type CSSProperties, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { Segmented } from "../components/Charts";
 import { TopRunsChart, TopRunsLegend, TopRunsTable } from "../components/CompareCharts";
+import { RoadSteps } from "../components/RoadSteps";
 import { useIsPhone } from "../components/useIsPhone";
 import { api } from "../lib/api";
 import { useAuth } from "../lib/auth";
@@ -427,20 +428,7 @@ function RoadPanel({ road, phone }: { road: Road; phone: boolean }) {
           </span>
         </>
       ) : (
-        <ol className="road" aria-label={label}>
-          {road.steps.map((s, i) => (
-            <li key={s.title} className={s.done ? "done" : undefined}>
-              <span className="road-mark mono" aria-hidden="true">{s.done ? "✓" : i + 1}</span>
-              <span className="road-text">
-                <strong>
-                  {s.title}
-                  <span className="sr-only">{s.done ? ": done" : ": not yet"}</span>
-                </strong>
-                <span className="small sec">{s.detail}</span>
-              </span>
-            </li>
-          ))}
-        </ol>
+        <RoadSteps road={road} />
       )}
     </section>
   );

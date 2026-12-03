@@ -1,0 +1,166 @@
+// How it works (#150): the rules behind every number a backtest shows, in plain words. The design
+// has no board for it, so it takes the Account page's narrow column of panels. Static, and kept
+// in step with PRD §6.4 (running a backtest) and §6.7 (the risk dial); the dial's own table lives
+// on Research, from the live catalogue.
+import type { ReactNode } from "react";
+import { Link } from "react-router-dom";
+
+interface Rule {
+  id: string;
+  title: string;
+  /** Its label in the contents row. */
+  short: string;
+  body: ReactNode;
+}
+
+const RULES: Rule[] = [
+  {
+    id: "fills",
+    short: "Decisions and fills",
+    title: "Decisions on closing prices, filled at the next day's open",
+    body: (
+      <>
+        <p>
+          A strategy decides using closing prices up to and including the decision day, and
+          nothing later. Its orders fill at the <strong>next trading day's open</strong>, so it
+          never trades at a price it has already seen; a test checks this for every strategy.
+        </p>
+        <p>
+          Prices are adjusted for splits and dividends, so a buy-and-hold return is a total
+          return. Fractional shares are allowed. If a symbol's data ends, through a delisting or a
+          merger, the position is sold at its last close rather than left frozen.
+        </p>
+      </>
+    ),
+  },
+  {
+    id: "costs",
+    short: "Costs",
+    title: "Costs",
+    body: (
+      <>
+        <p>
+          Every trade pays a fee and slippage: by default no fee and{" "}
+          <span className="mono">5 bps</span> of slippage, both adjustable in the Lab. When cash
+          runs short, buys are scaled down rather than borrowed for.
+        </p>
+        <p>
+          Trades smaller than <span className="mono">0.5%</span> of the portfolio's value are
+          skipped, so a rebalance doesn't churn for nothing; selling a position off entirely
+          always goes through.
+        </p>
+      </>
+    ),
+  },
+  {
+    id: "benchmark",
+    short: "Benchmark",
+    title: "The benchmark",
+    body: (
+      <>
+        <p>
+          Every run is measured against a benchmark, <span className="mono">SPY</span> unless you
+          pick another symbol in the Lab, bought and held with the same deposit, on the same dates
+          and paying the same costs.
+        </p>
+        <p>
+          The verdict is decided risk-adjusted: by the strategy's Sharpe ratio against the
+          benchmark's over the same dates, after costs. The sentence still gives the difference
+          in yearly growth and both volatilities as context. When a Sharpe ratio can't be worked out (no
+          volatility at all), it says no risk-adjusted comparison is possible.
+        </p>
+      </>
+    ),
+  },
+  {
+    id: "data-window",
+    short: "Data window",
+    title: "The data window",
+    body: (
+      <>
+        <p>
+          Every result states its data window: the first and last dates it had prices for. When
+          that window spans neither the 2000–02 nor the 2008–09 bear market in full, peak to
+          trough, the result says so: a strategy that has never met a long bear market hasn't
+          been tested against one.
+        </p>
+        <p>
+          Enough extra history is loaded before the start date to cover a strategy's lookback, so
+          it can act from the first day. Warnings above a result say when data starts later than
+          asked, when a symbol starts trading after the start date, when there isn't enough
+          history for the lookback, when a universe is survivorship-biased, and when the prices
+          are synthetic rather than real.
+        </p>
+      </>
+    ),
+  },
+  {
+    id: "risk-dial",
+    short: "Risk dial",
+    title: "The risk dial",
+    body: (
+      <>
+        <p>
+          The dial runs from 1 to 10, default 5, and applies on top of any strategy. Each level
+          caps how much of the portfolio one symbol may hold and sets a volatility target; the
+          two most cautious levels also keep some cash aside. Level 10 has no target.
+        </p>
+        <p>
+          The portfolio's volatility is estimated over the last 63 trading days; when it is above
+          the target, every position is scaled down by the same proportion. The dial only caps
+          exposure: it never moves freed-up weight to other symbols and never borrows.
+        </p>
+        <p>
+          <strong>It is not a loss limit.</strong> A level promises only these mechanics. How deep
+          a drawdown goes depends on the strategy and universe as much as the level, so each
+          result shows its own worst drawdown next to the benchmark's.{" "}
+          <Link to="/research?tab=risk">See every level on Research</Link>.
+        </p>
+      </>
+    ),
+  },
+  {
+    id: "holdout",
+    short: "Holdout",
+    title: "The holdout",
+    body: (
+      <>
+        <p>
+          A run can hold out its last whole years, one or more, before the end date. At least a
+          year must stay in-sample, or the run is refused.
+        </p>
+        <p>
+          The in-sample and held-out periods are reported side by side, each with its own metrics
+          and its own risk-adjusted verdict against the benchmark. The run itself stays
+          continuous: the holdout is measured from the portfolio's value at the last in-sample close. A strategy
+          tuned on the in-sample years that still does well on years it never saw is more
+          believable.
+        </p>
+      </>
+    ),
+  },
+];
+
+export function HowItWorksPage() {
+  return (
+    <div className="how">
+      <div className="stack-tight">
+        {/* On a phone the top bar's h1 already says How it works. */}
+        <h1 className="desktop-only">How it works</h1>
+        <p className="sec how-intro">
+          The rules behind every number a backtest shows. Every run is simulated money only, and
+          past performance in a backtest does not predict future results.
+        </p>
+      </div>
+      <nav aria-label="On this page" className="how-contents">
+        {RULES.map((r) => <a key={r.id} href={`#${r.id}`}>{r.short}</a>)}
+      </nav>
+      {RULES.map((r) => (
+        <section key={r.id} id={r.id} className="card how-rule" aria-labelledby={`${r.id}-title`}>
+          <h2 id={`${r.id}-title`}>{r.title}</h2>
+          {r.body}
+        </section>
+      ))}
+    </div>
+  );
+}

@@ -32,6 +32,9 @@
   --warnBd: light-dark(#f0c46a, #5a4417);
   --warnTx: light-dark(#5c3a00, #f2ddb0);
   --warnIc: light-dark(#b26a00, #f5c46b);
+  --stubBg: light-dark(#f3eeff, #1e1530);   /* a page not built yet (Portfolios, Phase 2) */
+  --stubBd: light-dark(#cdb9f5, #4a3577);
+  --stubTx: light-dark(#4b2a99, #d9c8ff);
   --errBg: light-dark(#fdede8, #2a1410);
   --errBd: light-dark(#f2b8a8, #6b2a1c);
   --danger: light-dark(#b42318, #e5533a);
@@ -114,6 +117,10 @@ legend, .tile-label, .table th, .menu-label { font-size: 11px; font-weight: 600;
 }
 .tabs a:hover { color: var(--tx); }
 .tabs a[aria-current="page"] { color: var(--tx); border-bottom-color: var(--acc); font-weight: 600; }
+/* A tab for a page not built yet (Portfolios): greyed until it is current, with its phase. */
+.tabs a.tab-later { gap: 8px; }
+.tabs a.tab-later:not([aria-current="page"]) { color: var(--mut); }
+.tabs a.tab-later .pill { font-size: 11px; padding: 3px 9px; }
 .topbar-actions { margin-left: auto; display: flex; align-items: center; gap: 10px; padding: 8px 0; }
 .button-link { display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px;
   border-radius: 10px; background: var(--btn); color: var(--onAcc); font-size: 14px;
@@ -159,6 +166,7 @@ main { flex: 1; padding: 24px clamp(16px, 3vw, 32px) 40px; width: 100%; max-widt
 footer { text-align: center; padding: 16px; color: var(--mut); font-size: 12px;
   border-top: 1px solid var(--ln); }
 footer .release { margin-top: 4px; font-family: var(--mono); }
+footer a { font-weight: 600; }
 
 /* Lab's tabs */
 .lab-area { display: flex; flex-direction: column; gap: 16px; }
@@ -258,6 +266,7 @@ button.ghost.danger-text { color: var(--negTx); background: var(--pnl); }
 .more-list a:last-child { border-bottom: 0; }
 .more-list a > svg:first-child { color: var(--accTx); }
 .more-list a > span { flex: 1; }
+.more-list a > span.pill { flex: none; }
 .more-list a > svg:last-child { color: var(--mut); }
 .more-section { display: flex; flex-direction: column; gap: 8px; }
 .more .sign-out { min-height: 50px; color: var(--negTx); }
@@ -924,4 +933,63 @@ a.map-cell.open:hover { border-color: var(--acc); color: var(--accTx); }
   .theme-picker { gap: 8px; }
   .theme-option { padding: 10px; }
   .theme-preview { height: 48px; }
+}
+
+/* Paper portfolios (#150), after the Portfolios board: a Phase 2 placeholder. */
+.portfolios { display: flex; flex-direction: column; gap: 18px; width: 100%; max-width: 1400px;
+  margin: 0 auto; }
+.portfolios h1 { margin: 0; font-size: 26px; }
+.stub-note { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; padding: 12px 16px;
+  border-radius: 12px; background: var(--stubBg); border: 1px dashed var(--stubBd);
+  color: var(--stubTx); font-size: 14px; }
+.stub-note .pill { background: var(--stubBd); color: var(--stubTx); }
+.portfolios-head { display: flex; flex-wrap: wrap; gap: 14px; justify-content: space-between;
+  align-items: flex-end; }
+.portfolios-intro { margin: 0; font-size: 14px; max-width: 720px; }
+/* Visibly unavailable, as the board draws it, rather than the faded primary of button:disabled. */
+.portfolios-create:disabled { opacity: 1; min-height: 46px; padding: 0 18px; border-radius: 10px;
+  border: 1px dashed var(--bd); background: var(--pnl); color: var(--mut); font-weight: 600; }
+.portfolios-grid { display: grid; gap: 16px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); }
+.card.portfolios-panel { display: flex; flex-direction: column; gap: 14px; padding: 20px;
+  min-width: 0; }
+.portfolios-panel h2.tile-label { margin: 0; }
+.portfolios-panel p { margin: 0; }
+.portfolios-scope { font-size: 14px; color: var(--tx2); }
+.portfolio-sketch { display: flex; flex-direction: column; gap: 12px; }
+.sk { display: block; border-radius: 10px;
+  background: repeating-linear-gradient(135deg, var(--ln) 0 8px, var(--pnl2) 8px 16px); }
+.sk.title { height: 22px; width: 55%; }
+.sk.tag { height: 22px; width: 18%; }
+.sk.chart { height: 140px; }
+.sk-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.sk-row .sk { height: 48px; }
+@media (max-width: 759px) {
+  .portfolios { gap: 14px; }
+  .portfolios-create { width: 100%; }
+  .card.portfolios-panel { padding: 16px; }
+}
+
+/* How it works (#150): the simulation's rules, one panel each, in Account's narrow column (the
+   design has no board for it). */
+.how { display: flex; flex-direction: column; gap: 18px; width: 100%; max-width: 880px;
+  margin: 0 auto; }
+.how h1 { margin: 0; font-size: 26px; }
+.how-intro { margin: 0; font-size: 14px; max-width: 720px; }
+.how-contents { display: flex; flex-wrap: wrap; gap: 6px; }
+.how-contents a { display: inline-flex; align-items: center; min-height: 36px; padding: 0 12px;
+  border-radius: 999px; background: var(--chip); color: var(--tx2); font-size: 13px;
+  font-weight: 600; text-decoration: none; }
+.how-contents a:hover { color: var(--accTx); }
+.card.how-rule { padding: 20px 22px; display: flex; flex-direction: column; gap: 10px;
+  scroll-margin-top: 16px; }
+.how-rule h2 { margin: 0; font-size: 18px; font-weight: 600; }
+.how-rule p { margin: 0; font-size: 14px; line-height: 1.55; color: var(--tx2); }
+.how-rule strong { color: var(--tx); }
+@media (max-width: 759px) {
+  .how { gap: 14px; }
+  /* Below the sticky top bar. */
+  .card.how-rule { padding: 16px; scroll-margin-top: 72px; }
+  .how-contents { flex-wrap: nowrap; overflow-x: auto; margin: 0 -16px; padding: 0 16px 2px; }
+  .how-contents a { flex: none; }
 }

@@ -8,10 +8,12 @@ import { AdminPage } from "./pages/AdminPage";
 import { BacktestPage } from "./pages/BacktestPage";
 import { ComparePage } from "./pages/ComparePage";
 import { HistoryPage } from "./pages/HistoryPage";
+import { HowItWorksPage } from "./pages/HowItWorksPage";
 import { LabPage } from "./pages/LabPage";
 import { LoginPage } from "./pages/LoginPage";
 import { MorePage } from "./pages/MorePage";
 import { OverviewPage } from "./pages/OverviewPage";
+import { PortfoliosPage } from "./pages/PortfoliosPage";
 import { ResearchPage } from "./pages/ResearchPage";
 import { SetPasswordPage } from "./pages/SetPasswordPage";
 
@@ -42,6 +44,8 @@ export function App() {
         <Route path="backtests/:id" element={<BacktestPage />} />
         <Route path="research" element={<ResearchPage />} />
         <Route path="compare" element={<ComparePage />} />
+        <Route path="portfolios" element={<PortfoliosPage />} />
+        <Route path="how-it-works" element={<HowItWorksPage />} />
         <Route path="account" element={<AccountPage />} />
         <Route path="more" element={<MorePage />} />
         <Route
