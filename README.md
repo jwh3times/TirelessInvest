@@ -61,6 +61,21 @@ with simply buying and holding an index fund under the same costs.
   reproduces its result, and show as "old 1–5 scale".
 - **Universes:** S&P 500 ETF; large/mid/small-cap ETFs; multi-asset; sectors; and a
   deliberately labelled *survivorship-biased* list of today's mega caps.
+- **New backtest:** at `/lab`, the Lab's first tab. Above the form, "Start from a template or a
+  past run" opens either the templates or History. The four templates (60/40 SPY + TLT, Trend 200d
+  on multi-asset, Momentum top 3 on US sectors, Buy and hold SPY) come from `GET /catalog`, each a
+  complete request from the start of the stored data to today with the last two years held out;
+  the fixed mixes run at risk level 10, so no per-symbol cap cuts them. Choosing one opens
+  `/lab?template=<key>` with the form filled in and a banner naming it. Beside the form, "You're
+  about to test" lists a pre-run check: whether years are held out, whether costs are on, a window
+  with no long bear market, a survivorship-biased universe, and symbols whose first stored trading
+  day is more than a week after the start date, in the warning the run itself would give. On a
+  phone only the warnings show. A preset universe's first trading days come with the catalogue;
+  a custom list's from `GET /catalog/first-dates?symbols=…` (it needs
+  `backtest:custom_universe`, and reads only stored prices, never fetching any). A symbol's
+  first day is unknown, and the check says nothing about it, under synthetic prices, when nothing
+  is stored for it yet, or when its history was fetched only from after the start of 2016 (the
+  backfill floor).
 - **Saved runs:** every finished backtest is saved to the user's History (`/lab/history`) and
   opens on its own result page (`/backtests/:id`). **Duplicate & edit**, on the result page or in
   History's ⋯ menu, opens New backtest at `/lab?from=<id>` with that run's whole configuration,
