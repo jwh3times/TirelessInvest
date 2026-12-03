@@ -6,14 +6,16 @@
   development, tests, deploying, known limitations and the roadmap; for developers and evaluators.
   Update when a strategy, universe, metric or engine rule changes (`api/src/tirelessinvest/engine/`),
   when routes or jobs change (`api/src/tirelessinvest/routes/`, `jobs/`), when the web app's
-  pages, routes or navigation change (`web/src/App.tsx`, `web/src/components/Layout.tsx`), when
-  the root `package.json` (the pinned Supabase CLI) or `api/.python-version` changes, or when a setup, test
+  pages, routes or navigation (`web/src/App.tsx`, `web/src/components/Layout.tsx`) or what a page
+  shows (`web/src/pages/`, which the README describes panel by panel) change, when the root
+  `package.json` (the pinned Supabase CLI) or `api/.python-version` changes, or when a setup, test
   or deploy command changes.
 - `docs/INFRASTRUCTURE.md`: hosting, DNS, configuration, security, the deployment runbook and
   operations. Update when `api/Dockerfile`, `api/.python-version`, `.dockerignore`, `supabase/`,
   `.github/workflows/`, `.github/dependabot.yml` or an environment variable changes, or a GitHub
   repository setting (the `main` ruleset, CodeQL setup, merge options) or a Railway service setting
-  (§8.5's table) does.
+  (§8.5's table) does, or the price-sync cron schedule that `web/src/lib/statusView.ts` hard-codes
+  (§9).
 - `CHANGELOG.md`: one dated section per version a merge mints, stamped by the release workflow's
   `scripts/stamp-changelog.mjs` after the merge (`docs/agents/releases.md`). `frozen`: no branch
   writes its sections.
