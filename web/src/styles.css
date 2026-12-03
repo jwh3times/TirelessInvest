@@ -168,6 +168,19 @@ footer .release { margin-top: 4px; font-family: var(--mono); }
   border-radius: 9px; color: var(--sec); font-weight: 600; text-decoration: none; font-size: 14px; }
 .lab-tabs a[aria-current="page"] { background: var(--pnl2); color: var(--tx); }
 .tab-count { margin-left: 8px; font-size: 12px; color: var(--mut); }
+/* The template list hangs from the row's right edge, which stays on screen when the line wraps. */
+.lab-head { position: relative; display: flex; flex-wrap: wrap; gap: 12px; align-items: center;
+  justify-content: space-between; }
+.start-from { font-size: 13px; }
+.start-from > a, .start-from > button.link { font-weight: 600; font-size: 13px; }
+/* Read as the link beside it, not as a small button. */
+.start-from > button.link { min-height: 0; padding: 0; text-decoration: underline; }
+.template-menu { position: absolute; right: 0; top: calc(100% + 8px); z-index: 20; margin: 0;
+  padding: 6px; list-style: none; width: min(340px, calc(100vw - 32px)); gap: 2px;
+  box-shadow: 0 12px 32px rgb(0 0 0 / 0.25); }
+.template-menu a { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px;
+  min-height: 44px; border-radius: 9px; color: var(--tx); text-decoration: none; }
+.template-menu a:hover, .template-menu a:focus-visible { background: var(--pnl2); }
 
 /* Lab › History (pages/HistoryPage.tsx) */
 .history { display: flex; flex-direction: column; gap: 16px; }
@@ -311,6 +324,14 @@ button.ghost.danger-text { color: var(--negTx); background: var(--pnl); }
 .advanced > .field-grid, .advanced > .advanced-fields { padding-bottom: 20px; }
 .advanced > .field-grid + .advanced-fields { padding-top: 0; }
 .about { margin: 0; font-size: 17px; line-height: 1.5; }
+.pre-run-check { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column;
+  gap: 8px; font-size: 13px; }
+.pre-run-check li { display: flex; gap: 8px; color: var(--sec); }
+.pre-run-check li.warn { color: var(--warnTx); }
+.pre-run-check .mark { flex: none; width: 1ch; font-weight: 700; color: var(--ok); }
+.pre-run-check .warn .mark { color: var(--warnIc); }
+.pre-run-warnings { display: flex; flex-direction: column; gap: 6px; }
+.pre-run-warnings p { margin: 0; }
 .run-button { min-height: 52px; border-radius: 12px; font-size: 16px; display: flex;
   align-items: center; justify-content: center; gap: 10px; }
 .run-button .shortcut { font-size: 12px; opacity: 0.8; }

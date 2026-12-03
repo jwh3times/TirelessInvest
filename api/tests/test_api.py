@@ -1221,6 +1221,138 @@ def test_catalog_names_the_dials_default_level(client, db):
     assert client.get("/catalog", headers=auth(token)).json()["default_risk_level"] == 5
 
 
+def test_catalog_templates_are_four_starting_points_that_each_run(client, db):
+    """New backtest fills its form from one; the form's end date is today."""
+    _, token = make_user(db)
+    catalog = client.get("/catalog", headers=auth(token)).json()
+    templates = catalog["templates"]
+    assert [t["name"] for t in templates] == [
+        "60/40 SPY + TLT",
+        "Trend 200d on multi-asset",
+        "Momentum top 3 on US sectors",
+        "Buy and hold SPY",
+    ]
+    for template in templates:
+        request = {**template["config"], "end_date": date.today().isoformat()}
+        r = client.post("/backtests", json=request, headers=auth(token))
+        assert r.status_code == 201, (template["key"], r.text)
+    # A fixed mix is held as written: its level caps no symbol, so 60% SPY stays 60%.
+    caps = {r["level"]: r["settings"]["max_position_weight"] for r in catalog["risk_levels"]}
+    for template in templates:
+        if template["config"]["strategy"] == "fixed_weights":
+            assert caps[template["config"]["risk_level"]] == 1.0, template["key"]
+
+
+BACKFILL_FLOOR = date(2016, 1, 1)
+
+
+@pytest.fixture
+def stored_prices(client, db):
+    """Prices stored the way price-sync stores them: every preset symbol from the backfill floor's
+    first trading day, except XLC, which began trading in June 2018. PART was first fetched for a
+    run starting in 2020, so its history before then is unknown. Runs and the catalogue read
+    them while the fixture is in use."""
+    from tirelessinvest.engine.data import synthetic_bars
+    from tirelessinvest.engine.universes import UNIVERSES
+    from tirelessinvest.market.store import PostgresPriceStore, upsert_bars
+    from tirelessinvest.routes.backtests import get_price_store
+
+    preset = sorted({s for u in UNIVERSES.values() for s in u.symbols})
+    first = {**dict.fromkeys(preset, "2016-01-04"), "XLC": "2018-06-19", "PART": "2020-01-02"}
+    bars = synthetic_bars(list(first), date(2016, 1, 4), date(2020, 12, 31))
+    rows = [
+        (
+            s,
+            d.date(),
+            bars.open.at[d, s],
+            bars.close.at[d, s],
+            bars.close.at[d, s],
+            bars.close.at[d, s],
+            1000,
+        )
+        for s, begins in first.items()
+        for d in bars.dates[bars.dates >= pd.Timestamp(begins)]
+    ]
+    columns = ["symbol", "date", "open", "high", "low", "close", "volume"]
+    with db.transaction():
+        upsert_bars(db, pd.DataFrame(rows, columns=columns))
+        db.execute(
+            "update public.symbols set history_from = %s where symbol = any(%s)",
+            (BACKFILL_FLOOR, preset),
+        )
+        db.execute("update public.symbols set history_from = '2020-01-01' where symbol = 'PART'")
+    overrides = client.app.dependency_overrides
+    overrides[get_price_store] = lambda: PostgresPriceStore(None, BACKFILL_FLOOR)
+    yield
+    overrides.pop(get_price_store)
+
+
+def test_catalog_gives_every_preset_symbols_first_trading_date(client, db, stored_prices):
+    _, token = make_user(db)
+    universes = client.get("/catalog", headers=auth(token)).json()["universes"]
+    for universe in universes:
+        dates = universe["first_dates"]
+        assert sorted(dates) == sorted(universe["symbols"])
+        assert all(dates.values()), universe["key"]
+    sectors = next(u for u in universes if u["key"] == "us_sectors")["first_dates"]
+    assert (sectors["XLK"], sectors["XLC"]) == ("2016-01-04", "2018-06-19")
+
+
+def test_a_run_warns_about_the_late_first_trading_date_the_catalogue_gives(
+    client, db, stored_prices
+):
+    """New backtest's pre-run check warns from the catalogue's dates before the run does, in the
+    run's own words, so the two must name the same day."""
+    _, token = make_user(db)
+    universes = client.get("/catalog", headers=auth(token)).json()["universes"]
+    xlc = next(u for u in universes if u["key"] == "us_sectors")["first_dates"]["XLC"]
+    run = {
+        "strategy": "momentum",
+        "universe": {"preset": "us_sectors"},
+        "start_date": "2017-06-01",
+        "end_date": "2020-12-31",
+    }
+    r = client.post("/backtests", json=run, headers=auth(token))
+    assert r.status_code == 201, r.text
+    assert r.json()["report"]["warnings"] == [
+        f"Some symbols have no data at the start date and join later: XLC ({xlc})."
+    ]
+
+
+def test_catalog_serves_the_long_bear_markets_the_data_window_notice_looks_for(client, db):
+    _, token = make_user(db)
+    assert client.get("/catalog", headers=auth(token)).json()["long_bear_markets"] == [
+        {"peak": "2000-03", "trough": "2002-10"},
+        {"peak": "2007-10", "trough": "2009-03"},
+    ]
+
+
+def test_first_trading_dates_of_a_custom_list_need_the_custom_universe_permission(
+    client, db, stored_prices
+):
+    user_id, token = make_user(db)
+    _, admin = make_user(db, admin=True)
+    lookup = "/catalog/first-dates?symbols=xlc,SPY,PART,NEWCO"
+    assert client.get(lookup, headers=auth(token)).status_code == 403
+
+    client.put(
+        f"/admin/users/{user_id}/permissions",
+        headers=auth(admin),
+        json={"permissions": ["backtest:run", "backtest:custom_universe"]},
+    )
+    r = client.get(lookup, headers=auth(token))
+    assert r.status_code == 200, r.text
+    # PART's history before 2020 hasn't been fetched, and NEWCO's not at all: a run from 2016
+    # fetches them first, so neither date is known yet.
+    assert r.json() == {
+        "first_dates": {"XLC": "2018-06-19", "SPY": "2016-01-04", "PART": None, "NEWCO": None}
+    }
+    bad = client.get("/catalog/first-dates?symbols=SPY,bad!", headers=auth(token))
+    assert bad.status_code == 422
+    assert bad.json()["detail"][0]["msg"] == "invalid symbols: BAD!"
+    assert bad.json()["detail"][0]["loc"][:2] == ["query", "symbols"]
+
+
 # --- account deletion -------------------------------------------------------------------
 
 

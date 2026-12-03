@@ -3,7 +3,15 @@
 // the run and holds the Run button. On a phone: the same choices as one accordion, with a Run bar
 // at the bottom. Both edit one set of values, whose starting point lib/labPrefill.ts builds.
 import { useQuery } from "@tanstack/react-query";
-import { type FormEvent, type KeyboardEvent, type ReactNode, useId, useRef, useState } from "react";
+import {
+  type FormEvent,
+  type KeyboardEvent,
+  type ReactNode,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from "react";
 import { Link } from "react-router-dom";
 import { api } from "../lib/api";
 import { ago, money, riskLevelLabel, signedNum } from "../lib/format";
@@ -16,6 +24,7 @@ import {
   paramProps,
   toRequest,
 } from "../lib/labPrefill";
+import { customSymbolList, preRunCheck } from "../lib/preRunCheck";
 import { labelRun, sharpeEdge } from "../lib/runLabel";
 import type {
   BacktestPage,
@@ -62,6 +71,28 @@ function shortSymbols(u: UniverseInfo): string {
   return `${u.symbols.slice(0, 6).join(" ")} … +${u.symbols.length - 6}`;
 }
 
+/** The custom symbols' first trading days, looked up once typing pauses; empty until then, for a
+ *  list the API refuses, and for a user who can't use custom symbols. */
+function useFirstDates(symbols: string[], allowed: boolean): Record<string, string | null> {
+  const typed = symbols.join(",");
+  const [settled, setSettled] = useState(typed);
+  useEffect(() => {
+    const timer = setTimeout(() => setSettled(typed), 400);
+    return () => clearTimeout(timer);
+  }, [typed]);
+  const lookup = useQuery({
+    queryKey: ["first-dates", settled],
+    queryFn: () =>
+      api<{ first_dates: Record<string, string | null> }>(
+        `/catalog/first-dates?${new URLSearchParams({ symbols: settled })}`,
+      ),
+    enabled: allowed && settled !== "" && settled.split(",").length <= 50,
+    staleTime: 5 * 60_000,
+    retry: false,
+  });
+  return lookup.data?.first_dates ?? {};
+}
+
 export function BacktestForm(props: Props) {
   const { catalog, initial, today, canUseCustomUniverse, busy, error, onSubmit } = props;
   const [form, setForm] = useState(initial);
@@ -80,7 +111,10 @@ export function BacktestForm(props: Props) {
   const benchmark = benchmarkSymbol(form);
   const universeName =
     form.universeMode === "custom" ? "your own symbols" : (universe?.label ?? form.preset);
-  const biased = form.universeMode === "preset" && !!universe?.survivorship_biased;
+  const customList = form.universeMode === "custom" ? customSymbolList(form) : [];
+  const lookup = useFirstDates(customList, canUseCustomUniverse);
+  const checks = preRunCheck(form, catalog, today, lookup);
+  const warnings = checks.filter((c) => !c.ok);
   const fee = Number(form.feeBps) || 0;
   const slip = Number(form.slipBps) || 0;
   // Each board's one line: the desktop's splits fee and slippage, the phone's totals them.
@@ -257,11 +291,11 @@ export function BacktestForm(props: Props) {
           <AdvancedFields form={form} strategy={strategy} set={set} />
         </details>
 
-        {biased && (
-          <p className="warning small">
-            {universe!.label} are today's winners, picked with hindsight. The result is labelled
-            and never ranked.
-          </p>
+        {/* The phone shows only the check's warnings; the note below says what is fine. */}
+        {warnings.length > 0 && (
+          <div className="warning small pre-run-warnings" role="note" aria-label="Before you run">
+            {warnings.map((w) => <p key={w.text}>{w.text}</p>)}
+          </div>
         )}
         <p className="small sec lab-phone-note">
           Compared with buying and holding {benchmark} under the
@@ -399,9 +433,16 @@ export function BacktestForm(props: Props) {
             <span className="mono">{form.startDate}</span> to <span className="mono">{form.endDate}</span>{" "}
             with <span className="mono">{money(Number(form.cash) || 0)}</span>, at risk{" "}
             <strong>{riskName}</strong>, against{" "}
-            <span className="mono">{benchmark}</span> under the
-            same costs{form.holdoutYears ? `, with the last ${holdoutLabel(form.holdoutYears).toLowerCase()} held out` : ""}.
+            <span className="mono">{benchmark}</span> under the same costs.
           </p>
+          <ul className="pre-run-check" aria-label="Before you run">
+            {checks.map((c) => (
+              <li key={c.text} className={c.ok ? "ok" : "warn"}>
+                <span className="mark" aria-hidden="true">{c.ok ? "✓" : "!"}</span>
+                <span>{!c.ok && <span className="sr-only">Warning: </span>}{c.text}</span>
+              </li>
+            ))}
+          </ul>
           {errors}
           {runButton}
           <span className="small muted center-text">

@@ -40,6 +40,7 @@ const universe = (key: string, label: string, survivorship_biased = false) => ({
   description: "",
   symbols: ["SPY"],
   survivorship_biased,
+  first_dates: {},
 });
 
 // The catalogue as the API serves it, trimmed to what Overview reads.
@@ -61,6 +62,8 @@ const catalog: Catalog = {
   ],
   default_risk_level: 5,
   default_costs: { fee_bps: 0, slippage_bps: 5 },
+  templates: [],
+  long_bear_markets: [],
 };
 
 const noRuns: ResearchSummary = {

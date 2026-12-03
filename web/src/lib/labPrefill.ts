@@ -188,9 +188,13 @@ const sameRisk = (a: RiskSettings, b: RiskSettings) =>
   a.vol_lookback_days === b.vol_lookback_days &&
   a.cash_buffer === b.cash_buffer;
 
+/** The values a form can be filled from: a saved run's configuration, or a template's with
+ *  today as its end date. A template has no explicit risk settings. */
+type FormConfig = Omit<RunConfig, "risk" | "symbols"> & { risk?: RiskSettings | null };
+
 /** The run's risk settings, when its dial level alone wouldn't reproduce them: a run saved on the
  *  old 1–5 dial, or one sent with explicit settings. */
-function pinnedRisk(config: RunConfig, catalog: Catalog): LabForm["pinnedRisk"] {
+function pinnedRisk(config: FormConfig, catalog: Catalog): LabForm["pinnedRisk"] {
   const legacyLevel = config.legacy_risk_level ?? null;
   if (!config.risk) return null;
   const level = catalog.risk_levels.find((r) => r.level === config.risk_level);
@@ -211,6 +215,27 @@ export function holdoutChoices(form: LabForm): (number | null)[] {
 /** A past run's whole configuration, for Duplicate & edit: run unchanged, the form sends the
  *  same request. */
 export function prefillFromRun(config: RunConfig, ctx: PrefillContext): Prefill {
+  return prefillFromConfig(config, ctx);
+}
+
+/** New backtest with a template chosen: the query `prefillFromTemplate` reads. */
+export const templateLink = (key: string) => `/lab?${new URLSearchParams({ template: key })}`;
+
+/** A template's values, ending today and named after the template. */
+export function prefillFromTemplate(key: string, ctx: PrefillContext): Prefill {
+  const template = ctx.catalog.templates.find((t) => t.key === key);
+  if (!template) {
+    return {
+      form: defaultForm(ctx),
+      notes: [`There is no template "${key}", so the form starts fresh.`],
+    };
+  }
+  const prefill = prefillFromConfig({ ...template.config, end_date: ctx.today }, ctx);
+  prefill.form.name = template.name;
+  return prefill;
+}
+
+function prefillFromConfig(config: FormConfig, ctx: PrefillContext): Prefill {
   const form = defaultForm(ctx);
   const notes: string[] = [];
   if (applyStrategy(form, config.strategy, ctx, notes)) {

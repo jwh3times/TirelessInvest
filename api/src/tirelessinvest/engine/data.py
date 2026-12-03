@@ -64,6 +64,10 @@ class PriceStore(Protocol):
 
     def load(self, symbols: list[str], start: date, end: date) -> Bars: ...
 
+    def first_dates(self, symbols: list[str]) -> dict[str, date | None]:
+        """Each symbol's first trading day with data, or None when it isn't known."""
+        ...
+
 
 def synthetic_bars(
     symbols: list[str],
@@ -106,3 +110,7 @@ class SyntheticPriceStore:
 
     def load(self, symbols: list[str], start: date, end: date) -> Bars:
         return synthetic_bars(symbols, start, end, seed=self.seed)
+
+    def first_dates(self, symbols: list[str]) -> dict[str, date | None]:
+        # Synthetic prices exist for every symbol from any start, so none starts late.
+        return dict.fromkeys(symbols)

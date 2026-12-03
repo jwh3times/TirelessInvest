@@ -36,6 +36,26 @@ class PostgresPriceStore:
             pd.DataFrame(rows, columns=["symbol", "date", "open", "close"]), symbols
         )
 
+    def first_dates(self, symbols: list[str]) -> dict[str, date | None]:
+        """Each symbol's first stored trading day: the first day a run from any start has data
+        for it, the day the run's late-start warning names. Read-only, so it fetches nothing.
+
+        None when that day isn't known yet: nothing is stored, or history was fetched only from
+        after the backfill floor, so a run starting earlier fetches more first."""
+        with connection() as conn:
+            rows = conn.execute(
+                """
+                select s.symbol,
+                  case when coalesce(sy.history_from, %(floor)s) <= %(floor)s then
+                    (select min(p.date) from public.prices_daily p where p.symbol = s.symbol)
+                  end as first_date
+                from unnest(%(symbols)s::text[]) as s(symbol)
+                left join public.symbols sy on sy.symbol = s.symbol
+                """,
+                {"symbols": symbols, "floor": self.backfill_floor},
+            ).fetchall()
+        return {r["symbol"]: r["first_date"] for r in rows}
+
     def ensure_history(self, symbols: list[str], start: date) -> None:
         """Backfill any symbol we have never fetched, or not fetched back far enough."""
         assert self.alpaca is not None

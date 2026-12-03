@@ -1,6 +1,7 @@
 // New backtest (#143). Its starting values come from the address: `?from=<id>` duplicates a saved
-// run (Duplicate & edit), `?strategy=` and `?universe=` select those (links from elsewhere in the
-// app), and anything else starts from the defaults. A finished run opens its result page.
+// run (Duplicate & edit), `?template=<key>` fills in a template (#144), `?strategy=` and
+// `?universe=` select those (links from elsewhere in the app), and anything else starts from the
+// defaults. A finished run opens its result page.
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
@@ -14,6 +15,7 @@ import {
   type PrefillContext,
   prefillFromQuery,
   prefillFromRun,
+  prefillFromTemplate,
 } from "../lib/labPrefill";
 import type { BacktestRecord, BacktestRequest, Catalog } from "../lib/types";
 
@@ -35,6 +37,19 @@ function startFrom(
   ctx: PrefillContext,
 ): Start {
   const fromId = query.get("from");
+  const templateKey = query.get("template");
+  if (!fromId && templateKey) {
+    const template = ctx.catalog.templates.find((t) => t.key === templateKey);
+    return {
+      ...prefillFromTemplate(templateKey, ctx),
+      banner: template && (
+        <>
+          Started from the template <strong>{template.name}</strong>. Change anything before you
+          run it.
+        </>
+      ),
+    };
+  }
   if (!fromId) return { ...prefillFromQuery(query, ctx), banner: null };
   if (!source.data) {
     return {
