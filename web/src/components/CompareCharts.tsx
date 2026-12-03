@@ -1,21 +1,26 @@
 // Compare's charts (#147): every run's growth of $10,000 and drawdown over the shared dates,
-// overlaid, with the benchmark dashed amber. Up to four runs share one plot, so each run has a
-// dash pattern as well as a colour, and every chart has a table view. Checked for #147: every line
-// colour has 3.4:1 or more on the panel in both themes, and the pairs closest under simulated
-// deuteranopia (accent and violet in dark, ΔE 10.5; the fourth run's orange-red and the benchmark's
-// amber in light, ΔE 10.4) always differ in dash pattern, so no line relies on hue alone.
+// overlaid, with the benchmark dashed amber; and Overview's Top runs (#148), the same growth chart
+// for the top runs, with the first run's line shaded beneath as the board draws it (a decoration
+// at 10% opacity that carries nothing the line doesn't). Up to four runs share one plot, so each
+// run has a dash pattern as well as a colour, and every chart has a table view. Checked for #147:
+// every line colour has 3.4:1 or more on the panel in both themes, and the pairs closest under
+// simulated deuteranopia (accent and violet in dark, ΔE 10.5; the fourth run's orange-red and the
+// benchmark's amber in light, ΔE 10.4) always differ in dash pattern, so no line relies on hue
+// alone.
 import { useMemo, useState } from "react";
 import {
+  Area,
   CartesianGrid,
+  ComposedChart,
   Line,
-  LineChart,
   ResponsiveContainer,
   Tooltip,
   XAxis,
   YAxis,
 } from "recharts";
 import { money, pct } from "../lib/format";
-import { yearDrawdownRows, yearEndRows } from "../lib/compareView";
+import { type YearRow, yearDrawdownRows, yearEndRows } from "../lib/compareView";
+import type { TopRunsGrowth } from "../lib/overviewView";
 import type { Comparison } from "../lib/types";
 import { axisTick, compactMoney, MARGIN, Segmented, year, yearTicks } from "./Charts";
 
@@ -50,16 +55,65 @@ interface Series {
   values: number[];
 }
 
+/** The runs' lines, each styled by its place, then the benchmark's. */
+function lineSeries(
+  runs: { name: string; values: number[] }[],
+  benchmark: { symbol: string; values: number[] },
+): Series[] {
+  return [
+    ...runs.map((r, i) => ({ key: `r${i}`, name: r.name, style: RUN_STYLES[i], values: r.values })),
+    { key: "bench", name: benchmark.symbol, style: BENCHMARK_STYLE, values: benchmark.values },
+  ];
+}
+
 /** The runs, in the comparison's order, then the benchmark. */
 function seriesOf(c: Comparison, names: string[], pick: "growth" | "drawdown"): Series[] {
-  const runs = c.runs.map((r, i) => ({
-    key: `r${i}`,
-    name: names[i],
-    style: RUN_STYLES[i],
-    values: r[pick] ?? [],
-  }));
   const b = c.benchmark!;
-  return [...runs, { key: "bench", name: b.symbol, style: BENCHMARK_STYLE, values: b[pick] }];
+  return lineSeries(
+    c.runs.map((r, i) => ({ name: names[i], values: r[pick] ?? [] })),
+    { symbol: b.symbol, values: b[pick] },
+  );
+}
+
+function Legend({ series }: { series: Series[] }) {
+  return (
+    <div className="legend">
+      {series.map((s) => (
+        <span key={s.key}><LineKey style={s.style} />{s.name}</span>
+      ))}
+    </div>
+  );
+}
+
+/** One chart as a table: a row per year, a column per line. */
+function YearTable({ caption, first, series, rows, format }: {
+  caption: string;
+  first: string;
+  series: Series[];
+  rows: YearRow[];
+  format: (v: number) => string;
+}) {
+  return (
+    <div className="scroll-x">
+      <table className="table">
+        <caption className="table-caption">{caption}</caption>
+        <thead>
+          <tr>
+            <th scope="col">{first}</th>
+            {series.map((s) => <th key={s.key} scope="col" className="num">{s.name}</th>)}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r) => (
+            <tr key={r.label}>
+              <td className="mono">{r.label}</td>
+              {r.values.map((v, i) => <td key={series[i].key} className="num">{format(v)}</td>)}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
 }
 
 function points(dates: string[], series: Series[]) {
@@ -95,19 +149,21 @@ function CompareTooltip({ active, payload, label, series, format }: {
   );
 }
 
-function OverlayChart({ dates, series, height, format, axisFormat, domain }: {
+function OverlayChart({ dates, series, height, format, axisFormat, domain, fillFirst = false }: {
   dates: string[];
   series: Series[];
   height: number;
   format: (v: number) => string;
   axisFormat: (v: number) => string;
   domain: [number | "auto", number | "auto"];
+  /** Shade under the first run's line, as Overview's Top runs board does. */
+  fillFirst?: boolean;
 }) {
   const data = useMemo(() => points(dates, series), [dates, series]);
   const ticks = useMemo(() => yearTicks(dates), [dates]);
   return (
     <ResponsiveContainer width="100%" height={height}>
-      <LineChart data={data} margin={MARGIN}>
+      <ComposedChart data={data} margin={MARGIN}>
         <CartesianGrid vertical={false} stroke="var(--ln)" />
         <XAxis dataKey="date" ticks={ticks} interval={0} tickFormatter={year} tick={axisTick}
           stroke="var(--bd)" tickLine={false} />
@@ -115,13 +171,18 @@ function OverlayChart({ dates, series, height, format, axisFormat, domain }: {
           tickLine={false} axisLine={false} width={60} />
         <Tooltip content={<CompareTooltip series={series} format={format} />}
           cursor={{ stroke: "var(--mut)", strokeWidth: 1 }} isAnimationActive={false} />
+        {fillFirst && (
+          <Area dataKey="r0" stroke="none" fill={series[0].style.color} fillOpacity={0.1}
+            baseValue="dataMin" isAnimationActive={false} legendType="none" tooltipType="none"
+            activeDot={false} />
+        )}
         {/* The benchmark first, so the runs draw over it. */}
         {[...series].reverse().map((s) => (
           <Line key={s.key} dataKey={s.key} name={s.name} stroke={s.style.color}
             strokeWidth={s.key === "bench" ? 1.8 : 2.2} strokeDasharray={s.style.dash} dot={false}
             activeDot={{ r: 4, strokeWidth: 2, stroke: "var(--pnl)" }} isAnimationActive={false} />
         ))}
-      </LineChart>
+      </ComposedChart>
     </ResponsiveContainer>
   );
 }
@@ -133,41 +194,17 @@ function CompareTables({ dates, growth, drawdown }: {
 }) {
   const values = useMemo(() => yearEndRows(dates, growth.map((s) => s.values)), [dates, growth]);
   const worst = useMemo(() => yearDrawdownRows(dates, drawdown.map((s) => s.values)), [dates, drawdown]);
-  const head = (first: string) => (
-    <tr>
-      <th>{first}</th>
-      {growth.map((s) => <th key={s.key} className="num">{s.name}</th>)}
-    </tr>
-  );
-  const body = (rows: typeof values, format: (v: number) => string) => (
-    <tbody>
-      {rows.map((r) => (
-        <tr key={r.label}>
-          <td className="mono">{r.label}</td>
-          {r.values.map((v, i) => <td key={i} className="num">{format(v)}</td>)}
-        </tr>
-      ))}
-    </tbody>
-  );
   return (
     <div className="chart-tables single">
-      <div className="scroll-x">
-        <table className="table">
-          <caption className="table-caption">Growth of $10,000 at each year end</caption>
-          <thead>{head("Year end")}</thead>
-          {body(values, (v) => money(v))}
-        </table>
-      </div>
-      <div className="scroll-x">
-        <table className="table">
-          <caption className="table-caption">Each year's worst drawdown</caption>
-          <thead>{head("Year")}</thead>
-          {body(worst, (v) => pct(v))}
-        </table>
-      </div>
+      <YearTable caption={GROWTH_CAPTION} first="Year end" series={growth} rows={values}
+        format={(v) => money(v)} />
+      <YearTable caption="Each year's worst drawdown" first="Year" series={drawdown} rows={worst}
+        format={(v) => pct(v)} />
     </div>
   );
 }
+
+const GROWTH_CAPTION = "Growth of $10,000 at each year end";
 
 /** Growth of $10,000 above drawdown, both overlaid, or the two as tables. */
 export function ComparePanel({ comparison, names, phone }: {
@@ -192,11 +229,7 @@ export function ComparePanel({ comparison, names, phone }: {
         <CompareTables dates={dates} growth={growth} drawdown={drawdown} />
       ) : (
         <>
-          <div className="legend">
-            {growth.map((s) => (
-              <span key={s.key}><LineKey style={s.style} />{s.name}</span>
-            ))}
-          </div>
+          <Legend series={growth} />
           <OverlayChart dates={dates} series={growth} height={phone ? 220 : 320}
             format={(v) => money(v)} axisFormat={compactMoney} domain={["auto", "auto"]} />
           <div className="chart-section"><span className="tile-label">Drawdown</span></div>
@@ -205,5 +238,38 @@ export function ComparePanel({ comparison, names, phone }: {
         </>
       )}
     </section>
+  );
+}
+
+/** Overview's Top runs (#148): the top runs' growth of $10,000 against the benchmark. With two,
+ *  they come in Compare's order, so each is styled as Compare styles it. */
+const topRunsSeries = (growth: TopRunsGrowth): Series[] =>
+  lineSeries(
+    growth.runs.map((r) => ({ name: r.name, values: r.growth })),
+    { symbol: growth.benchmark.symbol, values: growth.benchmark.growth },
+  );
+
+export function TopRunsLegend({ growth }: { growth: TopRunsGrowth }) {
+  return <Legend series={topRunsSeries(growth)} />;
+}
+
+export function TopRunsChart({ growth, height }: { growth: TopRunsGrowth; height: number }) {
+  const series = useMemo(() => topRunsSeries(growth), [growth]);
+  return (
+    <OverlayChart dates={growth.dates} series={series} height={height} format={(v) => money(v)}
+      axisFormat={compactMoney} domain={["auto", "auto"]} fillFirst />
+  );
+}
+
+/** Top runs as a table: each line's value at each year end. */
+export function TopRunsTable({ growth }: { growth: TopRunsGrowth }) {
+  const series = useMemo(() => topRunsSeries(growth), [growth]);
+  const rows = useMemo(
+    () => yearEndRows(growth.dates, series.map((s) => s.values)),
+    [growth, series],
+  );
+  return (
+    <YearTable caption={GROWTH_CAPTION} first="Year end" series={series} rows={rows}
+      format={(v) => money(v)} />
   );
 }
