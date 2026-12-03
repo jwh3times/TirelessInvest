@@ -1,9 +1,11 @@
 // The Night Desk shell (#134). At desktop widths: header tabs, New backtest, the theme button and
 // the account menu. Below the phone breakpoint in styles.css (760px), a top bar with the page's
-// title and a bottom tab bar take their place; the More page holds what the account menu holds.
+// title and a bottom tab bar take their place; the More page holds what the account menu holds,
+// with Portfolios and How it works. lib/navigation.ts says which tab owns each page.
 import type { ReactNode } from "react";
 import { Link, Outlet, useLocation } from "react-router-dom";
 import { useAuth } from "../lib/auth";
+import { type AreaKey, owns, pageTitle } from "../lib/navigation";
 import { releaseLabel } from "../lib/release";
 import { AccountMenu } from "./AccountMenu";
 import { Brand, BrandMark } from "./Brand";
@@ -11,10 +13,11 @@ import { CompareIcon, LabIcon, MoreIcon, OverviewIcon, PlusIcon, SearchIcon } fr
 import { ThemeButton } from "./ThemeButton";
 
 interface Area {
+  key: AreaKey;
   to: string;
   label: string;
-  /** Paths that belong to this area, so its tab shows as current there. */
-  owns: (path: string) => boolean;
+  /** Not built yet: the tab is greyed and carries this phase's pill (Portfolios, Phase 2). */
+  phase?: string;
 }
 
 /** An area with a tab in the phone's bottom bar, which shows an icon above the label. */
@@ -23,64 +26,41 @@ interface BarArea extends Area {
 }
 
 const OVERVIEW: BarArea = {
+  key: "overview",
   to: "/",
   label: "Overview",
   icon: <OverviewIcon size={22} />,
-  owns: (p) => p === "/",
 };
 const RESEARCH: BarArea = {
+  key: "research",
   to: "/research",
   label: "Research",
   icon: <SearchIcon size={22} />,
-  owns: (p) => p.startsWith("/research"),
 };
-const LAB: BarArea = {
-  to: "/lab",
-  label: "Lab",
-  icon: <LabIcon size={22} />,
-  owns: (p) => p.startsWith("/lab") || p.startsWith("/backtests"),
-};
+const LAB: BarArea = { key: "lab", to: "/lab", label: "Lab", icon: <LabIcon size={22} /> };
 const COMPARE: BarArea = {
+  key: "compare",
   to: "/compare",
   label: "Compare",
   icon: <CompareIcon size={22} />,
-  owns: (p) => p.startsWith("/compare"),
 };
-const ADMIN: Area = {
-  to: "/admin",
-  label: "Admin",
-  owns: (p) => p.startsWith("/admin"),
+const PORTFOLIOS: Area = {
+  key: "portfolios",
+  to: "/portfolios",
+  label: "Portfolios",
+  phase: "Phase 2",
 };
-/** On a phone, Account and Admin are reached through More. */
-const MORE: BarArea = {
-  to: "/more",
-  label: "More",
-  icon: <MoreIcon size={22} />,
-  owns: (p) => p === "/more" || p === "/account" || p.startsWith("/admin"),
-};
-
-/** The phone top bar's title for the page at `path`. */
-function pageTitle(path: string): string {
-  if (path === "/") return "Overview";
-  if (path === "/research") return "Research";
-  if (path === "/lab") return "New backtest";
-  if (path === "/lab/history") return "History";
-  if (path.startsWith("/backtests/")) return "Backtest";
-  if (path === "/compare") return "Compare";
-  if (path === "/account") return "Account";
-  if (path.startsWith("/admin")) return "Admin";
-  if (path === "/more") return "More";
-  return "TirelessInvest";
-}
+const ADMIN: Area = { key: "admin", to: "/admin", label: "Admin" };
+const MORE: BarArea = { key: "more", to: "/more", label: "More", icon: <MoreIcon size={22} /> };
 
 export function Layout() {
   const { me } = useAuth();
   const { pathname } = useLocation();
   // Hiding the Admin tab is cosmetic; the API enforces admin on every /admin call.
   const tabs = me?.is_admin
-    ? [OVERVIEW, RESEARCH, LAB, COMPARE, ADMIN]
-    : [OVERVIEW, RESEARCH, LAB, COMPARE];
-  const current = (area: Area) => (area.owns(pathname) ? "page" : undefined);
+    ? [OVERVIEW, RESEARCH, LAB, COMPARE, PORTFOLIOS, ADMIN]
+    : [OVERVIEW, RESEARCH, LAB, COMPARE, PORTFOLIOS];
+  const current = (area: Area) => (owns(area.key, pathname) ? "page" : undefined);
 
   return (
     <div className="app">
@@ -90,7 +70,11 @@ export function Layout() {
         </Link>
         <nav aria-label="Main" className="tabs">
           {tabs.map((t) => (
-            <Link key={t.to} to={t.to} aria-current={current(t)}>{t.label}</Link>
+            <Link key={t.to} to={t.to} aria-current={current(t)}
+              className={t.phase ? "tab-later" : undefined}>
+              {t.label}
+              {t.phase && <span className="pill">{t.phase}</span>}
+            </Link>
           ))}
         </nav>
         <div className="topbar-actions">
@@ -114,8 +98,8 @@ export function Layout() {
       </main>
 
       <footer>
-        Simulated money only. Past performance in a backtest does not predict future results.
-        {/* The How it works link joins this footer with its page (#150). */}
+        Simulated money only. Past performance in a backtest does not predict future results.{" "}
+        <Link to="/how-it-works">How it works</Link>
         <div className="release">{releaseLabel}</div>
       </footer>
 

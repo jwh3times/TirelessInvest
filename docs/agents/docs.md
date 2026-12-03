@@ -6,10 +6,10 @@
   development, tests, deploying, known limitations and the roadmap; for developers and evaluators.
   Update when a strategy, universe, metric or engine rule changes (`api/src/tirelessinvest/engine/`),
   when routes or jobs change (`api/src/tirelessinvest/routes/`, `jobs/`), when the web app's
-  pages, routes or navigation (`web/src/App.tsx`, `web/src/components/Layout.tsx`) or what a page
-  shows (`web/src/pages/`, which the README describes panel by panel) change, when the root
-  `package.json` (the pinned Supabase CLI) or `api/.python-version` changes, or when a setup, test
-  or deploy command changes.
+  pages, routes or navigation (`web/src/App.tsx`, `web/src/components/Layout.tsx`,
+  `web/src/lib/navigation.ts`) or what a page shows (`web/src/pages/`, which the README describes
+  panel by panel) change, when the root `package.json` (the pinned Supabase CLI) or
+  `api/.python-version` changes, or when a setup, test or deploy command changes.
 - `docs/INFRASTRUCTURE.md`: hosting, DNS, configuration, security, the deployment runbook and
   operations. Update when `api/Dockerfile`, `api/.python-version`, `.dockerignore`, `supabase/`,
   `.github/workflows/`, `.github/dependabot.yml` or an environment variable changes, or a GitHub
