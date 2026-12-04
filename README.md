@@ -242,13 +242,16 @@ Web:
 cd web
 cp .env.example .env    # VITE_SUPABASE_ANON_KEY from `pnpm exec supabase status`
 pnpm install
-pnpm dev                # http://localhost:5173
+pnpm dev                # http://localhost:5673
 ```
 
 Sign-up is off locally, as in production. Create your account by inviting yourself: in Studio
-(http://127.0.0.1:54323), **Authentication → Users → Add user → Send invitation**. The email
-lands in the local inbox at http://127.0.0.1:54324; follow its link, and the app asks you to set
+(http://127.0.0.1:54343), **Authentication → Users → Add user → Send invitation**. The email
+lands in the local inbox at http://127.0.0.1:54344; follow its link, and the app asks you to set
 a password.
+
+Every local port (the web app, the API, the Supabase stack, the test database) is listed in
+[docs/agents/local-runs.md](docs/agents/local-runs.md#ports).
 
 Make yourself admin (after accepting your invitation):
 
@@ -264,7 +267,7 @@ admin already exists.
 ```bash
 cd api
 uv run pytest                                   # engine tests only
-TEST_DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:54322/postgres uv run pytest
+TEST_DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:54342/postgres uv run pytest
 ```
 
 The second form also runs API + database integration tests. It creates and drops a scratch

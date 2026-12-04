@@ -119,7 +119,7 @@ deploys the web app after the API reports the merge commit or a later one that c
   `node scripts/check-python-version.mjs` passes, and CI's `api` job (`uv sync --frozen` and
   pytest on the new Python) is the gate.
 - **web `react` or `vite` group major:** run `pnpm install --frozen-lockfile`, `pnpm test` and
-  the build from `web/`, `VITE_SUPABASE_URL=http://127.0.0.1:54321
+  the build from `web/`, `VITE_SUPABASE_URL=http://127.0.0.1:54341
   VITE_SUPABASE_ANON_KEY=ci-placeholder VITE_API_URL=http://127.0.0.1:8000 pnpm build`
   (`tsc -b && vite build`, with `ci.yml`'s placeholder values). Compare the unmet-peer lines
   against `main`: react-router-dom, @tanstack/react-query and recharts on a react major;
