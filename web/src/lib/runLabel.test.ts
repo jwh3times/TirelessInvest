@@ -18,7 +18,7 @@ const noSharpe: Verdict = {
   cagr_difference: 0.01,
 };
 
-const run = (verdict: Verdict, flags: { biased?: boolean; custom?: boolean } = {}) => ({
+const run = (verdict: Verdict | null, flags: { biased?: boolean; custom?: boolean } = {}) => ({
   verdict,
   biased: flags.biased ?? false,
   custom: flags.custom ?? false,
@@ -47,11 +47,20 @@ describe("a run's badge", () => {
   it("keeps its verdict on a custom symbol list, which is ranked", () => {
     expect(labelRun(run(better, { custom: true })).badge.kind).toBe("better");
   });
+
+  // Compare sends no verdict for runs that share fewer than two dates (#195).
+  it("is Not comparable when the run has no verdict", () => {
+    expect(labelRun(run(null)).badge).toEqual({ kind: "not_comparable", text: "Not comparable" });
+  });
 });
 
 describe("a run's custom-universe label", () => {
   it("names a custom symbol list", () => {
     expect(labelRun(run(better, { custom: true })).customLabel).toBe("Custom universe");
+  });
+
+  it("names a custom symbol list on a run with no verdict", () => {
+    expect(labelRun(run(null, { custom: true })).customLabel).toBe("Custom universe");
   });
 
   it("is absent on a preset universe", () => {
