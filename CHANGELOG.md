@@ -18,6 +18,16 @@ version with no section of its own (0.7.4, 0.7.5 and 0.7.10): its changes are in
 
 No unreleased changes.
 
+## [0.8.24] - 2026-12-04
+
+### Fixed
+
+- The agent guard now stops the Supabase CLI commands it guards when they're run as
+  `npx -y pnpm@10 exec supabase …`, the form the local-run notes recommend on a machine without
+  pnpm 10. It also stops them run as `npx -y supabase …` or `pnpm dlx supabase …`. Before, those
+  forms got past it: `supabase stop --no-backup` wasn't refused, and `supabase db reset` and
+  `supabase db push --linked` ran without asking.
+
 ## [0.8.23] - 2026-12-04
 
 ### Fixed
