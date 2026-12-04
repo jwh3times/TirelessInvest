@@ -11,7 +11,9 @@ export interface RunLabels {
   customLabel: string | null;
 }
 
-type Labelled = Pick<BacktestListItem, "verdict" | "biased" | "custom">;
+/** A list item always has a verdict; a compared run has none when the runs share fewer than two
+ *  dates, and is then not comparable. */
+type Labelled = Pick<BacktestListItem, "biased" | "custom"> & { verdict: Verdict | null };
 
 /** What every list says of a biased run in place of a verdict. */
 export const BIASED_LABEL = "Biased · not ranked";
@@ -26,7 +28,7 @@ const BADGE_TEXT: Record<BadgeKind, string> = {
 function badgeKind(run: Labelled): BadgeKind {
   if (run.biased) return "biased";
   // The API sets better_risk_adjusted to null exactly when the verdict isn't comparable.
-  const better = run.verdict.better_risk_adjusted;
+  const better = run.verdict?.better_risk_adjusted;
   if (better == null) return "not_comparable";
   return better ? "better" : "worse";
 }
