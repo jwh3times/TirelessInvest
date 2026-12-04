@@ -106,6 +106,7 @@ S&P 500 index fund.
 | A6 | Users can delete their own backtests. | Built |
 | A7 | Users can delete their own account, self-serve, in the MVP. Deletion is immediate and permanent behind a typed confirmation, and removes everything the user owns: backtests, permissions, flag overrides, and later their paper portfolios. Admin audit-log entries about them are kept with their identity removed. The admin account can't be deleted through the app. | Built (#25), from the Account page; paper portfolios come with Phase 2 |
 | A8 | Public sign-up is closed. The owner invites users through Supabase's built-in invitation, after reviewing the accounts that already exist. Before the first invitation, the owner gives Alpaca the 30 days' written notice its terms require (§10). | Built (#24); the Alpaca notice is still owed before the first invitation |
+| A9 | An Account page shows the signed-in user's email, when the account was created, their permissions, how many backtests they have saved and how their password was set. It also holds the theme choice (§6.9) and self-serve deletion (A7). | Built (#139) |
 
 ### 6.2 Permissions
 
@@ -147,7 +148,7 @@ Seeded flags:
 | Start / end date | End after start; end not in the future; range at most 30 years. UI default start: 2016-06-01 |
 | Simulated deposit | $100 – $100,000,000. Default $10,000 |
 | Risk level | 1–10, default 5 (Moderate) (§6.7). Explicit settings can override the preset |
-| Holdout | Optional: hold out the last N whole years (1 or more) before the end date, reported separately from the in-sample period; at least a year must remain in-sample, or the request is refused. **Decided** (Q7) and built (#26) |
+| Holdout | Optional: hold out the last N whole years (1 or more) before the end date, reported separately from the in-sample period; at least a year must remain in-sample, or the request is refused; the form offers 1–3 years, and a duplicated run keeps its own length. **Decided** (Q7) and built (#26) |
 | Rebalance schedule | never / daily / weekly / monthly / quarterly. Defaults to the strategy's own |
 | Costs | Fee 0 bps and slippage 5 bps by default, adjustable |
 | Rebalance threshold | Skip trades smaller than 0.5% of equity, to avoid pointless churn |
@@ -183,20 +184,27 @@ Seeded flags:
   benchmark. The run stays continuous, and the holdout is measured from the portfolio's value at
   the last in-sample close.
 - Metrics: total return, CAGR, volatility, Sharpe, Sortino, max drawdown and its duration,
-  Calmar, beta, alpha, correlation, best/worst day, total fees and slippage, trade count, annual
+  Calmar, beta, alpha, correlation, best/worst month, total fees and slippage, trade count, annual
   turnover, average invested exposure. Each is shown next to the benchmark's value where that
   makes sense.
-- Charts: portfolio value against the benchmark (log scale optional, table view available) and
-  drawdown against the benchmark.
+- Charts: portfolio value against the benchmark (log scale optional), drawdown against the
+  benchmark, invested exposure, and the rolling 12-month return against the benchmark. Every
+  chart has a table view.
 - Monthly returns table: blue for gains, red for losses, neutral at zero.
 - Final holdings and cash, plus the trade list (the last 1,000 trades are stored).
-- **Warnings**, shown above the results:
+- **Warnings**, shown beside the verdict (above the charts on a narrow screen):
   - synthetic data in use;
   - survivorship-biased universe;
   - symbols that start trading after the start date;
   - data beginning later than requested;
   - not enough history for the lookback window.
-- Every run is saved to the user's history and has a permalink.
+- Every run is saved to the user's history and has a permalink, which Copy link copies. A
+  finished run opens on that page. Duplicate & edit, from the result page or History, opens the
+  form with the run's whole configuration, so running it unchanged reproduces the result; a link
+  can also preselect a strategy and a universe.
+- Compare puts two to four saved runs side by side, measured again over only the dates they all
+  share. It overlays their growth and drawdown against their benchmark, and lists their metrics
+  and settings in tables. Runs on different benchmarks can't be compared.
 
 ### 6.5 Strategies (Built)
 
@@ -209,6 +217,14 @@ research.
 | **Momentum rotation** | Hold the top N symbols by trailing return; optionally go to cash if even the leaders are falling | monthly | lookback 252d, skip 21d, top N 3, absolute filter on |
 | **Trend following** | Hold a symbol only while its price is above its moving average | monthly | SMA 200d, concentrate off |
 | **Short-term mean reversion** | Buy the worst recent decliners within a long-term uptrend. Flag-gated | weekly | lookback 5d, trend SMA 200d, hold 3 |
+
+**Research.** The Research page explains each strategy, universe and risk level from the live
+catalogue. Beside each strategy it shows the user's own record: their runs, the best Sharpe edge,
+and how many ranked runs beat SPY. Runs are ranked by Sharpe edge over each run's whole period:
+
+- a run on a survivorship-biased universe is shown, but never ranked;
+- a run on a custom symbol list is ranked, and flagged;
+- a run with no Sharpe edge isn't ranked.
 
 ### 6.6 Universes (Built)
 
@@ -271,13 +287,16 @@ If that exceeds the target, all positions are scaled down proportionally.
 
 ### 6.8 Admin dashboard (Built)
 
-- **Users & permissions:** list users with join date, last sign-in and backtest count; toggle
-  each permission per user. The admin row shows "all" and can't be edited.
+- **Users & permissions:** summary tiles for users, users active this week (signed in within the
+  last 7 days), backtests saved and suspended users (GLOSSARY.md); list users with join date, last
+  sign-in and backtest count, marking the admin and each suspended user; toggle each permission
+  per user. The admin row shows "all" and can't be edited.
 - **Feature flags:** toggle globally; add, flip or remove per-user overrides; create and delete
   flags.
-- **Audit log:** who did what to which target, when, and with what details.
-- The Admin link appears only for the admin, and every `/admin` API call checks the admin role
-  regardless.
+- **Audit log:** who did what to which target, when, and with what details, as plain text with
+  users named by email.
+- The page is labelled "Owner only". The Admin link appears only for the admin, and every
+  `/admin` API call checks the admin role regardless.
 
 ### 6.9 Non-functional requirements
 
@@ -288,6 +307,7 @@ If that exceeds the target, all positions are scaled down proportionally.
 | Data accuracy | The nightly price sync re-downloads each symbol's full adjusted history, because dividends and splits rewrite past adjusted prices. | Built |
 | Accessibility | Chart colors validated for colorblind separation and contrast in light and dark mode; every chart has a table view or equivalent; identity never relies on color alone. | Built |
 | Mobile | The layout works at phone width with no sideways scrolling. | Built (checked at 390px) |
+| Appearance | System, Light and Dark themes; System follows the device's setting. The choice is kept in the browser, not the account. Fonts ship with the app, so no page requests anything from a third party. | Built (#135) |
 | Privacy | Users see only their own backtests; another user's backtest returns 404, not 403, so IDs can't be probed. | Built |
 | Disclaimers | Every page states simulated money only, and that past performance doesn't predict future results. | Built |
 
