@@ -39,8 +39,9 @@
 - `docs/agents/*.md`: settings the shared skills read. Update when this repository's process
   changes, or the `main` ruleset's required checks do (`open-pr.md` lists them).
 - `docs/agents/merging.md`, `docs/agents/local-runs.md`: from open PR to deployed release, and the
-  development machine's traps. Update when a merge or local-run lesson is learned that no check
-  enforces, or a command they quote changes.
+  development machine's traps; `local-runs.md` also holds the repository's port allocation. Update
+  when a merge or local-run lesson is learned that no check enforces, a command they quote changes,
+  or a local port does (`web/vite.config.ts`, `supabase/config.toml`, the `.env.example` files).
 - `docs/agents/dependabot.md`: what reviewing a Dependabot pull request takes here, read by the
   `dependabot` skill. Update when `.github/dependabot.yml`, a workflow's toolchain pins or install
   steps, `api/Dockerfile`, `api/.python-version` or the API's or web app's main dependencies change.

@@ -620,5 +620,5 @@ cd web && cp .env.example .env && pnpm install && pnpm dev
 Integration tests need a Postgres server you can create databases on:
 
 ```bash
-cd api && TEST_DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:54322/postgres uv run pytest
+cd api && TEST_DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:54342/postgres uv run pytest
 ```

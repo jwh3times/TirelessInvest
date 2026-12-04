@@ -23,4 +23,4 @@ approval_mode = "prompt"
 approval_mode = "prompt"
 
 [mcp_servers.supabase-local]
-url = "http://localhost:54321/mcp"
+url = "http://localhost:54341/mcp"

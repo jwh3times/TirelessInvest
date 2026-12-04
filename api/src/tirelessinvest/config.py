@@ -11,15 +11,15 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
     # Postgres connection string. On Supabase use the *session pooler* URL (IPv4-friendly).
-    database_url: str = "postgresql://postgres:postgres@127.0.0.1:54322/postgres"
+    database_url: str = "postgresql://postgres:postgres@127.0.0.1:54342/postgres"
 
     # Supabase project URL, e.g. https://abcd.supabase.co. Used to verify user JWTs via JWKS.
-    supabase_url: str = "http://127.0.0.1:54321"
+    supabase_url: str = "http://127.0.0.1:54341"
     # Only for projects still on the legacy shared HS256 secret. Leave empty to use JWKS.
     supabase_jwt_secret: str = ""
 
     # Comma-separated list of allowed browser origins.
-    cors_origins: str = "http://localhost:5173"
+    cors_origins: str = "http://localhost:5673"
 
     # Where backtests get prices: "db" (synced from Alpaca) or "synthetic" (offline demo).
     price_source: Literal["db", "synthetic"] = "db"
