@@ -7,6 +7,7 @@ import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { SearchIcon } from "../components/icons";
 import { RunMenu } from "../components/RunMenu";
 import { api, ApiError, send } from "../lib/api";
+import { catalogNames, type Names } from "../lib/catalogNames";
 import {
   addRun,
   compareLink,
@@ -16,6 +17,7 @@ import {
 } from "../lib/compareUrl";
 import { ago, dateTime, money, num, pct, signedNum, signedPct } from "../lib/format";
 import { labelRun, sharpeEdge } from "../lib/runLabel";
+import { usePublishTickedRuns } from "../lib/tickedRuns";
 import type { BacktestListItem, BacktestPage, Catalog, HistoryFilters } from "../lib/types";
 
 const PAGE_SIZE = 50;
@@ -40,26 +42,6 @@ function listPath(filters: HistoryFilters, offset: number): string {
   for (const [key, value] of Object.entries(filters)) if (value) params.set(key, value);
   return `/backtests?${params}`;
 }
-
-/** The names a list shows for a run's strategy, universe and risk level, from the catalogue. */
-function catalogNames(catalog: Catalog | undefined) {
-  return {
-    strategy: (key: string) => catalog?.strategies.find((s) => s.key === key)?.label ?? key,
-    universe: (b: BacktestListItem) =>
-      b.universe.symbols?.join(" ") ??
-      catalog?.universes.find((u) => u.key === b.universe.preset)?.label ??
-      b.universe.preset ??
-      "–",
-    risk: (b: BacktestListItem) =>
-      b.legacy_risk_level != null
-        ? `${b.legacy_risk_level} · old 1–5 scale`
-        : [b.risk_level, catalog?.risk_levels.find((r) => r.level === b.risk_level)?.label]
-            .filter(Boolean)
-            .join(" · "),
-  };
-}
-
-type Names = ReturnType<typeof catalogNames>;
 
 /** Plus is the accent, minus the negative colour; a biased run's edge stays neutral, unranked. */
 const edgeTone = (v: number | null, neutral = false) =>
@@ -109,6 +91,8 @@ export function HistoryPage() {
   const hidden = selected.size - ticked.length;
   /** Every ticked run, shown or not, in the order ticked: what Compare compares. */
   const selectedIds = [...selected];
+  // The ⌘K palette offers to compare them too (#151).
+  usePublishTickedRuns(selectedIds);
 
   const setFilter = (key: keyof HistoryFilters, value: string | undefined) =>
     setParams(

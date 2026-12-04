@@ -24,6 +24,7 @@ import {
   paramProps,
   toRequest,
 } from "../lib/labPrefill";
+import { IS_MAC } from "../lib/platform";
 import { customSymbolList, preRunCheck } from "../lib/preRunCheck";
 import { labelRun, sharpeEdge } from "../lib/runLabel";
 import type {
@@ -39,7 +40,6 @@ import { useIsPhone } from "./useIsPhone";
 
 const REBALANCE: Rebalance[] = ["never", "daily", "weekly", "monthly", "quarterly"];
 const DEPOSITS = [1_000, 10_000, 100_000];
-const IS_MAC = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
 const RUN_SHORTCUT = IS_MAC ? "⌘↵" : "Ctrl ↵";
 
 interface Props {

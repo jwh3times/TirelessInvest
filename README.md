@@ -92,7 +92,8 @@ with simply buying and holding an index fund under the same costs.
   Sharpe edge, then runs with none; survivorship-biased runs come last, labelled. Growth and
   drawdown are overlaid with the benchmark dashed (table view available), the metrics sit side
   by side, and settings that differ are marked. Runs on different benchmarks can't be compared.
-  Runs arrive from History's ticks or ⋯ menu, or a result page's **Add to compare**, which, like
+  Runs arrive from History's ticks (or the command palette's compare action while History is
+  open) or ⋯ menu, or a result page's **Add to compare**, which, like
   Compare's **+ Add from History**, opens History with those runs ticked.
 - **Overview:** the landing page at `/`, and the first tab both in the desktop header (Overview,
   Research, Lab, Compare, Portfolios, and Admin for the admin) and in the phone's bottom bar
@@ -170,6 +171,16 @@ with simply buying and holding an index fund under the same costs.
   panel, or the sign-in and set-password pages, and remembered in that browser, so every one of
   them shows the same choice. The fonts ship with the app, so no page asks a third
   party for them.
+- **Command palette:** opened from the desktop header's "Run, open or compare…" box (left of the
+  theme button, with its ⌘K or Ctrl K hint), with ⌘K or Ctrl+K from anywhere, or, on a phone,
+  from the search button in the top bar. It jumps to any page the user can see (Overview,
+  Research, Lab, History, Compare, Portfolios, How it works, Account, and Admin for the admin),
+  opens a saved run by name, starts a new backtest, and, while History is open with two to four
+  runs ticked, compares them; it searches nothing else. An unnamed run goes by its strategy's
+  label. Before anything is typed it lists the newest six runs; typing searches the newest 50
+  runs that match (`GET /backtests?q=`) and lists at most eight. Exact matches come first, then
+  those that start with the text, then those that contain it. The arrow keys, Enter and Escape
+  work it from the keyboard.
 - **Admin dashboard:** at `/admin`, labelled "Owner only", for the admin alone: the last tab in
   the desktop header, and on a phone an entry on the More page. Its tabs are Users & permissions,
   Feature flags and Audit log, and the open tab is kept in the address (`?tab=flags`,

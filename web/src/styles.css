@@ -143,6 +143,44 @@ legend, .tile-label, .table th, .menu-label { font-size: 11px; font-weight: 600;
 .menu-item:hover { background: var(--pnl2); }
 .menu-section { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; }
 .sign-out { color: var(--negTx); }
+/* The ⌘K palette (#151): the header's box, and the dialog it opens */
+.palette-box { display: inline-flex; align-items: center; gap: 8px; min-height: 44px;
+  min-width: 240px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--bd);
+  background: var(--pnl); color: var(--mut); font: inherit; font-size: 14px; font-weight: 400;
+  cursor: pointer; text-align: left; }
+.palette-box:hover { color: var(--sec); }
+.palette-box-text { flex: 1; }
+.palette kbd, .palette-box kbd { font-size: 11px; color: var(--mut); border: 1px solid var(--bd);
+  border-radius: 5px; padding: 1px 5px; }
+.palette { padding: 0; border: 0; background: transparent; color: var(--tx);
+  width: min(640px, calc(100vw - 24px)); max-height: min(560px, calc(100vh - 24px));
+  margin: 12vh auto auto; overflow: visible; }
+.palette::backdrop { background: rgb(0 0 0 / 0.45); }
+.palette-panel { display: flex; flex-direction: column; padding: 0; overflow: hidden;
+  max-height: inherit; box-shadow: 0 16px 48px var(--shadow); }
+.palette-search { display: flex; align-items: center; gap: 10px; padding: 0 8px 0 16px;
+  border-bottom: 1px solid var(--ln); color: var(--mut); }
+.palette-search input { flex: 1; min-width: 0; min-height: 56px; border: 0; outline: 0;
+  padding: 0; background: transparent; font-size: 16px; color: var(--tx); }
+.palette-close { min-height: 44px; min-width: 44px; padding: 0 6px; background: none; border: 0;
+  cursor: pointer; }
+.palette-results { list-style: none; margin: 0; padding: 6px; overflow-y: auto; }
+.palette-results:empty { display: none; }
+.palette-option { display: flex; align-items: center; gap: 12px; min-height: 44px;
+  padding: 8px 10px; border-radius: 8px; cursor: pointer; }
+.palette-option[aria-selected="true"] { background: var(--pnl2);
+  box-shadow: inset 2px 0 0 var(--acc); }
+.palette-option-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.palette-option-label { font-size: 14px; font-weight: 600; overflow: hidden;
+  text-overflow: ellipsis; white-space: nowrap; }
+.palette-option-detail { font-size: 12px; color: var(--sec); overflow: hidden;
+  text-overflow: ellipsis; white-space: nowrap; }
+.palette-kind { font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase;
+  color: var(--mut); }
+.palette-empty { margin: 0; padding: 16px; }
+@media (max-width: 759px) {
+  .palette { margin-top: 12px; }
+}
 .segmented.theme-choice { display: flex; align-self: stretch; }
 .theme-choice button { flex: 1; }
 
