@@ -2,6 +2,7 @@ import { Navigate, Route, Routes } from "react-router-dom";
 import { LabLayout } from "./components/LabLayout";
 import { Layout } from "./components/Layout";
 import { needsPassword, useAuth } from "./lib/auth";
+import { adminAccess } from "./lib/navigation";
 import { supabase } from "./lib/supabase";
 import { TickedRunsProvider } from "./lib/tickedRuns";
 import { AccountPage } from "./pages/AccountPage";
@@ -17,6 +18,12 @@ import { OverviewPage } from "./pages/OverviewPage";
 import { PortfoliosPage } from "./pages/PortfoliosPage";
 import { ResearchPage } from "./pages/ResearchPage";
 import { SetPasswordPage } from "./pages/SetPasswordPage";
+
+/** Admin for the admin; anyone else goes home. Until `/me` answers, it waits (#158). */
+function AdminRoute({ access }: { access: ReturnType<typeof adminAccess> }) {
+  if (access === "wait") return <div className="center muted">Loading…</div>;
+  return access === "allow" ? <AdminPage /> : <Navigate to="/" replace />;
+}
 
 export function App() {
   const { session, loading, me, meError } = useAuth();
@@ -50,10 +57,7 @@ export function App() {
         <Route path="how-it-works" element={<HowItWorksPage />} />
         <Route path="account" element={<AccountPage />} />
         <Route path="more" element={<MorePage />} />
-        <Route
-          path="admin"
-          element={me?.is_admin ? <AdminPage /> : <Navigate to="/" replace />}
-        />
+        <Route path="admin" element={<AdminRoute access={adminAccess(me)} />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
     </Routes>
