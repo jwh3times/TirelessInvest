@@ -18,6 +18,14 @@ version with no section of its own (0.7.4, 0.7.5 and 0.7.10): its changes are in
 
 No unreleased changes.
 
+## [0.8.23] - 2026-12-04
+
+### Fixed
+
+- Opening `/admin` directly, by typing the address, reloading the page or following a link, now
+  shows the Admin dashboard to the admin. It used to send them to Overview. The page waits for
+  the account check to finish before deciding, and anyone else is still sent to Overview.
+
 ## [0.8.22] - 2026-12-04
 
 ### Changed
