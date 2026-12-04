@@ -1,14 +1,16 @@
 // The Night Desk shell (#134). At desktop widths: header tabs, New backtest, the theme button and
 // the account menu. Below the phone breakpoint in styles.css (760px), a top bar with the page's
 // title and a bottom tab bar take their place; the More page holds what the account menu holds,
-// with Portfolios and How it works. lib/navigation.ts says which tab owns each page.
-import type { ReactNode } from "react";
+// with Portfolios and How it works. lib/navigation.ts says which tab owns each page. The ⌘K
+// palette (#151) opens from the header's box, the phone's search button or the shortcut.
+import { type ReactNode, useCallback, useState } from "react";
 import { Link, Outlet, useLocation } from "react-router-dom";
 import { useAuth } from "../lib/auth";
 import { type AreaKey, owns, pageTitle } from "../lib/navigation";
 import { releaseLabel } from "../lib/release";
 import { AccountMenu } from "./AccountMenu";
 import { Brand, BrandMark } from "./Brand";
+import { CommandPalette, PaletteBox, PaletteButton, usePaletteShortcut } from "./CommandPalette";
 import { CompareIcon, LabIcon, MoreIcon, OverviewIcon, PlusIcon, SearchIcon } from "./icons";
 import { ThemeButton } from "./ThemeButton";
 
@@ -61,6 +63,10 @@ export function Layout() {
     ? [OVERVIEW, RESEARCH, LAB, COMPARE, PORTFOLIOS, ADMIN]
     : [OVERVIEW, RESEARCH, LAB, COMPARE, PORTFOLIOS];
   const current = (area: Area) => (owns(area.key, pathname) ? "page" : undefined);
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const openPalette = useCallback(() => setPaletteOpen(true), []);
+  const closePalette = useCallback(() => setPaletteOpen(false), []);
+  usePaletteShortcut(openPalette);
 
   return (
     <div className="app">
@@ -78,6 +84,7 @@ export function Layout() {
           ))}
         </nav>
         <div className="topbar-actions">
+          <PaletteBox onOpen={openPalette} />
           <ThemeButton />
           <Link to="/lab" className="button-link">New backtest</Link>
           <AccountMenu />
@@ -87,6 +94,7 @@ export function Layout() {
       <header className="phone-bar phone-only">
         <BrandMark />
         <h1>{pageTitle(pathname)}</h1>
+        <PaletteButton onOpen={openPalette} />
         <ThemeButton />
         <Link to="/lab" className="icon-button primary" aria-label="New backtest">
           <PlusIcon size={18} />
@@ -111,6 +119,8 @@ export function Layout() {
           </Link>
         ))}
       </nav>
+
+      {paletteOpen && <CommandPalette onClose={closePalette} />}
     </div>
   );
 }

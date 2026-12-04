@@ -3,6 +3,7 @@ import { LabLayout } from "./components/LabLayout";
 import { Layout } from "./components/Layout";
 import { needsPassword, useAuth } from "./lib/auth";
 import { supabase } from "./lib/supabase";
+import { TickedRunsProvider } from "./lib/tickedRuns";
 import { AccountPage } from "./pages/AccountPage";
 import { AdminPage } from "./pages/AdminPage";
 import { BacktestPage } from "./pages/BacktestPage";
@@ -34,7 +35,8 @@ export function App() {
     );
   return (
     <Routes>
-      <Route element={<Layout />}>
+      {/* History shares its ticked runs with the shell's ⌘K palette (#151). */}
+      <Route element={<TickedRunsProvider><Layout /></TickedRunsProvider>}>
         <Route index element={<OverviewPage />} />
         <Route path="lab" element={<LabLayout />}>
           <Route index element={<LabPage />} />
