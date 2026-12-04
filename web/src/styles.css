@@ -248,7 +248,8 @@ footer a { font-weight: 600; }
 .selection-bar .clear { margin-left: auto; padding: 0 8px; }
 button.ghost.danger-text { color: var(--negTx); background: var(--pnl); }
 .filter-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
-.history-table { padding: 0; overflow-x: auto; }
+.history-table { padding: 0; overflow-x: auto;
+  position: relative; /* holds its .sr-only labels, which would widen the page */ }
 .history-table .table td, .history-table .table th { padding: 12px 10px; white-space: nowrap;
   vertical-align: middle; }
 /* Names and universes wrap, so the numbers keep their columns at desktop widths. */
