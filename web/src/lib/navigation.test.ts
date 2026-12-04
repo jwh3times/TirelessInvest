@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { owns, pageTitle } from "./navigation";
+import { adminAccess, owns, pageTitle } from "./navigation";
+import type { Me } from "./types";
 
 describe("pageTitle", () => {
   it("names each page in the phone's top bar", () => {
@@ -43,5 +44,22 @@ describe("owns", () => {
   it("keeps a backtest's page under the Lab", () => {
     expect(owns("lab", "/backtests/3f2a")).toBe(true);
     expect(owns("lab", "/lab/history")).toBe(true);
+  });
+});
+
+describe("adminAccess", () => {
+  const me = (is_admin: boolean) => ({ is_admin }) as Me;
+
+  // A hard load of /admin renders before /me answers (#158): that is not a "no".
+  it("waits while /me hasn't answered", () => {
+    expect(adminAccess(undefined)).toBe("wait");
+  });
+
+  it("lets the admin in", () => {
+    expect(adminAccess(me(true))).toBe("allow");
+  });
+
+  it("redirects anyone else", () => {
+    expect(adminAccess(me(false))).toBe("redirect");
   });
 });
