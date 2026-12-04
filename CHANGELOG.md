@@ -18,6 +18,12 @@ version with no section of its own (0.7.4, 0.7.5 and 0.7.10): its changes are in
 
 No unreleased changes.
 
+## [0.8.21] - 2026-12-04
+
+### Changed
+
+- build(deps): Bump `@supabase/supabase-js` from `2.119.2` to `2.120.0` in `/web` in the npm-minor-and-patch group (#197)
+
 ## [0.8.20] - 2026-12-04
 
 ### Fixed
