@@ -93,7 +93,7 @@ function MetricsPanel({ comparison, names }: { comparison: Comparison; names: st
             <tr>
               <td>Verdict</td>
               {comparison.runs.map((r) => {
-                const { badge } = labelRun({ verdict: r.verdict!, biased: r.biased, custom: r.custom });
+                const { badge } = labelRun(r);
                 return (
                   <td key={r.id} className="num">
                     <span className={`verdict-badge ${badge.kind}`}>{badge.text}</span>
@@ -277,7 +277,7 @@ export function ComparePage() {
     <ul className="pills" aria-label="Runs compared">
       {data.runs.map((r, i) => {
         // The badge's text for a biased run; the custom label for a run on the user's own list.
-        const { badge, customLabel } = labelRun({ verdict: r.verdict!, biased: r.biased, custom: r.custom });
+        const { badge, customLabel } = labelRun(r);
         return (
           <Chip key={r.id} name={names[i]} index={i} onRemove={() => remove(r.id)}
             note={r.biased ? badge.text : customLabel} />
