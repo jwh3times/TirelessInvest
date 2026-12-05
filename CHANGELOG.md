@@ -18,6 +18,15 @@ version with no section of its own (0.7.4, 0.7.5 and 0.7.10): its changes are in
 
 No unreleased changes.
 
+## [0.8.33] - 2026-12-05
+
+### Changed
+
+- The workspace settings and the migrations workflow in `docs/INFRASTRUCTURE.md` now agree with
+  the guard on `supabase db reset`. The command wipes the local database, so the guard asks before
+  it runs. Its one use is testing a new migration locally, on the owner's word. It stays on the
+  list of commands an agent never runs on its own, such as during end-of-session cleanup.
+
 ## [0.8.32] - 2026-12-05
 
 ### Changed
