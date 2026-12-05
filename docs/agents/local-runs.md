@@ -80,10 +80,10 @@ Reserved for this repository and unused: preview 4673, Postgres 5932 and 5934, p
 
 ## Running against the local stack
 
-- **Leave `SUPABASE_JWT_SECRET` unset** for a stack started by the pinned CLI (3.1.0). `supabase start`
-  prints a `JWT_SECRET`, but the CLI signs user tokens with ES256, so setting it makes the API reject
-  every token with "The specified alg value is not allowed" (401). The README's legacy-secret case is
-  a project still on a shared HS256 secret.
+- **Leave `SUPABASE_JWT_SECRET` unset** for a stack started by the pinned CLI (seen from 3.1.0 on).
+  `supabase start` prints a `JWT_SECRET`, but the CLI signs user tokens with ES256, so setting it
+  makes the API reject every token with "The specified alg value is not allowed" (401). The README's
+  legacy-secret case is a project still on a shared HS256 secret.
 - **Environment variables can be passed inline** to `uvicorn` and `pnpm dev` instead of writing env
   files.
 - **Invitation emails land in Mailpit** at <http://127.0.0.1:54344>; its
