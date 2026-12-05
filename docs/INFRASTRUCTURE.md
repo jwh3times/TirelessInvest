@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Status** | In production since 2026-11-11: web at https://tirelessinvest.com, API at https://api.tirelessinvest.com. Supabase on the Free plan, moving to Pro before the first invitation or paper portfolio (#207), Resend as the Auth SMTP provider, Alpaca Basic market data. |
-| **Last updated** | 2026-11-12 |
+| **Last updated** | 2026-12-04 |
 | **Companion doc** | [PRD.md](PRD.md) |
 
 This document covers how TirelessInvest is hosted: what runs where, why it was chosen, how to
