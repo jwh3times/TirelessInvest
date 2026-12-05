@@ -18,7 +18,7 @@
   (§9).
 - `CHANGELOG.md`: one dated section per version a merge mints, stamped by the release workflow's
   `scripts/stamp-changelog.mjs` after the merge (`docs/agents/releases.md`). `frozen`: no branch
-  writes its sections.
+  writes its sections, except a backfill for a tag that has none (`docs/agents/merging.md`).
 - `changelog.d/README.md`: the fragment format and how fragments are stamped, for whoever writes
   one. Update when the fragment rules in `scripts/check-changelog.mjs` or the stamping in
   `scripts/stamp-changelog.mjs` change.
