@@ -85,6 +85,11 @@ deploy ([ADR 0001](../adr/0001-railway-applies-migrations-at-deploy.md)).
 
 No branch writes its sections: the release workflow stamps each merge's section, and the changelog
 check fails a branch that adds, removes or renumbers a section or adds entries to `Unreleased`.
+The one exception is a backfill: a section for a version already tagged with none, which only a
+merge from before the move to stamping can lack (v0.7.4, v0.7.5 and v0.7.10 were backfilled this
+way in #163). Write it as the stamp would, dated by the tag's commit (`git log -1 --format=%cs
+v<x.y.z>`), with the `### Changed` bullet `prTitleEntry` in `scripts/stamp-changelog.mjs` makes
+from the merge commit's message.
 The file is UTF-8. Until 0.7.12 the 0.1.0 footer example held a lone Latin-1 middle dot (`0xB7`),
 so UTF-8 editors and tools refused the file, and one rewrite turned it into a replacement
 character. If a tool refuses the file again, a

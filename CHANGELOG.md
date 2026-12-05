@@ -757,6 +757,12 @@ No unreleased changes.
   `docs/agents/local-runs.md`, linked from `AGENTS.md`. It used to sit in one machine's private
   agent memory, where other agents and machines could not read it.
 
+## [0.7.10] - 2026-11-17
+
+### Changed
+
+- build(deps): Bump the `python-minor-and-patch` group across 1 directory with 2 updates (#81)
+
 ## [0.7.9] - 2026-11-17
 
 ### Changed
@@ -799,6 +805,18 @@ No unreleased changes.
   fields together (a holdout that leaves less than a year in-sample, an end date before the start,
   a range over 30 years, a custom universe outside 1 to 50 symbols) now read as written, and so do
   the API's 422 responses for every request body.
+
+## [0.7.5] - 2026-11-15
+
+### Changed
+
+- build(deps): Bump the `python-minor-and-patch` group in `/api` with 2 updates (#75)
+
+## [0.7.4] - 2026-11-15
+
+### Changed
+
+- build(deps): Bump `vite` from `8.3.7` to `8.3.8` in `/web` in the npm-minor-and-patch group (#74)
 
 ## [0.7.3] - 2026-11-15
 
