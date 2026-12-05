@@ -18,6 +18,13 @@ version with no section of its own (0.7.4, 0.7.5 and 0.7.10): its changes are in
 
 No unreleased changes.
 
+## [0.8.31] - 2026-12-04
+
+### Changed
+
+- The agent settings now record that human follow-ups keep their steps in the issue itself, not
+  in a wiki page. The repository's wiki has no pages, and every follow-up already works this way.
+
 ## [0.8.30] - 2026-12-04
 
 ### Added
