@@ -18,6 +18,15 @@ version with no section of its own (0.7.4, 0.7.5 and 0.7.10): its changes are in
 
 No unreleased changes.
 
+## [0.8.37] - 2026-12-05
+
+### Changed
+
+- The agent notes no longer name the pinned Supabase CLI version, which had fallen out of date. The
+  root `package.json` records it, and Dependabot moves it on each CLI release. The local-stack
+  advice to leave `SUPABASE_JWT_SECRET` unset now says it was first seen with CLI 3.1.0, rather
+  than calling 3.1.0 the pinned version.
+
 ## [0.8.36] - 2026-12-05
 
 ### Changed
