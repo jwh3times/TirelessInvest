@@ -129,6 +129,17 @@ def test_an_unreachable_heartbeat_never_changes_the_outcome(job, caplog, alpaca,
     assert len(warnings) == 1
 
 
+def test_a_malformed_heartbeat_url_never_changes_the_outcome(job):
+    """A URL pasted with a stray control character makes httpx raise InvalidURL, which isn't an
+    httpx.HTTPError: it must still be only a warning."""
+    bad = f"{HEARTBEAT}\x00"
+    assert job.run(heartbeat_url=bad) == 0
+    FakeStore.error = error = RuntimeError("boom")
+    with pytest.raises(RuntimeError) as raised:
+        job.run(heartbeat_url=bad)
+    assert raised.value is error
+
+
 @pytest.mark.parametrize(
     "alpaca, respond",
     [(True, None), (False, None), (True, _unreachable)],

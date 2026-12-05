@@ -58,6 +58,7 @@ goes to production in a fixed order, migrations, then the API, then the web app 
 | Database | Supabase Postgres | `supabase/migrations/` | All app data. Schema managed by migrations, applied by each release (§8.3). |
 | Auth | Supabase Auth | `supabase/config.toml` | Email/password accounts; issues JWTs. |
 | Market data | Alpaca Market Data API | `api/src/tirelessinvest/market/` | Daily bars, split/dividend-adjusted. |
+| Sync heartbeat | Healthchecks.io | `api/src/tirelessinvest/jobs/heartbeat.py` | Emails the owner when a price sync fails or doesn't report on time (§9). |
 | DNS / TLS / CDN | Cloudflare | – | DNS for `tirelessinvest.com`; serves Pages; proxies the API. |
 | Source + CI | GitHub + GitHub Actions | `.github/workflows/ci.yml` | Lint, API tests against a real Postgres, web tests, frontend build, changelog, agent-config and docs checks. |
 | Releases | GitHub Actions | `.github/workflows/release.yml` | Stamps every merge to `main` into `CHANGELOG.md` and tags it with its version, then deploys the web app after the API (§8.2). |
@@ -169,7 +170,7 @@ Read by `api/src/tirelessinvest/config.py`. Names are case-insensitive.
 | `ALPACA_DATA_URL` | both | `https://data.alpaca.markets` | |
 | `BACKFILL_ON_DEMAND` | api | `true` | Fetch unseen symbols when a backtest needs them |
 | `BACKFILL_FLOOR` | both | `2016-01-01` | Earliest date to request history from |
-| `SYNC_HEARTBEAT_URL` | price-sync | empty: no heartbeat | **Secret**: anyone holding it can ping the check. The Healthchecks.io check's ping URL (§9). Set on `price-sync` only; the value is in the 1Password vault `TirelessInvest`. |
+| `SYNC_HEARTBEAT_URL` | price-sync | empty: no heartbeat | **Secret**, sealed. The heartbeat check's ping URL (§9); the value is in the 1Password vault `TirelessInvest`. |
 | `PORT` | api | set by Railway | Read by the container command |
 | `RAILWAY_GIT_COMMIT_SHA` | api | set by Railway | The commit the deploy was built from, reported by `/health` (`null` outside Railway) |
 | `MIGRATIONS_DIR` | both | `/app/supabase/migrations`, set in the image | Where the pre-deploy migration step reads migrations from (§8.3) |
@@ -603,6 +604,7 @@ Prices change, so treat these as directional and check each provider's pricing p
 | Alpaca market data | $0 (basic) | $0, intraday data for Phase 3 included |
 | Longer price history (Sharadar) | $0 | About $299/year, only while a strategy is up for promotion (PRD P11); not in the total |
 | SMTP provider | $0 | $0 on free tiers at low volume |
+| Healthchecks.io (sync heartbeat) | $0 | $0 on the free plan |
 | Domain | ~$10–15/year | same |
 | **Total** | **~$5/month** | **~$30–50/month** |
 

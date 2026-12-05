@@ -23,18 +23,17 @@ from .heartbeat import report_heartbeat
 def main(heartbeat_client: httpx.Client | None = None) -> int:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     settings = get_settings()
-    url = settings.sync_heartbeat_url
+    ok = False
     try:
         status = _sync(settings)
-    except BaseException:
-        # Any way the run ends early, a killed run included, is a failure; the error still
-        # propagates, and its text never goes to the heartbeat.
-        if url:
-            report_heartbeat(url, ok=False, client=heartbeat_client)
-        raise
-    if url:
-        report_heartbeat(url, ok=status == 0, client=heartbeat_client)
-    return status
+        ok = status == 0
+        return status
+    finally:
+        # A non-zero status or any exception (sys.exit and Ctrl-C included) reports a failure,
+        # and the exception still propagates; its text never goes to the heartbeat. A run
+        # killed by a signal reports nothing, and the check's grace time catches it.
+        if settings.sync_heartbeat_url:
+            report_heartbeat(settings.sync_heartbeat_url, ok=ok, client=heartbeat_client)
 
 
 def _sync(settings: Settings) -> int:

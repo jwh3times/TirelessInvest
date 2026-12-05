@@ -29,7 +29,7 @@ def report_heartbeat(url: str, ok: bool, client: httpx.Client | None = None) -> 
     request log httpx writes is muted while the ping is in flight."""
     http = client or httpx.Client()
     target = url if ok else f"{url}/fail"
-    signal = "success" if ok else "fail"
+    outcome = "success" if ok else "fail"
     httpx_log = logging.getLogger(_HTTPX_LOGGER)
     httpx_log.addFilter(_mute)
     try:
@@ -40,9 +40,10 @@ def report_heartbeat(url: str, ok: bool, client: httpx.Client | None = None) -> 
             try:
                 http.get(target, timeout=TIMEOUT_SECONDS).raise_for_status()
                 return
-            except httpx.HTTPError as exc:
+            # Not just httpx.HTTPError: a malformed URL raises httpx.InvalidURL, which isn't one.
+            except Exception as exc:
                 error = type(exc).__name__
-        log.warning("heartbeat ping (%s) failed after %d tries: %s", signal, TRIES, error)
+        log.warning("heartbeat ping (%s) failed after %d tries: %s", outcome, TRIES, error)
     finally:
         httpx_log.removeFilter(_mute)
         if client is None:
