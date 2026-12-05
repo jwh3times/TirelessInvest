@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| **Status** | In production since 2026-11-11: web at https://tirelessinvest.com, API at https://api.tirelessinvest.com. Supabase on the Free plan, Resend as the Auth SMTP provider, Alpaca Basic market data. |
-| **Last updated** | 2026-11-12 |
+| **Status** | In production since 2026-11-11: web at https://tirelessinvest.com, API at https://api.tirelessinvest.com. Supabase on the Free plan, moving to Pro before the first invitation or paper portfolio (#207), Resend as the Auth SMTP provider, Alpaca Basic market data. |
+| **Last updated** | 2026-12-04 |
 | **Companion doc** | [PRD.md](PRD.md) |
 
 This document covers how TirelessInvest is hosted: what runs where, why it was chosen, how to
@@ -559,7 +559,7 @@ recognize aren't registered, so a typo isn't synced forever.
 | Health | Railway health check on `/health`, which also reports the running commit | No uptime monitor. Add a free external check on `/health` and the Pages URL. |
 | Releases | The Release workflow run for each merge; the `v*` tags; the footer's version and commit | No alerting on a failed run |
 | Alerting | None | Alert on a failed `price-sync` run and on repeated API 5xx errors |
-| Backups | Supabase Pro includes daily backups | Confirm retention on the chosen plan; test a restore once |
+| Backups | Free plan: no downloadable backups. Losing the data is accepted while the owner is the only user (#29). | Move to Pro (7 days of daily backups) before the first invitation or paper portfolio (#207), then test a restore once |
 | Errors | Logged only | Consider Sentry (free tier) for API and web |
 | Cost visibility | Each provider's dashboard | Set usage alerts on Railway and Supabase |
 
@@ -568,7 +568,7 @@ recognize aren't registered, so a typo isn't synced forever.
 | Failure | Effect | Mitigation |
 |---|---|---|
 | Alpaca down | Backtests needing a new symbol fail (502); stored symbols still work; nightly sync fails | The next nightly run recovers automatically |
-| Supabase paused (free plan) | Everything fails | Use Pro, or accept pausing during development |
+| Supabase paused (free plan) | Everything fails | `price-sync`'s weekday writes keep the project active, so a pause takes about a week of failed syncs; restore it from the dashboard. Pro before the first invitation or paper portfolio (#207); alert on a failed sync (#208) |
 | Supabase Auth email limits | Invitations don't reach other users | Custom SMTP (§10 step 2.3) |
 | A migration fails at deploy | The new `api` and `price-sync` deploys stop and the previous ones keep running; the release's `web` job fails after 15 minutes, so the web app stays on the previous release | Fix forward: merge a fix for the migration (§8.3) |
 | The API deploy fails on its code, or is slow | The previous `api` keeps serving, and the `web` job fails after 15 minutes without deploying | Check the `api` deploy in Railway. A build or health-check failure in the code: fix forward. Slow: once `/health` reports the merge or a later commit that contains it, re-run the failed `web` job |
