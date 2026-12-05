@@ -17,6 +17,14 @@ and `open-pr.md`; this file holds the steps around a merge and what has gone wro
   and read the `CodeQL` check run's summary ("1 new alert…"). A job with no `permissions:` of its
   own, in a workflow with no top-level block, raises `actions/missing-workflow-permissions`; both
   workflows set one, so a new workflow needs it too.
+- **`BLOCKED` with every check green and no open alert is a CodeQL language still analysing.**
+  Check the `Analyze (<language>)` check runs: the `CodeQL` check run and the required checks can
+  all be green while one of those runs is still going, and the code-scanning rule holds the merge
+  until each language's analysis registers
+  (`gh api "repos/jwh3times/TirelessInvest/code-scanning/analyses?ref=refs/pull/<N>/head"` lists
+  one per `/language:…` category). Wait for it; don't push. On #153,
+  `Analyze (javascript-typescript)` ran three minutes past the other checks, and the PR turned
+  `CLEAN` on its own when it finished.
 - **No runs at all on the head means GitHub dropped the event.** During an Actions incident on
   githubstatus.com, a PR can open with no CI or CodeQL run created: `land.mjs pr` reports
   `missing-checks`, `mergeStateStatus` is `BLOCKED`, `gh run list --branch <branch>` is empty and
