@@ -16,8 +16,11 @@ from .routes import account, admin, backtests, catalog, status
 
 
 def running_commit() -> str | None:
-    """The commit Railway built this deploy from. The version is the tag on that commit: Railway
-    builds before the tag exists, so the API cannot know its own version (ADR 0001)."""
+    """The commit Railway built this deploy from. The API cannot know its own version from it: a
+    push-triggered deploy builds the merge before its tag exists (ADR 0001), and a deploy started
+    by hand can build a release's stamp commit, which carries no tag. The version is the tag on
+    that commit, or for a stamp commit the tag on its first parent (`git describe --tags`;
+    docs/INFRASTRUCTURE.md §8.2, ADR 0003)."""
     return os.environ.get("RAILWAY_GIT_COMMIT_SHA") or None
 
 
