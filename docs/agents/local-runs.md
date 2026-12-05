@@ -30,8 +30,12 @@ Reserved for this repository and unused: preview 4673, Postgres 5932 and 5934, p
 
 - **`uv` installed with winget isn't on Git Bash's `PATH`.** Prepend its folder under
   `%LOCALAPPDATA%\Microsoft\WinGet\Packages\astral-sh.uv_*`.
-- **`pnpm` may not be installed, and Node 26 has no Corepack.** `npx -y pnpm@10 <command>` runs the
-  same major CI pins, and reuses a `node_modules` that pnpm 10 installed: `npx -y pnpm@10 test` and
+- **A bare `pnpm` may be missing, or a newer major than CI's pnpm 10, and Node 26 has no
+  Corepack.** A global pnpm from another Node (pnpm 12.7.0, under nvm's Node 26.4) reinstalls
+  `node_modules` under its own major even for `pnpm exec` (`node_modules/.modules.yaml` then
+  names it), and ignores the `pnpm` field of `package.json`, which pnpm 11 stopped reading: the
+  root `package.json` lists the Supabase CLI there in `onlyBuiltDependencies`. Always
+  run `npx -y pnpm@10 <command>`, the same major CI pins: `npx -y pnpm@10 test` and
   `npx -y pnpm@10 build` in `web/` run without reinstalling. The Supabase CLI isn't on `PATH`
   either: after `npx -y pnpm@10 install` at the repository root, run it as
   `npx -y pnpm@10 exec supabase <command>`.
@@ -94,7 +98,8 @@ Reserved for this repository and unused: preview 4673, Postgres 5932 and 5934, p
   there fails (`strictPort`); after `uv run uvicorn …`, its `python.exe` keeps 8000. Find the
   holder with `netstat -ano | grep :5673` (or `:8000`) and stop that process.
 - **A stack started before the move to 54340–54349 still holds the old ports.** Run
-  `pnpm exec supabase stop` and `pnpm exec supabase start` to pick up `supabase/config.toml`.
+  `npx -y pnpm@10 exec supabase stop` and `npx -y pnpm@10 exec supabase start` to pick up
+  `supabase/config.toml`.
 
 ## Scripts that read values
 

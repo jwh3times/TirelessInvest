@@ -18,10 +18,12 @@ none
 
 ## Dev stack
 
-Run the Supabase CLI pinned in the root `package.json` as `pnpm exec supabase …`. Show the
-local stack with `pnpm exec supabase status`, and stop it with `pnpm exec supabase stop`.
+Run the Supabase CLI pinned in the root `package.json` as `npx -y pnpm@10 exec supabase …`: a
+bare `pnpm` may be another major, which reinstalls `node_modules`
+([local-runs.md](local-runs.md#toolchain)). Show the local stack with
+`npx -y pnpm@10 exec supabase status`, and stop it with `npx -y pnpm@10 exec supabase stop`.
 
 **Never run:**
 
-- `pnpm exec supabase db reset` (wipes the local database)
-- `pnpm exec supabase stop --no-backup` (discards local data)
+- `npx -y pnpm@10 exec supabase db reset` (wipes the local database)
+- `npx -y pnpm@10 exec supabase stop --no-backup` (discards local data)
