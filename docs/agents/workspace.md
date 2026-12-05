@@ -25,5 +25,7 @@ bare `pnpm` may be another major, which reinstalls `node_modules`
 
 **Never run:**
 
-- `npx -y pnpm@10 exec supabase db reset` (wipes the local database)
+- `npx -y pnpm@10 exec supabase db reset` on an agent's own initiative: it wipes the local
+  database. The guard asks first, and the user may approve it at that prompt, for example to test
+  a new migration ([the migrations workflow](../INFRASTRUCTURE.md#6-data-model)).
 - `npx -y pnpm@10 exec supabase stop --no-backup` (discards local data)

@@ -236,10 +236,11 @@ Defined in `supabase/migrations/20261110000000_init.sql`.
 All tables have RLS on with no policies; grants for `anon` and `authenticated` are revoked.
 
 **Migrations workflow:** add a new timestamped file under `supabase/migrations/`, test it
-locally with `pnpm exec supabase db reset`, and merge it with the code that needs it: the
-release applies it to production before that code takes traffic (§8.3). Keep schema changes
-additive; a data migration that rewrites rows must leave them readable by the previous release
-([ADR 0002](adr/0002-data-migrations-keep-rows-readable-by-the-previous-release.md)).
+locally with `pnpm exec supabase db reset`, and merge it with the code that needs it. The reset
+wipes the local database, so an agent runs it only once the user approves it at the guard's
+prompt (`docs/agents/guard.md`). The release applies it to production before that code takes
+traffic (§8.3). Keep schema changes additive; a data migration that rewrites rows must leave them
+readable by the previous release ([ADR 0002](adr/0002-data-migrations-keep-rows-readable-by-the-previous-release.md)).
 
 ## 7. Security model
 
