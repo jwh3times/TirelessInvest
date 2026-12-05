@@ -18,8 +18,8 @@ and in the scheduled review. These facts apply to this repository only.
   @tanstack/react-query, recharts, @supabase/supabase-js and the @fontsource IBM Plex Sans and
   JetBrains Mono fonts, tested with Vitest, and installed with pnpm from `web/pnpm-lock.yaml`.
   `release.yml` builds it and deploys it to Cloudflare Pages.
-- **Root** `package.json`: it only pins the Supabase CLI (`supabase` 3.2.0) for the local stack,
-  with its own `pnpm-lock.yaml`.
+- **Root** `package.json`: it only pins an exact Supabase CLI version (`supabase`) for the local
+  stack, with its own `pnpm-lock.yaml`.
 
 `.github/workflows/ci.yml` runs four jobs, all required on `main`: `api` (a `postgres:17` service,
 then `uv sync --frozen`, `uv run ruff check .`, `uv run ruff format --check .` and
