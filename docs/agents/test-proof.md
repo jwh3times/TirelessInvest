@@ -12,7 +12,8 @@ a development machine are in `docs/agents/local-runs.md`.
   Worktree: link `api/.venv`; `--no-sync` makes `uv` use it as it is instead of reinstalling the
   project into the checkout's environment. Where `uv` is not on `PATH`, see
   `docs/agents/local-runs.md`.
-  - `tests/test_engine.py` and `tests/test_alpaca.py` need nothing more.
+  - `tests/test_engine.py`, `tests/test_alpaca.py`, `tests/test_heartbeat.py` and
+    `tests/test_sync_prices.py` need nothing more.
   - `tests/test_api.py` and `tests/test_migrate.py` are integration tests: without
     `TEST_DATABASE_URL` pointing at a Postgres server they skip, which reads as `zero-match`, so
     they are not proven on a machine without one. With the throwaway container from
