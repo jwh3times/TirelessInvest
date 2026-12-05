@@ -23,8 +23,8 @@ function decision(command) {
   return JSON.parse(out).hookSpecificOutput?.permissionDecision ?? "none";
 }
 
-// Every way this repository runs the Supabase CLI: the pinned binary, and the forms
-// docs/agents/local-runs.md recommends when the bare pnpm is not pnpm 10 (#162).
+// Every way this repository runs the Supabase CLI: the pinned binary, and pnpm through npx,
+// whose `npx -y pnpm@10 exec` form docs/agents/local-runs.md recommends (#162, #201).
 const LAUNCHERS = [
   "",
   "pnpm exec ",

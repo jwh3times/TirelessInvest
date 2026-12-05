@@ -5,9 +5,9 @@ Each `##` heading is one setting, defined in `.agents/skills/open-pr/settings/gu
 
 The three Supabase rules share one launcher prefix. It covers the pinned CLI (`pnpm exec`,
 `npm exec`, `npx`); `npx` with `-y` or `--yes`; `pnpm dlx`; and pnpm run through `npx`, with or
-without `-y`/`--yes` and a version, as in `npx -y pnpm@10 exec`, the form
-`docs/agents/local-runs.md` recommends, with `dlx` in place of `exec` too.
-`scripts/guard-rules.test.mjs` checks each launcher against the rules here.
+without `-y`/`--yes` and a version, and with `exec` or `dlx`. `npx -y pnpm@10 exec` is the form
+`docs/agents/local-runs.md` recommends. `scripts/guard-rules.test.mjs` checks each launcher
+against the rules here.
 
 ## Deny commands
 
