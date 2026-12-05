@@ -280,8 +280,8 @@ Runs on every push to `main` and on every pull request, except the release workf
 commit, whose `[skip ci]` skips it (§8.2):
 
 - **api job:** `uv sync --frozen` → `ruff check` → `ruff format --check` → `pytest`, with a
-  Postgres 17 service container, on the Python that `api/.python-version` pins. That runs the
-  engine, Alpaca client, API/database integration and migration-runner tests.
+  Postgres 17 service container, on the Python that `api/.python-version` pins. That runs every
+  test in `api/tests/`; the API/database integration and migration-runner tests need the service.
 - **web job:** `pnpm install --frozen-lockfile` → `pnpm test` (Vitest) → `pnpm build`, which
   type-checks and builds.
 - **changelog job:** on pull requests, Dependabot's included, `node scripts/check-changelog.mjs`
