@@ -284,10 +284,10 @@ TEST_DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:54342/postgres uv run
 ```
 
 The second form also runs the API/database integration and migration-runner tests. It creates
-and drops a scratch database on whatever server you point it at. The web app's logic tests run with `cd web && pnpm
-test` (Vitest). CI runs both suites, the web tests, the frontend build, a check of the
-pull request's `changelog.d/` fragment, and the agent-config, docs and API
-Python checks listed in [AGENTS.md](AGENTS.md).
+and drops a scratch database on whatever server you point it at. The web app's logic tests run
+with `cd web && pnpm test` (Vitest). CI runs both suites, the web tests, the frontend build, a
+check of the pull request's `changelog.d/` fragment, and the agent-config, docs and API Python
+checks listed in [AGENTS.md](AGENTS.md).
 
 ## Deploying
 
