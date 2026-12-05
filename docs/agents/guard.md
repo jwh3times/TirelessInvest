@@ -4,9 +4,10 @@ The commands and paths `scripts/guard.mjs` stops here, on top of the rules it ap
 Each `##` heading is one setting, defined in `.agents/skills/open-pr/settings/guard.md`.
 
 The three Supabase rules share one launcher prefix. It covers the pinned CLI (`pnpm exec`,
-`npm exec`, `npx`); `npx` with `-y` or `--yes`; and `npx -y pnpm@10 exec`, the form
-`docs/agents/local-runs.md` recommends when the bare `pnpm` is not pnpm 10, with `dlx` in place of
-`exec` too. `scripts/guard-rules.test.mjs` checks each launcher against the rules here.
+`npm exec`, `npx`); `npx` with `-y` or `--yes`; `pnpm dlx`; and pnpm run through `npx`, with or
+without `-y`/`--yes` and a version, as in `npx -y pnpm@10 exec`, the form
+`docs/agents/local-runs.md` recommends, with `dlx` in place of `exec` too.
+`scripts/guard-rules.test.mjs` checks each launcher against the rules here.
 
 ## Deny commands
 

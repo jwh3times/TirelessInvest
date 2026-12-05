@@ -10,7 +10,8 @@
 - Repo root: `node scripts/check-docs.mjs`.
 - Repo root: `node scripts/check-python-version.mjs`, fixed by making `api/.python-version` name
   the Python of the `api/Dockerfile` base image.
-- Repo root: `node --test "scripts/*.test.mjs"`, only when `scripts/` changed.
+- Repo root: `node --test "scripts/*.test.mjs"`, only when `scripts/` or
+  `docs/agents/guard.md` changed (`scripts/guard-rules.test.mjs` tests that file's rules).
 - `api/`: `uv run ruff check .`, only when `api/` changed.
 - `api/`: `uv run ruff format --check .`, only when `api/` changed, fixed by `uv run ruff format .`.
 - `web/`: `pnpm test`, only when `web/` changed (Vitest, the logic modules' tests).
