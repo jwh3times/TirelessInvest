@@ -21,7 +21,7 @@ node scripts/check-python-version.mjs    # api/.python-version matches the Docke
 node scripts/next-version.mjs            # the version the next merge to main will mint
 node scripts/check-changelog.mjs         # the branch's changelog.d/ fragment is valid
 node scripts/stamp-changelog.mjs --dry-run   # the sections the release workflow would stamp
-node --test "scripts/*.test.mjs"         # tests for the scripts above
+node --test "scripts/*.test.mjs"         # tests for these scripts, guard.mjs and guard.md's rules
 ```
 
 Before running these on a development machine, read
