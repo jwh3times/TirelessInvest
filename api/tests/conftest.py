@@ -1,6 +1,7 @@
 """Integration-test fixtures. Set TEST_DATABASE_URL to a Postgres server you can create
 databases on (e.g. postgresql://postgres@127.0.0.1:5432/postgres); otherwise the
-integration tests are skipped and only the pure engine tests run."""
+API/database integration and migration-runner tests are skipped, and every test that needs no
+database still runs."""
 
 from __future__ import annotations
 
