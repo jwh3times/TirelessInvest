@@ -3,16 +3,17 @@
 The commands and paths `scripts/guard.mjs` stops here, on top of the rules it applies everywhere.
 Each `##` heading is one setting, defined in `.agents/skills/open-pr/settings/guard.md`.
 
-The three Supabase rules share one launcher prefix. It covers the pinned CLI (`pnpm exec`,
-`npm exec`, `npx`); `npx` with `-y` or `--yes`; `pnpm dlx`; and pnpm run through `npx`, with or
-without `-y`/`--yes` and a version, and with `exec` or `dlx`. `npx -y pnpm@10 exec` is the form
-`docs/agents/local-runs.md` recommends. `scripts/guard-rules.test.mjs` checks each launcher
-against the rules here.
+The three Supabase rules share one launcher prefix. It covers a bare `supabase`; the pinned CLI
+(`pnpm exec`, `npm exec`, `npx`); `npx` with `-y` or `--yes`; `pnpm dlx`; and pnpm run through
+`npx`, with or without `-y`/`--yes` and a version, and with `exec` or `dlx`. `npx -y pnpm@10 exec`
+is the form `docs/agents/local-runs.md` recommends. `scripts/guard-rules.test.mjs` checks each
+launcher against the rules here.
 
 ## Deny commands
 
 - `^((pnpm|npm) exec |pnpm dlx |npx (-y |--yes )?(pnpm(@\S+)? (exec|dlx) )?)?supabase stop\b.*\s--no-backup\b` — it
-  discards the local stack's data. Stop it with `pnpm exec supabase stop`, which keeps the data.
+  discards the local stack's data. Stop it with `npx -y pnpm@10 exec supabase stop`, which keeps the
+  data.
 - `^npx (-y |--yes )?skills update\b` — it leaves `.claude/skills/` linked to its source instead of
   copied. Re-run the install commands in the `shared-skills` block of `AGENTS.md` instead.
 
