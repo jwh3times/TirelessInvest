@@ -35,6 +35,10 @@ class Settings(BaseSettings):
     # Earliest date to fetch history from. Alpaca's history starts around 2016.
     backfill_floor: date = date(2016, 1, 1)
 
+    # The price sync's heartbeat check (Healthchecks.io ping URL, #208). Empty: no heartbeat.
+    # Set only on the price-sync service; anyone holding it can ping the check, so it's a secret.
+    sync_heartbeat_url: str = ""
+
     @property
     def cors_origin_list(self) -> list[str]:
         return [o.strip() for o in self.cors_origins.split(",") if o.strip()]
