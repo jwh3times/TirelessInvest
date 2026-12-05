@@ -66,8 +66,10 @@ deploys the web app after the API reports the merge commit or a later one that c
 
 - `api/src/tirelessinvest/`: `engine/` (pandas, numpy), `market/` (httpx, pandas), `routes/` and
   `main.py` (fastapi), `config.py` (pydantic-settings), `db.py` (psycopg, psycopg_pool), `auth.py`
-  (pyjwt, `fastapi.security`) and `jobs/` (the migration runner and price sync).
-- `api/tests/`: Starlette's TestClient, and `httpx.MockTransport` in `test_alpaca.py`.
+  (pyjwt, `fastapi.security`) and `jobs/` (the migration runner, the price sync and its heartbeat
+  ping, which uses httpx).
+- `api/tests/`: Starlette's TestClient, and `httpx.MockTransport` in `test_alpaca.py`,
+  `test_heartbeat.py` and `test_sync_prices.py`.
 - The `[tool.pytest.ini_options]` and `[tool.ruff]` sections of `api/pyproject.toml`.
 - `api/Dockerfile`, which pins two images: the `python` base and the `ghcr.io/astral-sh/uv` image
   it copies uv from.
@@ -88,7 +90,9 @@ deploys the web app after the API reports the merge commit or a later one that c
   starlette bump that deprecates something the code or the tests use fails pytest by design; quote
   the warning that became an error.
 - **httpx is a runtime dependency; httpx2 is a test one.** httpx is the Alpaca client's transport
-  (`market/alpaca.py`, used by the price-sync job), covered by `api/tests/test_alpaca.py`. httpx2,
+  (`market/alpaca.py`, used by the price-sync job), covered by `api/tests/test_alpaca.py`, and
+  sends the price sync's heartbeat pings (`jobs/heartbeat.py`), covered by
+  `api/tests/test_heartbeat.py` and `api/tests/test_sync_prices.py`. httpx2,
   in the `dev` dependency group, is what Starlette's TestClient runs on, so an httpx2 bump changes
   test infrastructure only. pytest is the gate for both.
 - **The `postgres:17` service in CI is a throwaway test database.** Production is the hosted

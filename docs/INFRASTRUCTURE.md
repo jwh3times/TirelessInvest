@@ -58,6 +58,7 @@ goes to production in a fixed order, migrations, then the API, then the web app 
 | Database | Supabase Postgres | `supabase/migrations/` | All app data. Schema managed by migrations, applied by each release (§8.3). |
 | Auth | Supabase Auth | `supabase/config.toml` | Email/password accounts; issues JWTs. |
 | Market data | Alpaca Market Data API | `api/src/tirelessinvest/market/` | Daily bars, split/dividend-adjusted. |
+| Sync heartbeat | Healthchecks.io | `api/src/tirelessinvest/jobs/heartbeat.py` | Emails the owner when a price sync fails or doesn't report on time (§9). |
 | DNS / TLS / CDN | Cloudflare | – | DNS for `tirelessinvest.com`; serves Pages; proxies the API. |
 | Source + CI | GitHub + GitHub Actions | `.github/workflows/ci.yml` | Lint, API tests against a real Postgres, web tests, frontend build, changelog, agent-config and docs checks. |
 | Releases | GitHub Actions | `.github/workflows/release.yml` | Stamps every merge to `main` into `CHANGELOG.md` and tags it with its version, then deploys the web app after the API (§8.2). |
@@ -169,6 +170,7 @@ Read by `api/src/tirelessinvest/config.py`. Names are case-insensitive.
 | `ALPACA_DATA_URL` | both | `https://data.alpaca.markets` | |
 | `BACKFILL_ON_DEMAND` | api | `true` | Fetch unseen symbols when a backtest needs them |
 | `BACKFILL_FLOOR` | both | `2016-01-01` | Earliest date to request history from |
+| `SYNC_HEARTBEAT_URL` | price-sync | empty: no heartbeat | **Secret**, sealed. The heartbeat check's ping URL (§9); the value is in the 1Password vault `TirelessInvest`. |
 | `PORT` | api | set by Railway | Read by the container command |
 | `RAILWAY_GIT_COMMIT_SHA` | api | set by Railway | The commit the deploy was built from, reported by `/health` (`null` outside Railway) |
 | `MIGRATIONS_DIR` | both | `/app/supabase/migrations`, set in the image | Where the pre-deploy migration step reads migrations from (§8.3) |
@@ -251,7 +253,7 @@ additive; a data migration that rewrites rows must leave them readable by the pr
 | Direct database access from browsers | Blocked by RLS with no policies plus revoked grants (tested). |
 | Other users' data | Other users' backtests return 404. |
 | Deleting an account | `DELETE /me` deletes only the caller, after the email they typed matches the one in `auth.users`. It refuses the admin, read from the database rather than the token. One transaction anonymises the user's admin audit entries and deletes the `auth.users` row, which cascades to their backtests, permissions, flag overrides and Supabase sessions. |
-| Secrets | Railway variables (Alpaca keys, DB URL). The owner keeps the production values in a password manager, never in `.env` files. Nothing secret in the repo or the web bundle. The database credential stays in Railway: migrations run there, not in CI ([ADR 0001](adr/0001-railway-applies-migrations-at-deploy.md)). The release workflow's Cloudflare token comes from 1Password, through a secret only the `main`-only `production` environment can read (§5.3). |
+| Secrets | Railway variables (Alpaca keys, DB URL, the price sync's heartbeat URL). The owner keeps the production values in a password manager, never in `.env` files. Nothing secret in the repo or the web bundle. The database credential stays in Railway: migrations run there, not in CI ([ADR 0001](adr/0001-railway-applies-migrations-at-deploy.md)). The release workflow's Cloudflare token comes from 1Password, through a secret only the `main`-only `production` environment can read (§5.3). |
 | Release tags | A tag ruleset on `v*` blocks updating or deleting a version tag once the release workflow has pushed it. |
 | Pushes to `main` | The `main` ruleset requires a pull request and its checks. Its one bypass actor is the release GitHub App, whose token only the release workflow's `tag` job uses, to push the changelog stamp commit and tags. The App's key is a secret of the `main`-only `production` environment, so no other branch's workflow can mint that token (§5.3, [ADR 0003](adr/0003-stamp-changelog-on-tag.md)). |
 | CORS | Only `CORS_ORIGINS` may call the API from a browser. |
@@ -424,7 +426,7 @@ Both services deploy from `jwh3times/TirelessInvest`, with:
 
 | Job | Schedule | What it does | Idempotent | On failure |
 |---|---|---|---|---|
-| `price-sync` | `30 22 * * 1-5` (UTC) = 5:30 pm EST / 6:30 pm EDT, after the US close in both | 1. Makes sure every preset-universe symbol is tracked and backfilled. 2. Re-downloads the **full** adjusted history of every tracked symbol and upserts it. | Yes (upsert on symbol + date) | Exits non-zero; Railway shows the failed run; the next weekday retries. Overview's status strip shows the sync as stale an hour after a run fails or doesn't start. No alerting yet (§11). |
+| `price-sync` | `30 22 * * 1-5` (UTC) = 5:30 pm EST / 6:30 pm EDT, after the US close in both | 1. Makes sure every preset-universe symbol is tracked and backfilled. 2. Re-downloads the **full** adjusted history of every tracked symbol and upserts it. | Yes (upsert on symbol + date) | Exits non-zero; Railway shows the failed run; the next weekday retries. Overview's status strip shows the sync as stale an hour after a run fails or doesn't start. The heartbeat check emails the owner (below). |
 
 **Why a full re-download:** with `adjustment=all`, every dividend or split rescales a symbol's
 whole past. Appending only new days would mix two price bases and invent jumps on those dates.
@@ -442,6 +444,17 @@ changes.
 - the job must exit when done;
 - if the previous run is still going when the next one is due, the new run is skipped, not
   queued.
+
+**The heartbeat check (#208):** with `SYNC_HEARTBEAT_URL` set (§5.1), each run reports its
+outcome to a Healthchecks.io check. A run that exits 0 pings the URL; a run that fails, by exiting
+non-zero or with an error, pings the URL with `/fail` appended, and the check emails the owner at
+once. The check follows the same schedule, `30 22 * * 1-5` in UTC, with one hour of grace, so a run
+that never starts, hangs, or can't reach the database (a paused Supabase, §11) emails the owner by
+about 23:30 UTC. Pings send no body and the job never logs the URL, so neither error text nor the
+check's secret leaves the job. Pinging is best effort, with three tries and a 10-second timeout each:
+a heartbeat problem is logged as a warning and never changes the run's outcome. Without the
+variable the job sends nothing, as locally and in CI. The check and its email alert are set up by
+hand in Healthchecks.io, outside the repository.
 
 **On-demand backfill:** when a backtest needs a symbol the database doesn't have, or doesn't have
 far enough back, the API fetches it from Alpaca during the request. Symbols Alpaca doesn't
@@ -493,7 +506,8 @@ recognize aren't registered, so a typo isn't synced forever.
    §8.5. Leave **Wait for CI** off, and set the watch paths on both, so the push of the release's
    stamp commit does not deploy it (§8.2).
 3. Set shared variables on both services (§5.1). Mark the Alpaca keys and `DATABASE_URL` as
-   sealed/secret.
+   sealed/secret. Set `SYNC_HEARTBEAT_URL` on `price-sync` only, sealed, once its Healthchecks.io
+   check exists (§9).
 4. On `api`, add the custom domain `api.tirelessinvest.com`. Copy the CNAME target and the TXT
    verification record Railway shows.
 
@@ -558,7 +572,7 @@ recognize aren't registered, so a typo isn't synced forever.
 | Logs | Railway service logs (API logs requests and rejected tokens); Supabase logs | Nothing aggregated or searchable long-term |
 | Health | Railway health check on `/health`, which also reports the running commit | No uptime monitor. Add a free external check on `/health` and the Pages URL. |
 | Releases | The Release workflow run for each merge; the `v*` tags; the footer's version and commit | No alerting on a failed run |
-| Alerting | None | Alert on a failed `price-sync` run and on repeated API 5xx errors |
+| Alerting | `price-sync`: a Healthchecks.io heartbeat check emails the owner when a run fails, or hasn't reported by about 23:30 UTC (§9) | Alert on repeated API 5xx errors |
 | Backups | Free plan: no downloadable backups. Losing the data is accepted while the owner is the only user (#29). | Move to Pro (7 days of daily backups) before the first invitation or paper portfolio (#207), then test a restore once |
 | Errors | Logged only | Consider Sentry (free tier) for API and web |
 | Cost visibility | Each provider's dashboard | Set usage alerts on Railway and Supabase |
@@ -568,7 +582,7 @@ recognize aren't registered, so a typo isn't synced forever.
 | Failure | Effect | Mitigation |
 |---|---|---|
 | Alpaca down | Backtests needing a new symbol fail (502); stored symbols still work; nightly sync fails | The next nightly run recovers automatically |
-| Supabase paused (free plan) | Everything fails | `price-sync`'s weekday writes keep the project active, so a pause takes about a week of failed syncs; restore it from the dashboard. Pro before the first invitation or paper portfolio (#207); alert on a failed sync (#208) |
+| Supabase paused (free plan) | Everything fails | `price-sync`'s weekday writes keep the project active, so a pause takes about a week of failed syncs; restore it from the dashboard. Pro before the first invitation or paper portfolio (#207). The `price-sync` heartbeat emails on the first failed or missed sync (§9) |
 | Supabase Auth email limits | Invitations don't reach other users | Custom SMTP (§10 step 2.3) |
 | A migration fails at deploy | The new `api` and `price-sync` deploys stop and the previous ones keep running; the release's `web` job fails after 15 minutes, so the web app stays on the previous release | Fix forward: merge a fix for the migration (§8.3) |
 | The API deploy fails on its code, or is slow | The previous `api` keeps serving, and the `web` job fails after 15 minutes without deploying | Check the `api` deploy in Railway. A build or health-check failure in the code: fix forward. Slow: once `/health` reports the merge or a later commit that contains it, re-run the failed `web` job |
@@ -590,6 +604,7 @@ Prices change, so treat these as directional and check each provider's pricing p
 | Alpaca market data | $0 (basic) | $0, intraday data for Phase 3 included |
 | Longer price history (Sharadar) | $0 | About $299/year, only while a strategy is up for promotion (PRD P11); not in the total |
 | SMTP provider | $0 | $0 on free tiers at low volume |
+| Healthchecks.io (sync heartbeat) | $0 | $0 on the free plan |
 | Domain | ~$10–15/year | same |
 | **Total** | **~$5/month** | **~$30–50/month** |
 

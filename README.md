@@ -212,7 +212,8 @@ Cloudflare Pages (React)  ──JWT──▶  Railway: api (FastAPI)  ──▶ 
   `user_metadata`, which users can edit themselves. There is a test for this too.
 - `price-sync` re-downloads each tracked symbol's **full** adjusted history every weekday.
   Adjusted prices change backwards after every dividend or split, so appending only new
-  days would corrupt the series.
+  days would corrupt the series. Each run reports to a Healthchecks.io heartbeat check, which
+  emails the owner when a run fails or doesn't report on time.
 - The API also backfills unseen symbols on demand when a backtest asks for them.
 - Every merge to `main` is a release with its own `vX.Y.Z` version. Railway applies pending
   database migrations before the new API takes traffic, and the web app deploys only once the
@@ -334,7 +335,9 @@ Railway's dashboard, recorded in
 
 Shared variables for both services: `DATABASE_URL` (session pooler), `SUPABASE_URL`,
 `ALPACA_KEY_ID`, `ALPACA_SECRET_KEY`. Only the API needs `CORS_ORIGINS`, set to your
-frontend origin.
+frontend origin. Only `price-sync` takes `SYNC_HEARTBEAT_URL`, the ping URL of a Healthchecks.io
+check on the same schedule, as a sealed variable. Leave it unset for no heartbeat
+([docs/INFRASTRUCTURE.md §9](docs/INFRASTRUCTURE.md#9-scheduled-jobs)).
 
 ### 3. Cloudflare Pages and the release workflow
 
