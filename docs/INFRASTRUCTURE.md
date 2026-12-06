@@ -303,10 +303,11 @@ blocks force-pushes and deletion of `main`.
 
 The ruleset's `copilot_code_review` rule asks Copilot to review each push to a pull request that
 is not a draft (`review_on_push` on, `review_draft_pull_requests` off). No Copilot review has
-appeared on this repository: the eight pull requests up to #221 each merged with no review and no
-review request, so in practice the rule neither delays nor blocks a merge. If Copilot did review,
-every thread it opened would have to be resolved before the merge, as the ruleset requires of any
-review thread (`docs/agents/merging.md`, "Before merging").
+appeared on this repository: none of the 79 pull requests merged between the ruleset's last change
+(2026-11-20) and v0.9.0 had one, so in practice the rule neither delays nor blocks a merge. If
+Copilot did review, every thread it opened would have to be resolved before the merge, as the
+ruleset requires of any review thread; `docs/agents/merging.md` ("Before merging") says how to
+find one.
 
 The integration tests run against plain Postgres, using `api/tests/supabase_stub.sql` to stand
 in for the parts of Supabase the migrations need (`auth.users`, the `anon` and `authenticated`
