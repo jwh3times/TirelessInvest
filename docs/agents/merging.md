@@ -57,22 +57,47 @@ merge commit and creates the GitHub Release. Confirm with `git tag --points-at <
 tag is on the merge, not on `main`'s new tip. A run whose stamp found `main` moved ends green with a
 notice and skips `web`; the next merge's run releases both and deploys the web app.
 
-**The stamp commit runs no workflow, and Railway's push-triggered deploy skips it.** Its
+**The stamp commit runs no workflow, and Railway's push-triggered deploy normally skips it.** Its
 `[skip ci]` keeps CI and `Release` off it, so its CodeQL analysis is the only run it shows. The
 services' watch paths exclude `CHANGELOG.md` and `changelog.d/` (`docs/INFRASTRUCTURE.md` §8.5),
 so `/health` normally reports the merge commit, and Railway's deployment list shows the stamp
 commit under **Show Skipped**. A deploy started by hand builds `main`'s tip whatever the watch
-paths say, so it can put the stamp commit live, harmlessly (`docs/INFRASTRUCTURE.md` §8.2). A
-stamp-commit deploy not started by hand (no creator, seconds after the merge) means the watch paths
-have been lost or changed: it supersedes the merge's deploy, and when it fails too, as on
-`v0.7.14`, the API stays on the previous release and the `web` job times out (ADR 0003). Restore
-them, redeploy in Railway, and re-run the failed `Release` jobs. A merge that changes only
-`CHANGELOG.md` or `changelog.d/` is skipped like a stamp commit, and its `web` job fails the same
-way (`docs/INFRASTRUCTURE.md` §11).
+paths say, so it can put the stamp commit live, harmlessly (`docs/INFRASTRUCTURE.md` §8.2).
+
+**A stamp-commit deploy not started by hand** (no creator, seconds after the merge) supersedes the
+merge's deploy. Railway can start one with the watch paths intact, on one service and not the
+other, for a reason not yet confirmed (#97, `docs/INFRASTRUCTURE.md` §8.2). Read both services'
+watch paths back, with the Railway MCP's read-only `get-service-config` or each service's
+**Settings**, and do every step below that applies:
+
+- **Intact** (`**`, `!/CHANGELOG.md`, `!/changelog.d/**`) **and the deploy succeeded:** harmless.
+  It builds the merge's code and runs the same pre-deploy migrations, and the `web` job accepts a
+  commit that contains the merge.
+- **Lost or changed:** restore them (`docs/INFRASTRUCTURE.md` §8.5).
+- **The stamp deploy failed**, as on `v0.7.14`: the API stays on the previous release and the `web`
+  job times out (ADR 0003). Redeploy in Railway, then re-run the failed `Release` jobs.
+
+A merge that changes only `CHANGELOG.md` or `changelog.d/` is skipped like a stamp commit, and its
+`web` job fails the same way (`docs/INFRASTRUCTURE.md` §11).
 
 **When the `web` job fails its 15-minute wait**, the API never reported the merge or a later commit
 that contains it. Check the `api` deploy in Railway, then follow the matching failure row of
 `docs/INFRASTRUCTURE.md` §11, which separates a code failure from a deploy Railway itself failed.
+
+**A Cloudflare Pages API outage in the `web` job is a known red**, met after the merge in the
+`Release` run, not in a PR's checks. It is identified by all of these:
+
+- the `web` job (**Deploy the web app after the API**) failed at its **Deploy to Cloudflare Pages**
+  step, after **Wait for the API to run this commit or a later one**, **Build** and **Load the
+  Cloudflare token** passed;
+- the step's log shows `Received a malformed response from the API`, `no healthy upstream` or
+  `503 Service Unavailable` from the Pages API, as on `v0.8.4` (Release run 46795284264);
+- the log shows no `401` or `403`: an authentication error is the token, not an outage, and is
+  reported.
+
+Remedy, applied once: wait about ten minutes, then `gh run rerun <run id> --failed`, which re-runs
+only the `web` job (nothing depends on it); on `v0.8.4` that deployed the web app. A second failure,
+or a failure that does not match all three, stops `/land`: report it.
 
 **Check a migration reached production through Railway's logs**, not by querying the production
 database. With the Railway MCP read tools: find the project and its `api` service, then read that
