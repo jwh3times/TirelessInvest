@@ -8,9 +8,10 @@ board should start from the reasons below.
 ## Why this is out of scope
 
 **Search stays a full-width box above the filters**, not an icon in the phone top bar. The top bar
-is shared by every page (the app shell's `Layout` component), so a search icon there would raise a
-question for every other page: hide it, or make it search something. That is a shell-wide design
-change, and History alone doesn't justify it.
+is shared by every page (the app shell's `Layout` component), and its search button already opens
+the ⌘K command palette (#151) on every page, which finds a saved run by name. A History search icon
+there would either give that button a second meaning on one page or sit beside it as a second
+search icon. That is a shell-wide design change, and History alone doesn't justify it.
 
 **The filter row keeps its Universe select.** The redesign spec (#134, user story 57) asks for
 filtering by strategy, universe and verdict, and desktop keeps all three. Dropping Universe on a
@@ -26,11 +27,12 @@ card.
 
 **Delete stays in each card's ⋯ menu.** The board says "open a run to delete it", but the result
 page has no Delete: the result page redesign (#142) shipped without one, and its spec never asked
-for one. Removing Delete from the card menu would leave tick-and-bulk-delete as the only way to
-delete a run on a phone.
+for one. Removing Delete from the card menu would leave the selection bar's Delete, for runs
+ticked with the same menu's Compare (cards have no checkbox), as the only way to delete a run on a
+phone.
 
 Any one of these can be revisited on its own merits, for example if the result page gains a Delete
-or the shell gains a search that works across pages. But "the board shows it" is not reason enough.
+or the top bar's search button changes what it does. But "the board shows it" is not reason enough.
 
 ## Prior requests
 
