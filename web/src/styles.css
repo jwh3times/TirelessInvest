@@ -759,6 +759,9 @@ button.link.small { min-height: 0; padding: 0; }
 .research-card-head .mono { font-size: 12px; }
 .pill-warn { background: var(--warnBg); color: var(--bmTx); }
 .research-bias-pill { align-self: flex-start; }
+.research-card p.research-late { font-size: 13px; }
+.research-late .mono { font-size: 12px; }
+.research-late-item { white-space: nowrap; }
 .symbol-chips { list-style: none; margin: 0; padding: 0; display: flex; gap: 6px; flex-wrap: wrap; }
 .sym { font: 500 12px var(--mono); padding: 3px 7px; border-radius: 6px; background: var(--pnl2);
   color: var(--tx2); }

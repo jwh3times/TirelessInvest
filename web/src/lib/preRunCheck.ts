@@ -2,6 +2,7 @@
 // warning (!), before it runs. A late-starting symbol gets the run's own warning, from the same
 // stored first trading days: the catalogue's for a preset, the lookup's for custom symbols.
 import type { LabForm } from "./labPrefill";
+import { startsLate } from "./lateStart";
 import type { Catalog } from "./types";
 
 export interface CheckItem {
@@ -13,13 +14,6 @@ export interface CheckItem {
 export function customSymbolList(form: LabForm): string[] {
   const typed = form.customSymbols.split(/[\s,]+/).filter(Boolean);
   return [...new Set(typed.map((s) => s.toUpperCase()))];
-}
-
-/** `iso` plus `days`, as `YYYY-MM-DD`. */
-function addDays(iso: string, days: number): string {
-  const d = new Date(`${iso}T00:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + days);
-  return d.toISOString().slice(0, 10);
 }
 
 /** The universe's symbols and their first trading days, null where unknown. */
@@ -75,9 +69,7 @@ export function preRunCheck(
     items.push({ ok: false, text: "Today's winners, picked with hindsight: results will be labelled and never ranked" });
   }
 
-  // The run's rule (engine/backtest.py): no data within a week of the start date.
-  const joinsLater = addDays(form.startDate, 7);
-  const late = dates.filter(([, d]) => d != null && d > joinsLater);
+  const late = dates.filter(([, d]) => d != null && startsLate(d, form.startDate));
   if (late.length) {
     const detail = late.map(([s, d]) => `${s} (${d})`).join(", ");
     items.push({

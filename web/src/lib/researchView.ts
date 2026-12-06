@@ -2,8 +2,9 @@
 // it is tested on its own; the page only lays it out.
 import { pct, signedNum } from "./format";
 import { newBacktestLink, paramProps } from "./labPrefill";
+import { startsLate } from "./lateStart";
 import type { Tone } from "./resultView";
-import type { Catalog, JsonSchemaProp, StrategyFigures, StrategyInfo } from "./types";
+import type { Catalog, JsonSchemaProp, StrategyFigures, StrategyInfo, UniverseInfo } from "./types";
 
 /** A parameter's key as a reader would say it: `trend_sma_days` is "trend SMA", `top_n`
  *  "top N". */
@@ -75,4 +76,23 @@ export function riskRows(catalog: Catalog): RiskRow[] {
     cash: settings.cash_buffer ? pct(settings.cash_buffer, 0) : "–",
     isDefault: level === catalog.default_risk_level,
   }));
+}
+
+export interface LateStarter {
+  symbol: string;
+  /** Its first trading day, as `YYYY-MM-DD`. */
+  date: string;
+}
+
+/** The universe's symbols that start trading late, in the universe's order: more than a week
+ *  after its earliest first trading day, by the run's rule, so a run from that day would warn
+ *  about each of them. */
+export function lateStarters(universe: UniverseInfo): LateStarter[] {
+  const known = universe.symbols.flatMap((symbol) => {
+    const date = universe.first_dates[symbol];
+    return date ? [{ symbol, date }] : [];
+  });
+  if (!known.length) return [];
+  const earliest = known.map((d) => d.date).sort()[0];
+  return known.filter((d) => startsLate(d.date, earliest));
 }

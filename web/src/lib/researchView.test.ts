@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { paramChips, riskRows, strategyRecord, testLink } from "./researchView";
+import { lateStarters, paramChips, riskRows, strategyRecord, testLink } from "./researchView";
 import { prefillFromQuery } from "./labPrefill";
-import type { Catalog, RiskSettings, StrategyInfo } from "./types";
+import type { Catalog, RiskSettings, StrategyInfo, UniverseInfo } from "./types";
 
 const strategy = (key: string, properties: StrategyInfo["params_schema"]["properties"]) => ({
   key,
@@ -167,5 +167,53 @@ describe("Test this strategy", () => {
 
   it("is not offered to a user who can't run backtests at all", () => {
     expect(testLink(catalog.strategies[1], false)).toBeNull();
+  });
+});
+
+const universe = (
+  first_dates: UniverseInfo["first_dates"],
+  symbols = Object.keys(first_dates),
+): UniverseInfo => ({
+  key: "us_sectors",
+  label: "US sectors",
+  description: "",
+  symbols,
+  survivorship_biased: false,
+  first_dates,
+});
+
+describe("a universe's late starters", () => {
+  it("are the symbols that start more than a week after the universe's earliest one", () => {
+    const sectors = universe({
+      XLB: "2010-01-04",
+      XLRE: "2010-01-11",
+      XLC: "2010-01-12",
+    });
+    expect(lateStarters(sectors)).toEqual([{ symbol: "XLC", date: "2010-01-12" }]);
+  });
+
+  it("are none when no first trading day is known, as under synthetic prices", () => {
+    expect(lateStarters(universe({ XLB: null, XLC: null }))).toEqual([]);
+  });
+
+  it("leave out a symbol whose first day is unknown, and keep the universe's order", () => {
+    const sectors = universe(
+      {
+        XLRE: "2015-10-08",
+        XLB: null,
+        XLK: "2010-01-04",
+        XLC: "2018-06-19",
+        XLU: "2020-01-02",
+      },
+      ["XLC", "XLB", "XLK", "XLRE"],
+    );
+    expect(lateStarters(sectors)).toEqual([
+      { symbol: "XLC", date: "2018-06-19" },
+      { symbol: "XLRE", date: "2015-10-08" },
+    ]);
+  });
+
+  it("are none in a single-symbol universe", () => {
+    expect(lateStarters(universe({ SPY: "1993-01-29" }))).toEqual([]);
   });
 });
