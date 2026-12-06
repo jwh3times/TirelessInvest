@@ -17,7 +17,7 @@ and `open-pr.md`; this file holds the steps around a merge and what has gone wro
   and read the `CodeQL` check run's summary ("1 new alert…"). A job with no `permissions:` of its
   own, in a workflow with no top-level block, raises `actions/missing-workflow-permissions`; both
   workflows set one, so a new workflow needs it too.
-- **`BLOCKED` with every check green and no open alert is a CodeQL language still analysing.**
+- **`BLOCKED` with every check green and no open alert can be a CodeQL language still analysing.**
   Check the `Analyze (<language>)` check runs: the `CodeQL` check run and the required checks can
   all be green while one of those runs is still going, and the code-scanning rule holds the merge
   until each language's analysis registers
