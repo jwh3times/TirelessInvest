@@ -17,7 +17,7 @@ and `open-pr.md`; this file holds the steps around a merge and what has gone wro
   and read the `CodeQL` check run's summary ("1 new alert…"). A job with no `permissions:` of its
   own, in a workflow with no top-level block, raises `actions/missing-workflow-permissions`; both
   workflows set one, so a new workflow needs it too.
-- **`BLOCKED` with every check green and no open alert is a CodeQL language still analysing.**
+- **`BLOCKED` with every check green and no open alert can be a CodeQL language still analysing.**
   Check the `Analyze (<language>)` check runs: the `CodeQL` check run and the required checks can
   all be green while one of those runs is still going, and the code-scanning rule holds the merge
   until each language's analysis registers
@@ -25,6 +25,22 @@ and `open-pr.md`; this file holds the steps around a merge and what has gone wro
   one per `/language:…` category). Wait for it; don't push. On #153,
   `Analyze (javascript-typescript)` ran three minutes past the other checks, and the PR turned
   `CLEAN` on its own when it finished.
+- **`BLOCKED` with every check green and no CodeQL cause can be an unresolved review thread.** The
+  ruleset requires every review thread resolved before a merge. A CodeQL alert's comment on a line
+  opens one (#109 had two, `Inefficient regular expression`, resolved before it merged), and so
+  would a Copilot review (`docs/INFRASTRUCTURE.md` §8.1). List the threads, or read the PR's
+  **Conversation** tab:
+
+  ```bash
+  gh api graphql -F n=<N> -f query='query($n: Int!) {
+    repository(owner: "jwh3times", name: "TirelessInvest") {
+      pullRequest(number: $n) { reviewThreads(first: 100) { nodes { isResolved path line } } }
+    }
+  }'
+  ```
+
+  Stop and report each unresolved thread: answering it with a change, or resolving it, is the
+  user's call, so resolve none yourself.
 - **No runs at all on the head means GitHub dropped the event.** During an Actions incident on
   githubstatus.com, a PR can open with no CI or CodeQL run created: `land.mjs pr` reports
   `missing-checks`, `mergeStateStatus` is `BLOCKED`, `gh run list --branch <branch>` is empty and

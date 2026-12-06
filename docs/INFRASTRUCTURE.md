@@ -301,6 +301,14 @@ to date before merge. It also requires a pull request (merge commits only, revie
 resolved) and CodeQL code scanning (GitHub's default setup, weekly and on pull requests), and it
 blocks force-pushes and deletion of `main`.
 
+The ruleset's `copilot_code_review` rule asks Copilot to review each push to a pull request that
+is not a draft (`review_on_push` on, `review_draft_pull_requests` off). No Copilot review has
+appeared on this repository: none of the 79 pull requests merged between the ruleset's last change
+(2026-11-20) and v0.9.0 had one, so in practice the rule neither delays nor blocks a merge. If
+Copilot did review, every thread it opened would have to be resolved before the merge, as the
+ruleset requires of any review thread; `docs/agents/merging.md` ("Before merging") says how to
+find one.
+
 The integration tests run against plain Postgres, using `api/tests/supabase_stub.sql` to stand
 in for the parts of Supabase the migrations need (`auth.users`, the `anon` and `authenticated`
 roles). They apply the migrations with the same runner production uses (§8.3). Their test client
@@ -541,8 +549,9 @@ recognize aren't registered, so a typo isn't synced forever.
    `main`. Add the service account token as its secret `OP_SERVICE_ACCOUNT_TOKEN`, and the web
    build values (§5.2) as its variables.
 3. Rulesets: the `Main branch rules` ruleset requires the `api`, `web`, `changelog` and `agents`
-   checks (§8.1), with the release GitHub App as its one bypass actor, set to **Always allow**; a
-   tag ruleset on `v*` blocks updating and deleting version tags.
+   checks and has the Copilot code review rule (§8.1), with the release GitHub App as its one
+   bypass actor, set to **Always allow**; a tag ruleset on `v*` blocks updating and deleting
+   version tags.
 4. Install the release GitHub App on the repository, and set its `RELEASE_APP_CLIENT_ID` variable
    and `RELEASE_APP_PRIVATE_KEY` secret in the `production` environment, not the repository
    (§5.3).
