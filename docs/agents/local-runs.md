@@ -71,8 +71,6 @@ Reserved for this repository and unused: preview 4673, Postgres 5932 and 5934, p
   CI's placeholders if nothing else. Without them `web/src/lib/supabase.ts` throws at module load
   and the bundler drops the whole app as unreachable, yet the build still "succeeds": a grep of the
   bundle finds nothing.
-- **`web/tsconfig.tsbuildinfo` is tracked and every local build rewrites it.** Restore it before
-  staging, or the commit carries build noise.
 - **A theme check on the dev server doesn't cover the built CSS.** `pnpm dev` serves
   `web/src/styles.css` as written, with native `light-dark()`; the build's Lightning CSS rewrites
   each `light-dark()` into `--lightningcss-light`/`--lightningcss-dark` variables. Check a colour or
