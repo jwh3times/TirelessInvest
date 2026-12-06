@@ -18,6 +18,16 @@ version with no section of its own (0.7.4, 0.7.5 and 0.7.10): its changes are in
 
 No unreleased changes.
 
+## [0.9.3] - 2026-12-06
+
+### Added
+
+- `.out-of-scope/` records feature requests the owner rejected, with the reasons, so `/triage`
+  surfaces a past decision before recommending. Its first record keeps phone History as the app
+  has it where it differs from its design board (#165): the full-width search box, the Universe
+  filter, the catalogue's full labels on cards, and Delete in each card's ⋯ menu, since the result
+  page has no Delete.
+
 ## [0.9.2] - 2026-12-06
 
 ### Changed
