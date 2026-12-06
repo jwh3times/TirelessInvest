@@ -25,5 +25,7 @@ against its Postgres service, so the database tests that skipped locally are pro
 `changelog` job runs the `Changelog check` on every pull request, Dependabot's included.
 
 The `Main branch rules` ruleset on `main` requires a PR (merge commits only, review threads
-resolved), the `api`, `web`, `changelog` and `agents` checks passing on a branch up to date with `main`, and
-CodeQL code scanning (`gh api repos/jwh3times/TirelessInvest/rules/branches/main`).
+resolved), the `api`, `web`, `changelog` and `agents` checks passing on a branch up to date with
+`main`, and CodeQL code scanning (`gh api repos/jwh3times/TirelessInvest/rules/branches/main`). It
+also asks Copilot to review each push to a non-draft PR, though no Copilot review has appeared on
+this repository (`docs/INFRASTRUCTURE.md` §8.1).

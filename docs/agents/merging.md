@@ -25,6 +25,21 @@ and `open-pr.md`; this file holds the steps around a merge and what has gone wro
   one per `/language:…` category). Wait for it; don't push. On #153,
   `Analyze (javascript-typescript)` ran three minutes past the other checks, and the PR turned
   `CLEAN` on its own when it finished.
+- **`BLOCKED` with every check green and no CodeQL cause can be an unresolved review thread.** The
+  ruleset requires every review thread resolved before a merge, Copilot's included, though no
+  Copilot review has appeared here yet (`docs/INFRASTRUCTURE.md` §8.1). List the threads, or
+  read the PR's **Conversation** tab:
+
+  ```bash
+  gh api graphql -F n=<N> -f query='query($n: Int!) {
+    repository(owner: "jwh3times", name: "TirelessInvest") {
+      pullRequest(number: $n) { reviewThreads(first: 100) { nodes { isResolved path line } } }
+    }
+  }'
+  ```
+
+  Answering a thread with a change, or resolving it, is the user's call: `/land` stops and
+  reports each unresolved one, and never resolves a thread itself.
 - **No runs at all on the head means GitHub dropped the event.** During an Actions incident on
   githubstatus.com, a PR can open with no CI or CodeQL run created: `land.mjs pr` reports
   `missing-checks`, `mergeStateStatus` is `BLOCKED`, `gh run list --branch <branch>` is empty and
