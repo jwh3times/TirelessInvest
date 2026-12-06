@@ -59,13 +59,11 @@ the scheme the `jwh3times/skills` development flow shares).
   does not honor the watch paths" below. The decision stands. `docs/INFRASTRUCTURE.md` §8.2 holds
   the details.)
 - (Amended 2026-12-05: the watch paths stop most push-triggered stamp deploys, not every one. On
-  `v0.8.3` `price-sync` deployed the stamp commit while `api` skipped it, and on `v0.8.4` the
-  reverse, with both services' watch paths intact; the cause is unconfirmed. Both deploys
-  succeeded, so, unlike `v0.7.14`, they were harmless: the merge's code, whose pre-deploy step
-  applies the same migrations, and the `web` job accepts a commit that contains the merge. The
-  decision stands. Such a deploy that fails would be the `v0.7.14` case again, and reason to
-  reopen this. `docs/agents/merging.md` ("After the merge") says how to tell it from lost watch
-  paths.)
+  `v0.8.3` and `v0.8.4` Railway deployed the stamp commit on one service with both services' watch
+  paths intact, for a reason not yet confirmed. So Railway's own push deploy is, at times, the
+  "deployer that does not honor the watch paths" below. The decision stands because both deploys
+  succeeded, which makes them harmless, since each built the merge's code. One that fails, as on
+  `v0.7.14`, reopens this. `docs/INFRASTRUCTURE.md` §8.2 holds the details.)
 - Reopen this if releases stop following merges, if anything starts to act on the stamp commit (a
   tag-triggered workflow, a deployer that does not honor the watch paths), or if
   the App's access has to widen beyond pushing the stamp commit and tags.

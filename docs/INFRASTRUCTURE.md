@@ -325,12 +325,16 @@ The stamp commit changes only `CHANGELOG.md` and `changelog.d/`. `[skip ci]` kee
 release workflow off it, and both Railway services' watch paths exclude those files (§8.5), so
 Railway's push-triggered deploy normally skips it too. Without them Railway deploys it seconds after
 the merge and supersedes the merge's deploy, which stalled the `v0.7.14` release (ADR 0003). So
-after a release `/health` normally reports the merge commit. Railway can still deploy the stamp
-commit on a push with the watch paths intact, for one service and not the other (`api` on `v0.8.4`,
-`price-sync` on `v0.8.3`), for a reason not yet confirmed. That deploy succeeded both times and is
-harmless when it does; `docs/agents/merging.md` ("After the merge") says how to tell it from lost
-watch paths. A merge that changes only those files, such as
-an edit to `changelog.d/README.md` alone, is skipped the same way, so its `web` job fails (§11).
+after a release `/health` normally reports the merge commit. A merge that changes only those files,
+such as an edit to `changelog.d/README.md` alone, is skipped the same way, so its `web` job fails
+(§11).
+
+Railway can still deploy the stamp commit on a push with the watch paths intact, on one service and
+not the other (`api` on `v0.8.4`, `price-sync` on `v0.8.3`), for a reason not yet confirmed. Such a
+deploy supersedes the merge's. Both of these succeeded, and one that succeeds is harmless: it builds
+the merge's code, its pre-deploy step applies the same migrations, and the `web` job accepts a
+commit that contains the merge. One that fails is the `v0.7.14` stall again.
+`docs/agents/merging.md` ("After the merge") says how to tell it from lost watch paths.
 
 Watch paths filter only push-triggered deploys. A deploy started by hand in Railway (**Deploy
 Latest Commit**, or applying a service setting change) builds `main`'s tip whatever they say, and
@@ -419,7 +423,7 @@ Both services deploy from `jwh3times/TirelessInvest`, with:
 | Builder | Dockerfile | Dockerfile |
 | Root directory | `/` | `/` |
 | Dockerfile path | `api/Dockerfile` | `api/Dockerfile` |
-| Watch paths | `**`, `!/CHANGELOG.md`, `!/changelog.d/**`, one per line: every push to `main` rebuilds both unless it changes only those files, as a release's stamp commit does, though Railway has still deployed a stamp commit on one service, harmlessly (§8.2); a deploy started by hand ignores them (§8.2) | the same |
+| Watch paths | `**`, `!/CHANGELOG.md`, `!/changelog.d/**`, one per line: every push to `main` rebuilds both unless it changes only those files, as a release's stamp commit normally does; for the exceptions, and a deploy started by hand, which ignores them, see §8.2 | the same |
 | Auto-deploy | on, from `main` | on, from `main` |
 | Wait for CI | **off** (§8.2) | **off** |
 | Pre-deploy command | `python -m tirelessinvest.jobs.migrate` | `python -m tirelessinvest.jobs.migrate` |

@@ -65,10 +65,10 @@ commit under **Show Skipped**. A deploy started by hand builds `main`'s tip what
 paths say, so it can put the stamp commit live, harmlessly (`docs/INFRASTRUCTURE.md` §8.2).
 
 **A stamp-commit deploy not started by hand** (no creator, seconds after the merge) supersedes the
-merge's deploy. Railway can start one with the watch paths intact: on `v0.8.4` `api` deployed the
-stamp commit while `price-sync` skipped it, and on `v0.8.3` the reverse. Why is unconfirmed. Read
-both services' watch paths back, from Railway's read-only service config or each service's
-**Settings**:
+merge's deploy. Railway can start one with the watch paths intact, on one service and not the
+other, for a reason not yet confirmed (`docs/INFRASTRUCTURE.md` §8.2). Read both services' watch
+paths back, with the Railway MCP's read-only `get-service-config` or each service's **Settings**,
+and do every step below that applies:
 
 - **Intact** (`**`, `!/CHANGELOG.md`, `!/changelog.d/**`) **and the deploy succeeded:** harmless.
   It builds the merge's code and runs the same pre-deploy migrations, and the `web` job accepts a
@@ -84,14 +84,20 @@ A merge that changes only `CHANGELOG.md` or `changelog.d/` is skipped like a sta
 that contains it. Check the `api` deploy in Railway, then follow the matching failure row of
 `docs/INFRASTRUCTURE.md` §11, which separates a code failure from a deploy Railway itself failed.
 
-**A Cloudflare Pages API error in the `web` job is a known red.** The `Release` run's `web` job
-(**Deploy the web app after the API**) fails at its **Deploy to Cloudflare Pages** step with an
-error from Cloudflare's API, such as `Received a malformed response from the API`,
-`no healthy upstream` or `503 Service Unavailable`, after its **Wait for the API…** and **Build**
-steps passed. The outage is Cloudflare's, not the code's: on `v0.8.4` (Release run 46795284264)
-the Pages API answered `503` for its project. Remedy, applied once: wait about ten minutes, then
-`gh run rerun <run id> --failed`, which re-runs only the `web` job; on `v0.8.4` that deployed the
-web app. A second failure, or a failure at any other step, stops `/land`: report it.
+**A Cloudflare Pages API outage in the `web` job is a known red**, met after the merge in the
+`Release` run, not in a PR's checks. It is identified by all of these:
+
+- the `web` job (**Deploy the web app after the API**) failed at its **Deploy to Cloudflare Pages**
+  step, after **Wait for the API to run this commit or a later one**, **Build** and **Load the
+  Cloudflare token** passed;
+- the step's log shows `Received a malformed response from the API`, `no healthy upstream` or
+  `503 Service Unavailable` from the Pages API, as on `v0.8.4` (Release run 46795284264);
+- the log shows no `401` or `403`: an authentication error is the token, not an outage, and is
+  reported.
+
+Remedy, applied once: wait about ten minutes, then `gh run rerun <run id> --failed`, which re-runs
+only the `web` job (nothing depends on it); on `v0.8.4` that deployed the web app. A second failure,
+or a failure that does not match all three, stops `/land`: report it.
 
 **Check a migration reached production through Railway's logs**, not by querying the production
 database. With the Railway MCP read tools: find the project and its `api` service, then read that
