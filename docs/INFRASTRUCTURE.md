@@ -330,10 +330,10 @@ such as an edit to `changelog.d/README.md` alone, is skipped the same way, so it
 (§11).
 
 Railway can still deploy the stamp commit on a push with the watch paths intact, on one service and
-not the other (`api` on `v0.8.4`, `price-sync` on `v0.8.3`), for a reason not yet confirmed. Such a
-deploy supersedes the merge's. Both of these succeeded, and one that succeeds is harmless: it builds
-the merge's code, its pre-deploy step applies the same migrations, and the `web` job accepts a
-commit that contains the merge. One that fails is the `v0.7.14` stall again.
+not the other (`api` on `v0.8.4`, `price-sync` on `v0.8.3`), for a reason not yet confirmed (#97).
+Such a deploy supersedes the merge's. Both of these succeeded, and one that succeeds is harmless: it
+builds the merge's code, its pre-deploy step applies the same migrations, and the `web` job accepts
+a commit that contains the merge. One that fails is the `v0.7.14` stall again.
 `docs/agents/merging.md` ("After the merge") says how to tell it from lost watch paths.
 
 Watch paths filter only push-triggered deploys. A deploy started by hand in Railway (**Deploy

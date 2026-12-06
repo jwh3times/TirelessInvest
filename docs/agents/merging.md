@@ -66,9 +66,9 @@ paths say, so it can put the stamp commit live, harmlessly (`docs/INFRASTRUCTURE
 
 **A stamp-commit deploy not started by hand** (no creator, seconds after the merge) supersedes the
 merge's deploy. Railway can start one with the watch paths intact, on one service and not the
-other, for a reason not yet confirmed (`docs/INFRASTRUCTURE.md` §8.2). Read both services' watch
-paths back, with the Railway MCP's read-only `get-service-config` or each service's **Settings**,
-and do every step below that applies:
+other, for a reason not yet confirmed (#97, `docs/INFRASTRUCTURE.md` §8.2). Read both services'
+watch paths back, with the Railway MCP's read-only `get-service-config` or each service's
+**Settings**, and do every step below that applies:
 
 - **Intact** (`**`, `!/CHANGELOG.md`, `!/changelog.d/**`) **and the deploy succeeded:** harmless.
   It builds the merge's code and runs the same pre-deploy migrations, and the `web` job accepts a
