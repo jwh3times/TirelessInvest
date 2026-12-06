@@ -18,6 +18,14 @@ version with no section of its own (0.7.4, 0.7.5 and 0.7.10): its changes are in
 
 No unreleased changes.
 
+## [0.9.2] - 2026-12-06
+
+### Changed
+
+- A local web build or typecheck no longer leaves the working tree dirty. The repository stops
+  tracking `web/tsconfig.tsbuildinfo`, the incremental state `tsc -b` writes on every run, and
+  ignores `*.tsbuildinfo`. The local-runs guide drops its tip to restore the file before staging.
+
 ## [0.9.1] - 2026-12-06
 
 ### Changed
