@@ -30,6 +30,9 @@
 - `docs/adr/*.md`: architecture decision records, one decision each with the reason it was made.
   Add one when a decision is hard to reverse and would surprise a reader; supersede rather than
   rewrite.
+- `.out-of-scope/*.md`: feature requests the owner rejected, one concept per file with the reason
+  and the issues that asked, read by `/triage` before it recommends. Add or extend one when
+  `/triage` closes an enhancement as `wontfix`; delete one when the owner reconsiders.
 - `docs/PRD.md`: goals, users, requirements by phase and the owner's product decisions. `owner-only`.
 - `AGENTS.md`: guidance for every coding agent: commands, the development flow, the MCP servers,
   the agent skills. Update when a command changes, or when `.mcp.json`, `.codex/config.toml` or
