@@ -2,7 +2,7 @@
 // it is tested on its own; the page only lays it out.
 import { pct, signedNum } from "./format";
 import { newBacktestLink, paramProps } from "./labPrefill";
-import { addDays, LATE_START_DAYS } from "./preRunCheck";
+import { startsLate } from "./lateStart";
 import type { Tone } from "./resultView";
 import type { Catalog, JsonSchemaProp, StrategyFigures, StrategyInfo, UniverseInfo } from "./types";
 
@@ -94,6 +94,5 @@ export function lateStarters(universe: UniverseInfo): LateStarter[] {
   });
   if (!known.length) return [];
   const earliest = known.map((d) => d.date).sort()[0];
-  const joinsLater = addDays(earliest, LATE_START_DAYS);
-  return known.filter((d) => d.date > joinsLater);
+  return known.filter((d) => startsLate(d.date, earliest));
 }

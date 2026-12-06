@@ -170,11 +170,14 @@ describe("Test this strategy", () => {
   });
 });
 
-const universe = (first_dates: UniverseInfo["first_dates"]): UniverseInfo => ({
+const universe = (
+  first_dates: UniverseInfo["first_dates"],
+  symbols = Object.keys(first_dates),
+): UniverseInfo => ({
   key: "us_sectors",
   label: "US sectors",
   description: "",
-  symbols: Object.keys(first_dates),
+  symbols,
   survivorship_biased: false,
   first_dates,
 });
@@ -194,12 +197,16 @@ describe("a universe's late starters", () => {
   });
 
   it("leave out a symbol whose first day is unknown, and keep the universe's order", () => {
-    const sectors = universe({
-      XLC: "2018-06-19",
-      XLB: null,
-      XLK: "2010-01-04",
-      XLRE: "2015-10-08",
-    });
+    const sectors = universe(
+      {
+        XLRE: "2015-10-08",
+        XLB: null,
+        XLK: "2010-01-04",
+        XLC: "2018-06-19",
+        XLU: "2020-01-02",
+      },
+      ["XLC", "XLB", "XLK", "XLRE"],
+    );
     expect(lateStarters(sectors)).toEqual([
       { symbol: "XLC", date: "2018-06-19" },
       { symbol: "XLRE", date: "2015-10-08" },
