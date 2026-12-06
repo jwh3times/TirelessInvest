@@ -136,7 +136,11 @@ with simply buying and holding an index fund under the same costs.
   holdout run's included), not Compare's shared dates. It also returns the survivorship-biased
   runs beside the ranking, a strategy-by-universe grid with custom lists in one column, the five
   newest runs with their verdicts, the two top-ranked runs, and the top-ranked run's Sharpe edge
-  and holdout.
+  and holdout. Each universe card lists its symbols and, under them, those that start trading
+  late, with their first trading days from the catalogue ("Starts later: XLRE (…), XLC (…)"): a
+  first day more than a week after the universe's earliest, by New backtest's pre-run check rule,
+  so a run from that earliest day would warn about each. A symbol whose first day is unknown is
+  left out, so under synthetic prices no card shows the line.
 - **Paper portfolios:** a placeholder at `/portfolios`, since paper portfolios are Phase 2
   ([PRD §7](docs/PRD.md#7-phase-2-autonomous-paper-portfolios-draft)) and nothing about them is
   built. It is a greyed Portfolios tab with a "Phase 2" pill after Compare in the desktop header,
