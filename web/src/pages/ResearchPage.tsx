@@ -6,7 +6,7 @@ import { Link } from "react-router-dom";
 import { PageTabs, useTabParam } from "../components/PageTabs";
 import { api } from "../lib/api";
 import { useAuth } from "../lib/auth";
-import { paramChips, riskRows, strategyRecord, testLink } from "../lib/researchView";
+import { lateStarters, paramChips, riskRows, strategyRecord, testLink } from "../lib/researchView";
 import { TONE_CLASS } from "../lib/resultView";
 import type {
   Catalog,
@@ -76,6 +76,7 @@ const BIAS_NOTE =
 
 function UniverseCard({ universe }: { universe: UniverseInfo }) {
   const biased = universe.survivorship_biased;
+  const late = lateStarters(universe);
   return (
     <article className={`card research-card${biased ? " biased" : ""}`}>
       <div className="research-card-head">
@@ -89,6 +90,19 @@ function UniverseCard({ universe }: { universe: UniverseInfo }) {
       <ul className="symbol-chips" aria-label="Symbols">
         {universe.symbols.map((s) => <li key={s} className="sym">{s}</li>)}
       </ul>
+      {late.length > 0 && (
+        <p className="sec research-late">
+          Starts later:{" "}
+          <span className="mono">
+            {late.map((l, i) => (
+              <span key={l.symbol}>
+                {i > 0 && ", "}
+                <span className="research-late-item">{`${l.symbol} (${l.date})`}</span>
+              </span>
+            ))}
+          </span>
+        </p>
+      )}
       {biased && <p className="research-note" role="note">{BIAS_NOTE}</p>}
     </article>
   );

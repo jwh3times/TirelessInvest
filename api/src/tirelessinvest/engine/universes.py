@@ -43,7 +43,7 @@ UNIVERSES: dict[str, Universe] = {
         Universe(
             "us_sectors",
             "US sectors",
-            "The S&P 500 sector ETFs. XLRE and XLC start later than the others.",
+            "The S&P 500 sector ETFs.",
             ("XLB", "XLE", "XLF", "XLI", "XLK", "XLP", "XLU", "XLV", "XLY", "XLRE", "XLC"),
         ),
         Universe(

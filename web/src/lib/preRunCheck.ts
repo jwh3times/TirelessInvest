@@ -15,8 +15,12 @@ export function customSymbolList(form: LabForm): string[] {
   return [...new Set(typed.map((s) => s.toUpperCase()))];
 }
 
+/** How long after the start a symbol's first trading day can be before it counts as joining
+ *  late: the run's rule (`engine/backtest.py`). */
+export const LATE_START_DAYS = 7;
+
 /** `iso` plus `days`, as `YYYY-MM-DD`. */
-function addDays(iso: string, days: number): string {
+export function addDays(iso: string, days: number): string {
   const d = new Date(`${iso}T00:00:00Z`);
   d.setUTCDate(d.getUTCDate() + days);
   return d.toISOString().slice(0, 10);
@@ -75,8 +79,8 @@ export function preRunCheck(
     items.push({ ok: false, text: "Today's winners, picked with hindsight: results will be labelled and never ranked" });
   }
 
-  // The run's rule (engine/backtest.py): no data within a week of the start date.
-  const joinsLater = addDays(form.startDate, 7);
+  // The run's rule: no data within a week of the start date.
+  const joinsLater = addDays(form.startDate, LATE_START_DAYS);
   const late = dates.filter(([, d]) => d != null && d > joinsLater);
   if (late.length) {
     const detail = late.map(([s, d]) => `${s} (${d})`).join(", ");
