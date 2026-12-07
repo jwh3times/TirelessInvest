@@ -136,6 +136,7 @@ The domain `tirelessinvest.com` is registered. Proposed layout:
 | `tirelessinvest.com` | Cloudflare Pages project (custom domain) | Proxied (automatic for Pages) |
 | `www.tirelessinvest.com` | Redirect (301) to `tirelessinvest.com` | Proxied |
 | `api.tirelessinvest.com` | CNAME to the target Railway gives you, plus Railway's TXT verification record | Proxied (orange cloud) |
+| `resend._domainkey.tirelessinvest.com`, `send.tirelessinvest.com` | Resend's DKIM TXT record and its `send` CNAME, which verify the auth email sender (§10 step 2.3) | DNS only |
 
 **Cloudflare SSL/TLS mode must be "Full", not "Full (Strict)".** Railway's documentation says
 Strict breaks with Railway behind Cloudflare's proxy (error 526 during certificate renewal).
