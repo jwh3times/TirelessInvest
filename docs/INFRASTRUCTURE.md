@@ -136,6 +136,7 @@ The domain `tirelessinvest.com` is registered. Proposed layout:
 | `tirelessinvest.com` | Cloudflare Pages project (custom domain) | Proxied (automatic for Pages) |
 | `www.tirelessinvest.com` | Redirect (301) to `tirelessinvest.com` | Proxied |
 | `api.tirelessinvest.com` | CNAME to the target Railway gives you, plus Railway's TXT verification record | Proxied (orange cloud) |
+| `resend._domainkey.tirelessinvest.com`, `send.tirelessinvest.com` | Resend's DKIM TXT record and its `send` CNAME, which verify the auth email sender (§10 step 2.3) | DNS only |
 
 **Cloudflare SSL/TLS mode must be "Full", not "Full (Strict)".** Railway's documentation says
 Strict breaks with Railway behind Cloudflare's proxy (error 526 during certificate renewal).
@@ -505,10 +506,14 @@ recognize aren't registered, so a typo isn't synced forever.
 
 2. Under **Authentication → URL Configuration**, set the Site URL to
    `https://tirelessinvest.com`.
-3. Under **Authentication → SMTP Settings**, configure a custom SMTP provider (e.g. Resend,
-   Postmark, SES). **This is required before an invitation can reach anyone else.**
-   Supabase's built-in email service only delivers to members of your Supabase organization, on
-   every plan, and is heavily rate-limited.
+3. Under **Authentication → Emails → SMTP Settings**, turn on custom SMTP. **This is required
+   before an invitation can reach anyone else.** Supabase's built-in email service only delivers
+   to members of your Supabase organization, on every plan, and is heavily rate-limited.
+   Production uses Resend: host, port, username and sender are the `SMTP_*` fields of the
+   1Password item `TirelessInvest production`, and the password is its `RESEND_API_KEY`, a
+   sending-only key. The sender's domain, `tirelessinvest.com`, is verified in Resend through its
+   DKIM and `send` records in Cloudflare DNS. Supabase then limits auth emails to 30 an hour,
+   adjustable under **Authentication → Rate Limits**.
 4. Under **Connect**, copy the **Session pooler** connection string for `DATABASE_URL`.
 5. Under **Authentication → Sign In / Providers**, turn off **Allow new users to sign up**.
    Accounts are invite-only ([PRD Q2](PRD.md#11-product-decisions)): invite people from

@@ -315,9 +315,9 @@ checks listed in [AGENTS.md](AGENTS.md).
    IPv4; the direct connection string is IPv6-only.
 5. Free projects pause after about a week of inactivity, which stops the cron job. Use Pro
    once anything needs to run unattended.
-6. Under **Authentication → SMTP Settings**, configure your own email provider. Supabase's
-   built-in email only delivers to members of your Supabase organization, so without this
-   invitations reach nobody else.
+6. Under **Authentication → Emails → SMTP Settings**, configure your own email provider.
+   Supabase's built-in email only delivers to members of your Supabase organization, so without
+   this invitations reach nobody else.
 7. Under **Authentication → Sign In / Providers**, turn off **Allow new users to sign up**.
    Invite people from **Authentication → Users → Add user → Send invitation**. The invitation
    links to the Site URL, where the app asks them to set a password.
