@@ -18,6 +18,34 @@ version with no section of its own (0.7.4, 0.7.5 and 0.7.10): its changes are in
 
 No unreleased changes.
 
+## [0.9.7] - 2026-12-07
+
+### Changed
+
+- build(deps): Bump the `python-minor-and-patch` group in `/api` with 3 updates (#229)
+
+## [0.9.6] - 2026-12-07
+
+### Changed
+
+- build(deps): Bump `supabase` from `3.4.0` to `3.5.0` (#228)
+
+## [0.9.5] - 2026-12-07
+
+### Changed
+
+- build(deps): Bump the `npm-minor-and-patch` group in `/web` with 2 updates (#227)
+
+## [0.9.4] - 2026-12-07
+
+### Changed
+
+- The custom SMTP step in the deployment runbook and the README's deploy steps gives the
+  Supabase dashboard's current path, **Authentication → Emails → SMTP Settings**. The runbook
+  now records how production sends auth email: through Resend, from a sending domain verified in
+  Cloudflare DNS (its records join the DNS table), with the settings and the sending-only key in
+  1Password, and Supabase's 30-an-hour limit once custom SMTP is on (#57).
+
 ## [0.9.3] - 2026-12-06
 
 ### Added
