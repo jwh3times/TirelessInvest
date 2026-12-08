@@ -18,6 +18,13 @@ version with no section of its own (0.7.4, 0.7.5 and 0.7.10): its changes are in
 
 No unreleased changes.
 
+## [0.9.10] - 2026-12-08
+
+### Changed
+
+- The DNS table in `docs/INFRASTRUCTURE.md` §4 now describes the live zone rather than a proposed
+  layout, and lists Resend's `rsend` CNAME beside its `send` CNAME and DKIM record (#231).
+
 ## [0.9.9] - 2026-12-07
 
 ### Changed
