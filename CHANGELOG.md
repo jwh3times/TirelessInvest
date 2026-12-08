@@ -18,6 +18,13 @@ version with no section of its own (0.7.4, 0.7.5 and 0.7.10): its changes are in
 
 No unreleased changes.
 
+## [0.9.9] - 2026-12-07
+
+### Changed
+
+- ADR 0001's consequences now point to ADR 0002, so someone reading ADR 0001 alone sees that a
+  data migration may rewrite rows when the previous release can still read them (#56).
+
 ## [0.9.8] - 2026-12-07
 
 ### Changed
