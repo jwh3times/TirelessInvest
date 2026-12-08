@@ -25,4 +25,6 @@ of GitHub.
 - Railway builds from the repository root so that the image holds `supabase/migrations/`.
 - Migrations stay additive, and the runner tolerates migrations it does not know. An emergency
   Railway rollback deploys an older image against a newer schema.
+- Refined by [ADR 0002](0002-data-migrations-keep-rows-readable-by-the-previous-release.md): a data
+  migration may rewrite rows when the previous release can still read them.
 - Nobody runs `supabase db push` against production after first-time setup.
