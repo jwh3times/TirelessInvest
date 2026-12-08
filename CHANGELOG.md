@@ -18,6 +18,17 @@ version with no section of its own (0.7.4, 0.7.5 and 0.7.10): its changes are in
 
 No unreleased changes.
 
+## [0.9.14] - 2026-12-08
+
+### Changed
+
+- The release workflow reads the Cloudflare Pages deploy token from the `TirelessInvest` 1Password
+  vault, where the other production values are, instead of a separate `TirelessInvest CI` vault.
+  Its `OP_SERVICE_ACCOUNT_TOKEN` now belongs to the repository's own read-only service account,
+  `TirelessInvest`, so a leaked CI token now exposes every production value, not only the
+  Cloudflare token.
+  `docs/INFRASTRUCTURE.md` §5.3 and step 5 say the same.
+
 ## [0.9.13] - 2026-12-08
 
 ### Changed
