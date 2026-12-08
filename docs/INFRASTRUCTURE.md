@@ -513,8 +513,8 @@ recognize aren't registered, so a typo isn't synced forever.
    Production uses Resend: host, port, username and sender are the `SMTP_*` fields of the
    1Password item `TirelessInvest production`, and the password is its `RESEND_API_KEY`, a
    sending-only key. The sender's domain, `tirelessinvest.com`, is verified in Resend through its
-   DKIM, `send` and `rsend` records in Cloudflare DNS (§4). Supabase then limits auth emails to 30 an hour,
-   adjustable under **Authentication → Rate Limits**.
+   DKIM, `send` and `rsend` records in Cloudflare DNS (§4). Supabase then limits auth emails to
+   30 an hour, adjustable under **Authentication → Rate Limits**.
 4. Under **Connect**, copy the **Session pooler** connection string for `DATABASE_URL`.
 5. Under **Authentication → Sign In / Providers**, turn off **Allow new users to sign up**.
    Accounts are invite-only ([PRD Q2](PRD.md#11-product-decisions)): invite people from
