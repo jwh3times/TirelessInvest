@@ -18,6 +18,14 @@ version with no section of its own (0.7.4, 0.7.5 and 0.7.10): its changes are in
 
 No unreleased changes.
 
+## [0.9.13] - 2026-12-08
+
+### Changed
+
+- `docs/agents/merging.md` now says that a `BLOCKED` merge state right after a branch update can
+  be stale, with every check green, so `/land` reads the PR once more before treating it as
+  blocked, as on #233 and #234.
+
 ## [0.9.12] - 2026-12-08
 
 ### Changed
