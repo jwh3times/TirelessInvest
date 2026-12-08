@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Status** | In production since 2026-11-11: web at https://tirelessinvest.com, API at https://api.tirelessinvest.com. Supabase on the Free plan, moving to Pro before the first invitation or paper portfolio (#207), Resend as the Auth SMTP provider, Alpaca Basic market data. |
-| **Last updated** | 2026-12-04 |
+| **Last updated** | 2026-12-08 |
 | **Companion doc** | [PRD.md](PRD.md) |
 
 This document covers how TirelessInvest is hosted: what runs where, why it was chosen, how to
@@ -129,14 +129,15 @@ Phase 4 needs no new vendor. Its limit is history: it only goes back to about 20
 
 ## 4. Domains and DNS
 
-The domain `tirelessinvest.com` is registered. Proposed layout:
+The domain `tirelessinvest.com` is registered, with its DNS on Cloudflare. The app's records, all
+live:
 
 | Host | Points to | Cloudflare proxy |
 |---|---|---|
 | `tirelessinvest.com` | Cloudflare Pages project (custom domain) | Proxied (automatic for Pages) |
 | `www.tirelessinvest.com` | Redirect (301) to `tirelessinvest.com` | Proxied |
 | `api.tirelessinvest.com` | CNAME to the target Railway gives you, plus Railway's TXT verification record | Proxied (orange cloud) |
-| `resend._domainkey.tirelessinvest.com`, `send.tirelessinvest.com` | Resend's DKIM TXT record and its `send` CNAME, which verify the auth email sender (§10 step 2.3) | DNS only |
+| `resend._domainkey.tirelessinvest.com`, `send.tirelessinvest.com`, `rsend.tirelessinvest.com` | Resend's records, which verify the auth email sender (§10 step 2.3): the DKIM TXT record, and the `send` and `rsend` CNAMEs (to `send.forge.rmta.net` and `rsend.forge.rmta.net`) that Resend lists for SPF, under sending | DNS only |
 
 **Cloudflare SSL/TLS mode must be "Full", not "Full (Strict)".** Railway's documentation says
 Strict breaks with Railway behind Cloudflare's proxy (error 526 during certificate renewal).
@@ -512,8 +513,8 @@ recognize aren't registered, so a typo isn't synced forever.
    Production uses Resend: host, port, username and sender are the `SMTP_*` fields of the
    1Password item `TirelessInvest production`, and the password is its `RESEND_API_KEY`, a
    sending-only key. The sender's domain, `tirelessinvest.com`, is verified in Resend through its
-   DKIM and `send` records in Cloudflare DNS. Supabase then limits auth emails to 30 an hour,
-   adjustable under **Authentication → Rate Limits**.
+   DKIM, `send` and `rsend` records in Cloudflare DNS (§4). Supabase then limits auth emails to
+   30 an hour, adjustable under **Authentication → Rate Limits**.
 4. Under **Connect**, copy the **Session pooler** connection string for `DATABASE_URL`.
 5. Under **Authentication → Sign In / Providers**, turn off **Allow new users to sign up**.
    Accounts are invite-only ([PRD Q2](PRD.md#11-product-decisions)): invite people from
