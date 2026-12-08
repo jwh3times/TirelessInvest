@@ -202,7 +202,7 @@ other branches' workflows can't read its secrets.
 | Name | Kind | Notes |
 |---|---|---|
 | `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `VITE_API_URL` | Environment variables | The web build values (§5.2) |
-| `OP_SERVICE_ACCOUNT_TOKEN` | Environment secret | A 1Password service account token that can read the vault `TirelessInvest CI` |
+| `OP_SERVICE_ACCOUNT_TOKEN` | Environment secret | The token of the 1Password service account `TirelessInvest`, which can only read the vault `TirelessInvest` |
 
 The job loads the Cloudflare credentials from 1Password at run time, from the item
 `Cloudflare Pages deploy` in that vault: `credential` becomes `CLOUDFLARE_API_TOKEN` (an API token
@@ -548,9 +548,13 @@ recognize aren't registered, so a typo isn't synced forever.
 
 ### Step 5: GitHub and 1Password
 
-1. In 1Password, store the token and the Cloudflare account ID in the vault `TirelessInvest CI`,
-   item `Cloudflare Pages deploy`, fields `credential` and `account id` (§5.3). Create a service
-   account that can read only that vault.
+1. In 1Password, store the token and the Cloudflare account ID in the vault `TirelessInvest`,
+   item `Cloudflare Pages deploy`, fields `credential` and `account id` (§5.3). Create the service
+   account `TirelessInvest`, which can only read that vault, and save its token in 1Password
+   (item `Service Account Auth Token: TirelessInvest` in the owner's `dev` vault). Each repository
+   has its own service accounts; a `TirelessInvest_write` account exists for scripts that must
+   write a secret and is never a standing variable. 1Password can't change a service account's vaults after
+   creation, so a change of vault means a new service account and a new token.
 2. In the GitHub repo, create the environment `production` with deployment branches limited to
    `main`. Add the service account token as its secret `OP_SERVICE_ACCOUNT_TOKEN`, and the web
    build values (§5.2) as its variables.

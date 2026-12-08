@@ -219,8 +219,8 @@ jobs:
           export-env: true
         env:
           OP_SERVICE_ACCOUNT_TOKEN: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}
-          CLOUDFLARE_API_TOKEN: op://TirelessInvest CI/Cloudflare Pages deploy/credential
-          CLOUDFLARE_ACCOUNT_ID: op://TirelessInvest CI/Cloudflare Pages deploy/account id
+          CLOUDFLARE_API_TOKEN: op://TirelessInvest/Cloudflare Pages deploy/credential
+          CLOUDFLARE_ACCOUNT_ID: op://TirelessInvest/Cloudflare Pages deploy/account id
 
       - name: Deploy to Cloudflare Pages
         env:
