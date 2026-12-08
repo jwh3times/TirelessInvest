@@ -25,6 +25,11 @@ and `open-pr.md`; this file holds the steps around a merge and what has gone wro
   one per `/language:…` category). Wait for it; don't push. On #153,
   `Analyze (javascript-typescript)` ran three minutes past the other checks, and the PR turned
   `CLEAN` on its own when it finished.
+- **`BLOCKED` right after a catch-up can be stale.** After `gh pr update-branch`, the first
+  `land.mjs pr --expect-head <new head> --wait 300` can return `blocked` (not `timedOut`) with every
+  check green, nothing missing, no alert, all three languages' analyses registered on the new head
+  and no review thread. Read the PR once more before treating it as a block: on #233 and #234
+  (2026-12-08) the next read, seconds later, was `ready` and `CLEAN`.
 - **`BLOCKED` with every check green and no CodeQL cause can be an unresolved review thread.** The
   ruleset requires every review thread resolved before a merge. A CodeQL alert's comment on a line
   opens one (#109 had two, `Inefficient regular expression`, resolved before it merged), and so
