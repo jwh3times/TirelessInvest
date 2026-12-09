@@ -67,6 +67,17 @@ describe("unpositionedScrollers", () => {
       .toThrow(/nested rule in "\.a"/);
   });
 
+  it("refuses a rule holding a nested at-rule, and names the rule, not its declarations", () => {
+    expect(() => unpositionedScrollers(".a {\n  @media (max-width: 759px) { .b { color: red; } }\n}"))
+      .toThrow(/nested rule in "\.a"/);
+    expect(() => unpositionedScrollers(".a { overflow-x: auto; @media (width < 1px) { .b { } } }"))
+      .toThrow(/nested rule in "\.a"$/);
+  });
+
+  it("refuses a stray closing brace", () => {
+    expect(() => unpositionedScrollers(".a { overflow-x: auto; } }")).toThrow(/unbalanced braces/);
+  });
+
   it("names a selector list once, with its whitespace collapsed", () => {
     expect(unpositionedScrollers(".a,\n  .b   .c { overflow-x: auto; }")).toEqual([".a, .b .c"]);
   });

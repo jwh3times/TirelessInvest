@@ -7,8 +7,6 @@
 
 const OVERFLOW = new Set(["overflow", "overflow-x", "overflow-y"]);
 const SCROLLS = new Set(["auto", "scroll"]);
-/** A block holding no other block: a rule's declarations, with the selector before it. */
-const INNERMOST = /([^{}]*)\{([^{}]*)\}/g;
 
 /**
  * The selectors of the rules in `css` that make a scroll container without positioning it.
@@ -17,13 +15,11 @@ const INNERMOST = /([^{}]*)\{([^{}]*)\}/g;
  * `scroll` among its values: either axis will do, since `overflow-y: auto` turns a visible
  * `overflow-x` into `auto` too. It positions its box when its last `position` isn't `static`.
  * Each rule is read on its own, so a scroller positioned only by another rule is still named.
- * Throws on a nested rule (native CSS nesting), whose parent's declarations it can't read.
+ * Throws on a nested rule (native CSS nesting), whose declarations this can't read reliably.
  */
 export function unpositionedScrollers(css: string): string[] {
-  const source = css.replace(/\/\*[\s\S]*?\*\//g, "");
-  refuseNesting(source);
   const unpositioned: string[] = [];
-  for (const [, selector, body] of source.matchAll(INNERMOST)) {
+  for (const { selector, body } of rules(css)) {
     let scrolls = false;
     let position = "static";
     for (const declaration of body.split(";")) {
@@ -34,20 +30,33 @@ export function unpositionedScrollers(css: string): string[] {
       if (OVERFLOW.has(property) && values.some((v) => SCROLLS.has(v))) scrolls = true;
       if (property === "position") position = values[0];
     }
-    if (scrolls && position === "static") unpositioned.push(selector.trim().replace(/\s+/g, " "));
+    if (scrolls && position === "static") unpositioned.push(selector);
   }
   return unpositioned;
 }
 
-/** Peels rules off from the inside out: every block left holding others must be an at-rule. */
-function refuseNesting(source: string) {
-  let rest = source.replace(INNERMOST, "");
-  while (rest.includes("{")) {
-    for (const [, prelude] of rest.matchAll(INNERMOST)) {
-      if (!prelude.trim().startsWith("@")) {
-        throw new Error(`nested rule in "${prelude.trim().replace(/\s+/g, " ")}"`);
-      }
+/** Each style rule's selector (whitespace collapsed) and declarations, at-rules looked inside. */
+function rules(css: string): { selector: string; body: string }[] {
+  const source = css.replace(/\/\*[\s\S]*?\*\//g, "");
+  const found: { selector: string; body: string }[] = [];
+  const open: { prelude: string; bodyStart: number }[] = [];
+  let preludeStart = 0;
+  for (let i = 0; i < source.length; i++) {
+    const c = source[i];
+    if (c === ";") {
+      preludeStart = i + 1;
+    } else if (c === "{") {
+      const parent = open.at(-1);
+      if (parent && !parent.prelude.startsWith("@")) throw new Error(`nested rule in "${parent.prelude}"`);
+      const prelude = source.slice(preludeStart, i).trim().replace(/\s+/g, " ");
+      open.push({ prelude, bodyStart: i + 1 });
+      preludeStart = i + 1;
+    } else if (c === "}") {
+      const block = open.pop();
+      if (!block) throw new Error("unbalanced braces");
+      if (!block.prelude.startsWith("@")) found.push({ selector: block.prelude, body: source.slice(block.bodyStart, i) });
+      preludeStart = i + 1;
     }
-    rest = rest.replace(INNERMOST, "");
   }
+  return found;
 }
