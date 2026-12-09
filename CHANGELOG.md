@@ -18,6 +18,16 @@ version with no section of its own (0.7.4, 0.7.5 and 0.7.10): its changes are in
 
 No unreleased changes.
 
+## [0.9.17] - 2026-12-08
+
+### Changed
+
+- `docs/INFRASTRUCTURE.md` §8.2 and `docs/agents/merging.md` now say Railway can deploy the release
+  stamp commit on one service or both, as it did on both on v0.9.15, for a cause #97 closed without
+  finding; `merging.md` points to §8.2 for the cases rather than repeating them.
+- `docs/agents/test-proof.md` names the manual run at 390px and 1024px in both themes, kept by
+  #205, beside the build as the check for pages and components.
+
 ## [0.9.16] - 2026-12-08
 
 ### Changed
