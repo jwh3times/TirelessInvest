@@ -16,7 +16,7 @@
 - `api/`: `uv run ruff format --check .`, only when `api/` changed, fixed by `uv run ruff format .`.
 - `api/`: `uv run pytest -q`, only when `api/` changed (the database tests skip without
   `TEST_DATABASE_URL`: [local-runs.md](local-runs.md#tests)).
-- `web/`: `pnpm test`, only when `web/` changed (Vitest, the logic modules' tests).
+- `web/`: `pnpm test`, only when `web/` changed (Vitest: the logic modules' tests and the stylesheet check).
 - `web/`: `pnpm build`, only when `web/` changed (`tsc -b` and the Vite build).
 
 CI runs every repo-root entry above in its `agents` job on every run, the script tests included,

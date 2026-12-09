@@ -10,7 +10,7 @@ product requirements and the hosting runbook.
 ```bash
 cd api && uv sync && uv run pytest       # API tests (database ones need TEST_DATABASE_URL)
 cd api && uv run ruff check . && uv run ruff format --check .   # API lint and format
-cd web && pnpm install && pnpm test     # web logic tests (Vitest)
+cd web && pnpm install && pnpm test     # web tests (Vitest)
 cd web && pnpm build                     # web build
 pnpm install && pnpm exec supabase start # local Supabase, with the CLI pinned in package.json
 node scripts/sync-agents.mjs --check     # agent config is in sync
