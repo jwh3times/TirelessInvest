@@ -34,7 +34,9 @@ a development machine are in `docs/agents/local-runs.md`.
   titles with ` > `), or `-t "<it>"` alone, which matches as a substring. Count: the closing `Tests`
   line. A `-t` that matches nothing still exits 0, with every test `skipped` and no `passed`; read
   that as `zero-match`. Worktree: link `web/node_modules`. Pages and components have no tests,
-  and the stylesheet only that one; their check is the `pnpm build` typecheck and bundle.
+  and the stylesheet only that one; their check is the `pnpm build` typecheck and bundle, and a
+  manual run of the app at 390px and 1024px, in both themes (#205 kept that over a browser test
+  runner).
 
 ## Guide
 

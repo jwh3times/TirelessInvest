@@ -339,12 +339,12 @@ after a release `/health` normally reports the merge commit. A merge that change
 such as an edit to `changelog.d/README.md` alone, is skipped the same way, so its `web` job fails
 (§11).
 
-Railway can still deploy the stamp commit on a push with the watch paths intact, on one service and
-not the other (`api` on `v0.8.4`, `price-sync` on `v0.8.3`), for a reason not yet confirmed (#97).
-Such a deploy supersedes the merge's. Both of these succeeded, and one that succeeds is harmless: it
-builds the merge's code, its pre-deploy step applies the same migrations, and the `web` job accepts
-a commit that contains the merge. One that fails is the `v0.7.14` stall again.
-`docs/agents/merging.md` ("After the merge") says how to tell it from lost watch paths.
+Railway can still deploy the stamp commit on a push with the watch paths intact, on one service or
+both (`api` on `v0.8.4`, `price-sync` on `v0.8.3`, both on `v0.9.15`), for a reason not found:
+#97 closed without one. Such a deploy supersedes the merge's. All of these succeeded, and one that
+succeeds is harmless: it builds the merge's code, its pre-deploy step applies the same migrations,
+and the `web` job accepts a commit that contains the merge. One that fails is the `v0.7.14` stall
+again. `docs/agents/merging.md` ("After the merge") says how to tell it from lost watch paths.
 
 Watch paths filter only push-triggered deploys. A deploy started by hand in Railway (**Deploy
 Latest Commit**, or applying a service setting change) builds `main`'s tip whatever they say, and
