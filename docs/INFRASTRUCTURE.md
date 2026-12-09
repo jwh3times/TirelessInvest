@@ -551,10 +551,13 @@ recognize aren't registered, so a typo isn't synced forever.
 1. In 1Password, store the token and the Cloudflare account ID in the vault `TirelessInvest`,
    item `Cloudflare Pages deploy`, fields `credential` and `account id` (§5.3). Create the service
    account `TirelessInvest`, which can only read that vault, and save its token in 1Password
-   (item `Service Account Auth Token: TirelessInvest` in the owner's `dev` vault). Each repository
-   has its own service accounts; a `TirelessInvest_write` account exists for scripts that must
-   write a secret and is never a standing variable. 1Password can't change a service account's vaults after
-   creation, so a change of vault means a new service account and a new token.
+   (item `Service Account Auth Token: TirelessInvest` in the owner's `dev` vault). That account
+   is CI's alone. Agents on a development machine, whatever the harness, use the owner's shared
+   read-only service account `ai_read` (its token is item `ai_read` in the `dev` vault), set as
+   the Windows user-level `OP_SERVICE_ACCOUNT_TOKEN`; no repository file holds a token. A script
+   that must write a secret runs `op` as the owner instead. 1Password can't change a service
+   account's vaults after creation, so a change of vault means a new service account and a new
+   token.
 2. In the GitHub repo, create the environment `production` with deployment branches limited to
    `main`. Add the service account token as its secret `OP_SERVICE_ACCOUNT_TOKEN`, and the web
    build values (§5.2) as its variables.
