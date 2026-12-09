@@ -58,5 +58,6 @@ function rules(css: string): { selector: string; body: string }[] {
       preludeStart = i + 1;
     }
   }
+  if (open.length > 0) throw new Error("unbalanced braces");
   return found;
 }

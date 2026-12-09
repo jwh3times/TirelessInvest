@@ -45,11 +45,15 @@ describe("unpositionedScrollers", () => {
     const css = `
       /* .commented { overflow-x: auto; } */
       @media (max-width: 759px) {
-        .search { max-width: none; }
         .filter-row { flex-wrap: nowrap; overflow-x: auto; }
+        .search { max-width: none; }
       }
       .after { overflow-x: auto; /* no position here */ }`;
     expect(unpositionedScrollers(css)).toEqual([".filter-row", ".after"]);
+  });
+
+  it("reads a rule that follows an at-statement", () => {
+    expect(unpositionedScrollers('@import "x.css";\n.a { overflow-x: auto; }')).toEqual([".a"]);
   });
 
   it("reads properties and values in any case, as CSS does", () => {
@@ -74,8 +78,9 @@ describe("unpositionedScrollers", () => {
       .toThrow(/nested rule in "\.a"$/);
   });
 
-  it("refuses a stray closing brace", () => {
+  it("refuses a stray closing brace, and a block left open", () => {
     expect(() => unpositionedScrollers(".a { overflow-x: auto; } }")).toThrow(/unbalanced braces/);
+    expect(() => unpositionedScrollers(".a { overflow-x: auto;")).toThrow(/unbalanced braces/);
   });
 
   it("names a selector list once, with its whitespace collapsed", () => {
