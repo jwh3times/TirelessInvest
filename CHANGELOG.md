@@ -18,6 +18,12 @@ version with no section of its own (0.7.4, 0.7.5 and 0.7.10): its changes are in
 
 No unreleased changes.
 
+## [0.9.22] - 2026-12-11
+
+### Changed
+
+- build(deps): Bump `httpx2` from `2.18.0` to `2.18.1` in `/api` in the python-minor-and-patch group (#249)
+
 ## [0.9.21] - 2026-12-11
 
 ### Changed
