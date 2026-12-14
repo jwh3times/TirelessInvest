@@ -18,6 +18,12 @@ version with no section of its own (0.7.4, 0.7.5 and 0.7.10): its changes are in
 
 No unreleased changes.
 
+## [0.9.27] - 2026-12-14
+
+### Changed
+
+- build(deps): Bump the `python-minor-and-patch` group in `/api` with 2 updates (#254)
+
 ## [0.9.26] - 2026-12-13
 
 ### Changed
