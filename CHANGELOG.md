@@ -18,6 +18,12 @@ version with no section of its own (0.7.4, 0.7.5 and 0.7.10): its changes are in
 
 No unreleased changes.
 
+## [0.9.30] - 2026-12-15
+
+### Changed
+
+- build(deps): Bump `fastapi` from `0.167.0` to `0.168.0` in `/api` in the python-minor-and-patch group (#257)
+
 ## [0.9.29] - 2026-12-15
 
 ### Changed
