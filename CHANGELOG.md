@@ -18,6 +18,12 @@ version with no section of its own (0.7.4, 0.7.5 and 0.7.10): its changes are in
 
 No unreleased changes.
 
+## [0.9.32] - 2026-12-18
+
+### Changed
+
+- build(deps): Bump `vite` from `8.4.2` to `8.4.3` in `/web` in the npm-minor-and-patch group (#259)
+
 ## [0.9.31] - 2026-12-15
 
 ### Changed
