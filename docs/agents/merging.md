@@ -120,6 +120,22 @@ Remedy, applied once: wait about ten minutes, then `gh run rerun <run id> --fail
 only the `web` job (nothing depends on it); on `v0.8.4` that deployed the web app. A second failure,
 or a failure that does not match all three, stops `/land`: report it.
 
+**A release App private key GitHub no longer accepts is a known red**, met after the merge in the
+`Release` run's `tag` job. It is identified by both of these:
+
+- the `tag` job (**Stamp the changelog and tag**) failed at its first step, **Create release App
+  token** (`actions/create-github-app-token`);
+- the step's log shows `A JSON web token could not be decoded`, from a `401` on
+  `GET /repos/jwh3times/TirelessInvest/installation`, as on the merges of #261, #262 and #263
+  (2026-12-20 and 2026-12-21) with `release.yml` unchanged since the last good release. Why the
+  earlier key stopped working is not known.
+
+Remedy, which needs the owner, so `/land` stops and reports it: generate a new private key for the
+release App and set it as the `production` environment secret `RELEASE_APP_PRIVATE_KEY`
+(`docs/INFRASTRUCTURE.md` §11). Then re-run only the newest merge's `Release` run,
+`gh run rerun <run id> --failed`: its stamp releases every untagged merge, and its `web` job deploys
+the web app. On those three merges one stamp commit tagged v0.9.34, v0.9.35 and v0.9.36.
+
 **Check a migration reached production through Railway's logs**, not by querying the production
 database. With the Railway MCP read tools: find the project and its `api` service, then read that
 service's logs from just before the release workflow ran, filtered on `migration`. The pre-deploy
