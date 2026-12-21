@@ -18,6 +18,46 @@ version with no section of its own (0.7.4, 0.7.5 and 0.7.10): its changes are in
 
 No unreleased changes.
 
+## [0.9.39] - 2026-12-21
+
+### Changed
+
+- `docs/agents/merging.md` records a release App private key that GitHub no longer accepts as a
+  known red: the `Release` run's `tag` job fails at **Create release App token** with
+  `A JSON web token could not be decoded`. The owner sets a new private key as the `production`
+  environment secret `RELEASE_APP_PRIVATE_KEY`, then only the newest merge's `Release` run is
+  re-run, and its stamp releases every untagged merge. `docs/INFRASTRUCTURE.md` §11 points to it.
+
+## [0.9.38] - 2026-12-21
+
+### Changed
+
+- build(deps): Bump `supabase` from `3.6.0` to `3.7.0` (#265)
+
+## [0.9.37] - 2026-12-21
+
+### Changed
+
+- build(deps): Bump the `python-minor-and-patch` group in `/api` with 2 updates (#264)
+
+## [0.9.36] - 2026-12-21
+
+### Changed
+
+- build(deps): Bump the `npm-minor-and-patch` group in `/web` with 5 updates (#263)
+
+## [0.9.35] - 2026-12-21
+
+### Changed
+
+- Take the latest shared skills and scripts from `jwh3times/skills` (#262)
+
+## [0.9.34] - 2026-12-20
+
+### Changed
+
+- build(deps): Bump `@types/react` from `19.3.3` to `19.3.4` in `/web` in the npm-minor-and-patch group (#261)
+
 ## [0.9.33] - 2026-12-18
 
 ### Changed
