@@ -18,6 +18,30 @@ version with no section of its own (0.7.4, 0.7.5 and 0.7.10): its changes are in
 
 No unreleased changes.
 
+## [0.9.37] - 2026-12-21
+
+### Changed
+
+- build(deps): Bump the `python-minor-and-patch` group in `/api` with 2 updates (#264)
+
+## [0.9.36] - 2026-12-21
+
+### Changed
+
+- build(deps): Bump the `npm-minor-and-patch` group in `/web` with 5 updates (#263)
+
+## [0.9.35] - 2026-12-21
+
+### Changed
+
+- Take the latest shared skills and scripts from `jwh3times/skills` (#262)
+
+## [0.9.34] - 2026-12-20
+
+### Changed
+
+- build(deps): Bump `@types/react` from `19.3.3` to `19.3.4` in `/web` in the npm-minor-and-patch group (#261)
+
 ## [0.9.33] - 2026-12-18
 
 ### Changed
