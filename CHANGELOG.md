@@ -18,6 +18,12 @@ version with no section of its own (0.7.4, 0.7.5 and 0.7.10): its changes are in
 
 No unreleased changes.
 
+## [0.9.41] - 2026-12-22
+
+### Changed
+
+- build(deps): Bump `@tanstack/react-query` from `5.108.8` to `5.108.9` in `/web` in the npm-minor-and-patch group (#268)
+
 ## [0.9.40] - 2026-12-21
 
 ### Changed
