@@ -18,8 +18,8 @@ makes new figures no longer comparable with saved ones."""
 MIN_VOLATILITY = 1e-3
 """Yearly volatility of the return above T-bills under which there is no risk to judge, only
 rounding: cash earns exactly the T-bill rate, but compounding it, or saving it to the cent, leaves
-dust that would otherwise divide into a meaningless Sharpe. Cents make at most 0.0005 of it, on
-the smallest starting cash ($100); the steadiest real holding, a T-bill fund, has about 0.0022."""
+dust that would otherwise divide into a meaningless Sharpe. Cents make up to 0.0008 of it on the
+smallest starting cash ($100); the steadiest real holding, a T-bill fund, has about 0.0022."""
 
 
 def _finite(x: float) -> float | None:

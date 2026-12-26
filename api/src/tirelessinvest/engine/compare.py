@@ -60,7 +60,7 @@ def compare_series(runs: list[SavedSeries], tbill_yields: TbillYields) -> dict[s
     T-bill yields known over those dates, which every figure is measured against.
 
     The benchmark series is the first run's: every run is measured against the same one, so the
-    benchmark's figures are the same in each run's verdict.
+    benchmark's figures are the same in each run's verdict. Put a run with today's scoring first.
     """
     frames = [run.frame().dropna() for run in runs]
     shared = frames[0].index

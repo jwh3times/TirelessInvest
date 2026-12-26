@@ -2,7 +2,7 @@
 // The runs live in the URL (`/compare?ids=…`, compareUrl.ts), so a comparison survives a reload
 // and can be bookmarked. Ranked runs come first, by Sharpe edge; biased runs, then runs with old
 // scoring, are labelled and come last, as the API orders them.
-import { useQuery } from "@tanstack/react-query";
+import { useQueries, useQuery } from "@tanstack/react-query";
 import { type ReactNode, useMemo } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { BENCHMARK_STYLE, ComparePanel, LineKey, RUN_STYLES } from "../components/CompareCharts";
@@ -191,41 +191,53 @@ function NoSharedDates({ runs, names }: { runs: ComparedRun[]; names: string[] }
           </li>
         ))}
       </ul>
+      <OldScoringNote runs={runs} />
     </section>
   );
 }
 
-/** A chip for a run the page has no comparison for (one run alone, or a comparison the API
- *  refused), named from the run itself; a run that is gone says so, and its × removes it. */
-function RunIdChip({ id, index, catalog, onRemove }: {
-  id: string;
-  index: number;
-  catalog: Catalog | undefined;
-  onRemove: () => void;
-}) {
-  const run = useQuery({
-    queryKey: ["backtests", id],
-    queryFn: () => api<BacktestRecord>(`/backtests/${id}`),
-    retry: false,
+/** A run's labels beside its name, from the run itself: it carries no flag for a biased
+ *  universe, so that comes from the catalogue. */
+function recordLabels(run: BacktestRecord, catalog: Catalog | undefined): string | null {
+  const { preset, symbols } = run.report.config.universe;
+  const universe = catalog?.universes.find((u) => u.key === preset);
+  return noteLabels({
+    biased: universe?.survivorship_biased ?? false,
+    custom: !!symbols,
+    old_scoring: run.old_scoring,
   });
-  const name = run.data
-    ? run.data.name || strategyName(run.data.report.config.strategy, catalog)
-    : `Run ${index + 1}`;
-  const note = run.error ? (run.error instanceof ApiError && run.error.status === 404 ? "Not found" : "Couldn't load") : null;
-  return <Chip name={name} index={index} note={note} onRemove={onRemove} />;
 }
 
+/** Chips for runs the page has no comparison for (one run alone, or a comparison the API
+ *  refused), named from the runs themselves; a run that is gone says so, and its × removes it. */
 function RunIdChips({ ids, catalog, onRemove }: {
   ids: string[];
   catalog: Catalog | undefined;
   onRemove: (id: string) => void;
 }) {
+  const runs = useQueries({
+    queries: ids.map((id) => ({
+      queryKey: ["backtests", id],
+      queryFn: () => api<BacktestRecord>(`/backtests/${id}`),
+      retry: false,
+    })),
+  });
   return (
-    <ul className="pills" aria-label="Runs compared">
-      {ids.map((id, i) => (
-        <RunIdChip key={id} id={id} index={i} catalog={catalog} onRemove={() => onRemove(id)} />
-      ))}
-    </ul>
+    <>
+      <ul className="pills" aria-label="Runs compared">
+        {runs.map(({ data, error }, i) => {
+          const name = data
+            ? data.name || strategyName(data.report.config.strategy, catalog)
+            : `Run ${i + 1}`;
+          const gone = error instanceof ApiError && error.status === 404;
+          const note = error ? (gone ? "Not found" : "Couldn't load") : data && recordLabels(data, catalog);
+          return (
+            <Chip key={ids[i]} name={name} index={i} note={note} onRemove={() => onRemove(ids[i])} />
+          );
+        })}
+      </ul>
+      <OldScoringNote runs={runs.flatMap((r) => r.data ?? [])} />
+    </>
   );
 }
 

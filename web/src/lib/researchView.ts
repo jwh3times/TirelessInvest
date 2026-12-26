@@ -48,12 +48,13 @@ export function strategyRecord(figures: StrategyFigures | undefined): StrategyRe
   const ranked = figures?.ranked ?? 0;
   const old = figures?.old_scoring ?? 0;
   const [has, are] = old === 1 ? ["has", "it isn't"] : ["have", "they aren't"];
+  const which = figures?.runs === 1 ? "Your one run" : `${old} of ${figures?.runs} runs`;
   return {
     runs: String(figures?.runs ?? 0),
     best: best == null ? "–" : signedNum(best),
     beat: ranked ? `${figures!.beat_benchmark} / ${ranked}` : "–",
     tone: best == null ? "neutral" : best > 0 ? "better" : "worse",
-    oldScoring: old ? `${old} of ${figures!.runs} runs ${has} old scoring, so ${are} ranked.` : null,
+    oldScoring: old ? `${which} ${has} old scoring, so ${are} ranked.` : null,
   };
 }
 

@@ -228,7 +228,7 @@ def known_tbill_returns(dates: pd.DatetimeIndex, tbill_yields: TbillYields) -> p
     yields = tbill_yields(first.date(), dates[-1].date())
     if yields.empty or yields.index[0] > first:
         raise BacktestError(
-            f"no T-bill rate is known for {first.date()}, so what cash earned can't be worked out"
+            f"no T-bill rate is known for {first.date()}, so there is nothing to score against"
         )
     return tbill_returns(yields, dates)
 

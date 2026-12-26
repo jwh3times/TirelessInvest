@@ -14,6 +14,8 @@ export interface PaletteRun {
   /** `YYYY-MM-DD`. */
   startDate: string;
   endDate: string;
+  /** Why the run is never ranked (runLabel.ts), or null. */
+  labels: string | null;
 }
 
 export interface PaletteContext {
@@ -49,10 +51,11 @@ const PAGES: Page[] = [
 ];
 
 /** A run's second line, which tells runs of one name apart: its strategy (unless that is already
- *  its name), its universe and its years. */
+ *  its name), its universe, its years and why it is never ranked. */
 function runDetail(r: PaletteRun): string {
   const years = `${r.startDate.slice(0, 4)}–${r.endDate.slice(0, 4)}`;
-  return [r.name ? r.strategyLabel : null, r.universeLabel, years].filter(Boolean).join(" · ");
+  return [r.name ? r.strategyLabel : null, r.universeLabel, years, r.labels]
+    .filter(Boolean).join(" · ");
 }
 
 /** How well `label` matches `typed` (lowercased, trimmed): 0 exact, 1 prefix, 2 inside; null if

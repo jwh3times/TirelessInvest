@@ -394,7 +394,7 @@ function HistoryCard({ run, names, busy, selected, onToggle, onDelete, onCompare
   const name = runName(run, names);
   const { customLabel } = labelRun(run);
   const meta = [names.strategy(run.strategy), customLabel ?? names.universe(run),
-    `risk ${run.legacy_risk_level ?? run.risk_level}`];
+    `risk ${run.legacy_risk_level != null ? names.risk(run) : run.risk_level}`];
   return (
     <article className={`history-card card${selected ? " selected" : ""}`}>
       {selected && (

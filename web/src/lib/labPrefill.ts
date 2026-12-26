@@ -29,7 +29,7 @@ export interface LabForm {
   cash: string;
   riskLevel: number;
   /** A past run's explicit risk settings that no dial level matches, such as the old 1–5 dial's,
-   *  kept so it reruns unchanged. Moving the dial lets them go. */
+   *  kept so it reruns at the same risk. Moving the dial lets them go. */
   pinnedRisk: { settings: RiskSettings; legacyLevel: number | null } | null;
   rebalance: Rebalance;
   feeBps: string;

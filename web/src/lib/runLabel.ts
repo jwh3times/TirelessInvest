@@ -26,13 +26,15 @@ export const OLD_SCORING_HINT =
 /** The hint on its own line, under a list with such a run in it. */
 export const OLD_SCORING_NOTE = `Old scoring: ${OLD_SCORING_HINT[0].toLowerCase()}${OLD_SCORING_HINT.slice(1)}`;
 
-const BADGE_TEXT: Record<BadgeKind, string> = {
+export const BADGE_TEXT: Record<BadgeKind, string> = {
   better: "Better risk-adjusted",
   worse: "Worse risk-adjusted",
   old_scoring: "Old scoring",
   biased: "Biased · not ranked",
   not_comparable: "Not comparable",
 };
+
+const CUSTOM_LABEL = "Custom universe";
 
 type Flags = Pick<Labelled, "biased" | "old_scoring">;
 
@@ -59,7 +61,7 @@ export function labelRun(run: Labelled): RunLabels {
   const kinds = neverRanked(run) ? unrankedKinds(run) : [verdictKind(run.verdict)];
   return {
     badges: kinds.map((kind) => ({ kind, text: BADGE_TEXT[kind] })),
-    customLabel: run.custom ? "Custom universe" : null,
+    customLabel: run.custom ? CUSTOM_LABEL : null,
   };
 }
 
@@ -67,7 +69,7 @@ export function labelRun(run: Labelled): RunLabels {
  *  that it ran on the user's own list. Null for a plain run. */
 export function noteLabels(run: Flags & { custom?: boolean }): string | null {
   const labels = unrankedKinds(run).map((kind) => BADGE_TEXT[kind]);
-  if (run.custom) labels.push("Custom universe");
+  if (run.custom) labels.push(CUSTOM_LABEL);
   return labels.length ? labels.join(" · ") : null;
 }
 

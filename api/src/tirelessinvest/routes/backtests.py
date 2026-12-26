@@ -126,6 +126,13 @@ BIASED_PRESETS = [u.key for u in UNIVERSES.values() if u.survivorship_biased]
 _BETTER_SQL = "(summary #>> '{verdict,better_risk_adjusted}')::boolean"
 # The one definition of each list flag: the filters test it and each item carries it.
 _OLD_SCORING_SQL = f"(summary ->> 'scoring') is distinct from '{SCORING}'"
+
+
+def _has_old_scoring(summary: dict) -> bool:
+    """`_OLD_SCORING_SQL`, for a row already read."""
+    return summary.get("scoring") != SCORING
+
+
 _BIASED_SQL = "coalesce(request #>> '{universe,preset}' = any(%(biased)s), false)"
 _CUSTOM_SQL = "coalesce(jsonb_typeof(request #> '{universe,symbols}') = 'array', false)"
 # Rows saved before the verdict existed derive one, which needs the benchmark's summary from the
@@ -259,8 +266,8 @@ MIN_COMPARED, MAX_COMPARED = 2, 4
 
 
 def _compare_order(run: dict) -> tuple:
-    """Ranked runs first, by Sharpe edge; then unranked ones; then biased runs, so that hindsight
-    can never put one first; and runs with old scoring always last."""
+    """Ranked runs first, by Sharpe edge; then those with no edge; then biased runs, so that
+    hindsight can never put one first; and runs with old scoring always last."""
     edge = run["sharpe_edge"]
     return (
         run["old_scoring"],
@@ -305,6 +312,8 @@ def compare_backtests(
     ordered = [_visible(by_id.get(backtest_id), user) for backtest_id in ids]
     if len({row["benchmark_symbol"] for row in ordered}) > 1:
         raise HTTPException(422, "these backtests use different benchmarks")
+    # The first run's benchmark measures them all, and in an old run's, cash earned nothing.
+    ordered.sort(key=lambda row: row["old_scoring"])
 
     saved = [
         SavedSeries(r["series"]["dates"], r["series"]["equity"], r["series"]["benchmark"])
@@ -423,7 +432,7 @@ def get_backtest(backtest_id: UUID, user: CurrentUser = Depends(current_user)) -
         "name": row["name"],
         "created_at": row["created_at"],
         "duration_ms": row["duration_ms"],
-        "old_scoring": row["summary"].get("scoring") != SCORING,
+        "old_scoring": _has_old_scoring(row["summary"]),
         "report": _with_derived_fields(row["report"]),
     }
 

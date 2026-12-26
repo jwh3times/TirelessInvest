@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 import shutil
+import statistics
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 
@@ -175,11 +176,13 @@ def save_series_run(
     benchmark: str = "SPY",
     start: str = "2020-01-02",
     old_scoring: bool = False,
+    spy: list[float] | None = None,
 ) -> str:
     """Save a backtest row holding only what Compare reads: its equity, from `start` on business
-    days, against a benchmark that climbs steadily with small swings. Return its ID."""
+    days, against `spy`, or else a benchmark that climbs steadily with small swings. Return its
+    ID."""
     dates = [d.date().isoformat() for d in pd.bdate_range(start, periods=len(equity))]
-    spy = [100.0 * (1.0003**i) * (1 + 0.004 * math.sin(i * 0.9)) for i in range(len(equity))]
+    spy = spy or [100.0 * (1.0003**i) * (1 + 0.004 * math.sin(i * 0.9)) for i in range(len(equity))]
     request = {**BACKTEST, "universe": universe, "benchmark": benchmark}
     report = {
         "config": {**request, "symbols": ["SPY", "TLT"], "rebalance": "monthly"},
@@ -892,6 +895,56 @@ def test_compare_lists_old_scoring_runs_last_measured_by_todays_rules(client, db
     returns = pd.Series(old_path).pct_change().dropna() - 0.03 / 252
     assert runs[2]["summary"]["sharpe"] == pytest.approx(returns.mean() / returns.std() * 252**0.5)
     assert runs[2]["sharpe_edge"] > max(runs[0]["sharpe_edge"], runs[1]["sharpe_edge"])
+
+
+@pytest.mark.parametrize("old_first", [True, False])
+def test_compare_takes_the_benchmark_from_a_run_with_todays_scoring(client, db, old_first):
+    """An old run's benchmark holds the cash that waited for its first fill at 0%, so a run that
+    is the benchmark would beat it."""
+    user_id, alice = make_user(db)
+    spy = wave(60, 0.0005, 0.01, 1.3)
+    old_spy = [spy[0], *(value * 0.999 for value in spy[1:])]
+    old = save_series_run(db, user_id, "Old", old_spy, spy=old_spy, old_scoring=True)
+    new = save_series_run(db, user_id, "New", spy, spy=spy)
+
+    body = compare(client, alice, *([old, new] if old_first else [new, old])).json()
+    assert body["runs"][0]["name"] == "New"
+    assert body["runs"][0]["sharpe_edge"] == 0
+    assert body["benchmark"]["growth"] == body["runs"][0]["growth"]
+
+
+def test_compare_measures_each_day_against_the_rate_known_the_day_before(client, db, yield_table):
+    from tirelessinvest.market.store import PostgresPriceStore
+    from tirelessinvest.routes.backtests import get_price_store
+
+    user_id, alice = make_user(db)
+    equity = wave(80, 0.001, 0.004, 1.3)
+    early = save_series_run(db, user_id, "Early", equity)
+    late = save_series_run(db, user_id, "Late", equity[:50], start="2020-02-03")
+    # The rate jumps from 1% to 12% inside the shared dates, which start on 3 February.
+    with db.cursor() as cur:
+        cur.executemany(
+            "insert into public.tbill_yields (date, annual_yield) values (%s, %s)",
+            [("2020-01-02", 0.01), ("2020-03-02", 0.12)],
+        )
+    overrides = client.app.dependency_overrides
+    overrides[get_price_store] = lambda: PostgresPriceStore(None, BACKFILL_FLOOR, None)
+    try:
+        body = compare(client, alice, early, late).json()
+    finally:
+        overrides.pop(get_price_store)
+
+    dates = body["dates"]
+    assert dates[0] == "2020-02-03"
+    saved = dict(zip(pd.bdate_range("2020-01-02", periods=80), equity, strict=True))
+    values = [saved[pd.Timestamp(d)] for d in dates]
+    excess = [
+        today / before - 1 - (0.12 if day_before >= "2020-03-02" else 0.01) / 252
+        for before, today, day_before in zip(values, values[1:], dates, strict=False)
+    ]
+    expected = statistics.mean(excess) / statistics.stdev(excess) * math.sqrt(252)
+    figures = {run["name"]: run["summary"] for run in body["runs"]}
+    assert figures["Early"]["sharpe"] == pytest.approx(expected, rel=1e-6)
 
 
 def test_compare_is_refused_when_no_t_bill_yield_is_known(client, db, yield_table):

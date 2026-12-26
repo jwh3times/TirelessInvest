@@ -487,7 +487,8 @@ hand in Healthchecks.io, outside the repository.
 
 **On-demand backfill:** when a backtest needs a symbol the database doesn't have, or doesn't have
 far enough back, the API fetches it from Alpaca during the request. Symbols Alpaca doesn't
-recognize aren't registered, so a typo isn't synced forever.
+recognize aren't registered, so a typo isn't synced forever. When a backtest or a comparison starts
+before the stored T-bill yields do, the API fetches those from the Treasury in the same way.
 
 ## 10. Setup runbook (first deployment)
 

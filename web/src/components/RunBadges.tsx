@@ -1,16 +1,27 @@
-import { labelRun, OLD_SCORING_HINT, OLD_SCORING_NOTE, type Labelled } from "../lib/runLabel";
+import {
+  BADGE_TEXT,
+  type BadgeKind,
+  type Labelled,
+  labelRun,
+  OLD_SCORING_HINT,
+  OLD_SCORING_NOTE,
+} from "../lib/runLabel";
+
+export function Badge({ kind }: { kind: BadgeKind }) {
+  return (
+    <span className={`verdict-badge ${kind}`}
+      title={kind === "old_scoring" ? OLD_SCORING_HINT : undefined}>
+      {BADGE_TEXT[kind]}
+    </span>
+  );
+}
 
 /** A saved run's badges, as every list shows them: its verdict, or each reason it is never
  *  ranked. */
 export function RunBadges({ run }: { run: Labelled }) {
   return (
     <span className="run-badges">
-      {labelRun(run).badges.map((b) => (
-        <span key={b.kind} className={`verdict-badge ${b.kind}`}
-          title={b.kind === "old_scoring" ? OLD_SCORING_HINT : undefined}>
-          {b.text}
-        </span>
-      ))}
+      {labelRun(run).badges.map((b) => <Badge key={b.kind} kind={b.kind} />)}
     </span>
   );
 }

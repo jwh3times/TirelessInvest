@@ -21,6 +21,7 @@ import {
   Segmented,
 } from "./Charts";
 import { WarningIcon } from "./icons";
+import { Badge } from "./RunBadges";
 import { useIsPhone } from "./useIsPhone";
 
 const TONE_CLASS: Record<Tone, string> = { better: "edge-up", worse: "edge-down", neutral: "sec" };
@@ -51,7 +52,7 @@ function Headline({ report, oldScoring }: { report: Report; oldScoring: boolean 
     <>
       <span className="run-badges">
         <VerdictPill report={report} />
-        {oldScoring && <span className="verdict-badge old_scoring">Old scoring</span>}
+        {oldScoring && <Badge kind="old_scoring" />}
       </span>
       {oldScoring && <p className="small sec old-scoring-note">{OLD_SCORING_HINT}</p>}
       <p className="verdict">

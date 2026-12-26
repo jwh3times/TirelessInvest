@@ -85,6 +85,9 @@ describe("a strategy's record from the summary", () => {
     expect(strategyRecord({ ...figures, ranked: 4, old_scoring: 1 }).oldScoring).toBe(
       "1 of 5 runs has old scoring, so it isn't ranked.",
     );
+    expect(strategyRecord({ ...figures, runs: 1, old_scoring: 1 }).oldScoring).toBe(
+      "Your one run has old scoring, so it isn't ranked.",
+    );
   });
 
   it("is zero runs for a strategy never run", () => {

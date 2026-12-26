@@ -131,8 +131,8 @@ with simply buying and holding an index fund under the same costs.
   adds survivorship-biased runs after the leaderboard's, unnumbered and labelled "Biased · not
   ranked", then runs with old scoring, labelled "Old scoring", and shows the biased universes'
   edges on the map; none is ever coloured as a win or a loss. A map cell says how many of its runs
-  have old scoring, and its edge is the best of the rest. Below them sit the risk dial's volatility target by level with the default level marked
-  (table view available), the newest runs with their verdicts, and the road to paper trading for
+  have old scoring, and its edge is the best of the rest. Below them sit the risk dial's
+  volatility target by level with the default level marked (table view available), the newest runs with their verdicts, and the road to paper trading for
   the top-ranked run: beat SPY risk-adjusted, a holdout that agrees, the 2000–02 and 2008–09
   history gate, then Phase 2. A user with no runs sees a "Run your first backtest" panel beside the
   risk dial instead. On a phone it shows Top runs first, then the leaderboard, the map one
@@ -142,13 +142,13 @@ with simply buying and holding an index fund under the same costs.
   (`GET /catalog`, which also names the dial's default level, the one New backtest starts on), and
   the open tab is kept in the address (`?tab=universes`, `?tab=risk`). Each strategy card lists
   its parameters' defaults and the user's record with it: their runs, the best Sharpe edge and
-  how many ranked runs beat SPY, with how many of the runs have old scoring. A strategy the user can't run, because a flag keeps it from them
-  or they lack `backtest:run`, says "Not enabled for you"; the others link to New backtest with
+  how many ranked runs beat SPY, with how many of the runs have old scoring. A strategy the user
+  can't run, because a flag keeps it from them or they lack `backtest:run`, says "Not enabled for you"; the others link to New backtest with
   that strategy selected. The record comes from `GET /backtests/summary`, which reads all of the
   caller's own runs and [ranks](GLOSSARY.md) them by each run's own whole-period Sharpe edge (a
   holdout run's included), not Compare's shared dates. It also returns the survivorship-biased
-  runs and those with old scoring beside the ranking, a strategy-by-universe grid with custom lists in one column, the five
-  newest runs with their verdicts, the two top-ranked runs, and the top-ranked run's Sharpe edge
+  runs and those with old scoring beside the ranking, a strategy-by-universe grid with custom
+  lists in one column, the five newest runs with their verdicts, the two top-ranked runs, and the top-ranked run's Sharpe edge
   and holdout. Each universe card lists its symbols and, under them, those that start trading
   late, with their first trading days from the catalogue ("Starts later: XLRE (…), XLC (…)"): a
   first day more than a week after the universe's earliest, by New backtest's pre-run check rule,
@@ -166,8 +166,8 @@ with simply buying and holding an index fund under the same costs.
 - **How it works:** at `/how-it-works`, linked from the footer and, on a phone, from "How the
   simulation works" on the More page; it has no tab. A static page setting out the simulation's
   rules in plain words, with a contents row: decisions on closes filled at the next day's open,
-  costs and the smallest trade made, the benchmark and the risk-adjusted verdict, the data window
-  and its warnings, the risk dial (linking to Research's Risk dial tab) and the holdout. It follows
+  costs and the smallest trade made, the T-bill rate cash earns, the benchmark and the
+  risk-adjusted verdict, with what old scoring means, the data window and its warnings, the risk dial (linking to Research's Risk dial tab) and the holdout. It follows
   [PRD §6.4](docs/PRD.md#64-running-a-backtest) and [§6.7](docs/PRD.md#67-the-risk-dial-built),
   and being static it is kept in step with the engine by hand.
 - **Accounts and roles:** Supabase Auth, invite-only. The owner invites people from Supabase,
