@@ -132,12 +132,14 @@ def save_run(
     benchmark_sharpe: float = 0.6,
     holdout_years: int | None = None,
     holdout_sharpe: float | None = None,
+    old_scoring: bool = False,
     saved_before_verdicts: bool = False,
 ) -> str:
     """Save a backtest row holding only what History and the summary read, as the API stores
-    it, and return its ID. With `saved_before_verdicts`, the row has no verdict and the list
-    derives one from its report. With `holdout_years`, the report's holdout section has a Sharpe
-    of `holdout_sharpe` against the benchmark's whole-period one."""
+    it, and return its ID. With `old_scoring`, it was scored before cash earned the T-bill rate
+    (#275). With `saved_before_verdicts`, which was earlier still, the row has no verdict and the
+    list derives one from its report. With `holdout_years`, the report's holdout section has a
+    Sharpe of `holdout_sharpe` against the benchmark's whole-period one."""
     request = {**BACKTEST, "strategy": strategy, "universe": universe}
     request["holdout_years"] = holdout_years
     summary = {"sharpe": sharpe, "cagr": 0.07, "end_value": 30_000.0, "max_drawdown": -0.2}
@@ -145,6 +147,8 @@ def save_run(
     report: dict = {"benchmark": {"summary": benchmark}}
     if not saved_before_verdicts:
         summary["verdict"] = verdict_from_summaries(summary, benchmark)
+        if not old_scoring:
+            summary["scoring"] = 2
     if holdout_years is not None:
         held_out = {"sharpe": holdout_sharpe, "cagr": 0.05}
         report["holdout"] = {"verdict": verdict_from_summaries(held_out, benchmark)}
@@ -170,6 +174,7 @@ def save_series_run(
     universe: dict = MULTI_ASSET,
     benchmark: str = "SPY",
     start: str = "2020-01-02",
+    old_scoring: bool = False,
 ) -> str:
     """Save a backtest row holding only what Compare reads: its equity, from `start` on business
     days, against a benchmark that climbs steadily with small swings. Return its ID."""
@@ -186,10 +191,16 @@ def save_series_run(
             """
             insert into public.backtests
               (user_id, name, strategy, request, summary, report, duration_ms)
-            values (%s, %s, 'momentum', %s, '{}', %s, 1)
+            values (%s, %s, 'momentum', %s, %s, %s, 1)
             returning id
             """,
-            (user_id, name, Jsonb(request), Jsonb(report)),
+            (
+                user_id,
+                name,
+                Jsonb(request),
+                Jsonb({} if old_scoring else {"scoring": 2}),
+                Jsonb(report),
+            ),
         ).fetchone()[0]
     )
 
@@ -203,7 +214,7 @@ class History:
 
 # Alice's runs, newest first. Better or worse is the run's Sharpe against SPY's 0.6.
 ALICE_RUNS = [
-    "Old trend",  # better, saved before verdicts existed
+    "Old trend",  # better by its own figures, but old scoring: saved before verdicts existed
     "Flat line",  # no Sharpe, so not comparable
     "SPY_TLT 60/40",  # better, on a custom list, with a holdout that was worse
     "Mega-cap momentum",  # better, on a survivorship-biased universe
@@ -286,8 +297,8 @@ def history(db) -> History:
         ({"strategy": "momentum"}, {"Momentum top 3 sectors", "Mega-cap momentum"}),
         ({"universe": "us_sectors"}, {"Momentum top 3 sectors"}),
         ({"universe": "custom"}, {"SPY_TLT 60/40"}),
-        # A biased run is never Better or Worse, and a run with no Sharpe is neither.
-        ({"verdict": "better"}, {"Trend 200d, multi-asset", "SPY_TLT 60/40", "Old trend"}),
+        # Neither a biased run nor one with old scoring is Better or Worse, nor one with no Sharpe.
+        ({"verdict": "better"}, {"Trend 200d, multi-asset", "SPY_TLT 60/40"}),
         ({"verdict": "worse"}, {"Momentum top 3 sectors", None}),
         ({"strategy": "momentum", "verdict": "better"}, set()),
         ({"q": "trend", "universe": "multi_asset"}, {"Trend 200d, multi-asset"}),
@@ -325,19 +336,31 @@ def test_history_pages_keep_the_total(client, history):
     assert page(limit=4, offset=10) == {"items": [], "total": 7}
 
     better = page(verdict="better", limit=1)
-    assert ([item["name"] for item in better["items"]], better["total"]) == (["Old trend"], 3)
+    assert ([item["name"] for item in better["items"]], better["total"]) == (["SPY_TLT 60/40"], 2)
 
 
-def test_history_counts_a_tie_saved_before_verdicts_as_worse(client, db):
-    """Equal Sharpe ratios are not better, as `verdict_from_summaries` derives for the badge."""
+def test_history_verdict_filters_take_ties_as_worse_and_leave_old_scoring_out(client, db):
+    """Equal Sharpe ratios are not better, as `verdict_from_summaries` gives for the badge."""
     user_id, token = make_user(db)
-    save_run(db, user_id, "Tie", sharpe=0.6, benchmark_sharpe=0.6, saved_before_verdicts=True)
+    save_run(db, user_id, "Tie", sharpe=0.6, benchmark_sharpe=0.6)
+    save_run(db, user_id, "Old, better", sharpe=0.9, old_scoring=True)
+    save_run(db, user_id, "Old, worse", sharpe=0.3, old_scoring=True)
 
-    def names(verdict: str) -> list:
-        body = client.get("/backtests", params={"verdict": verdict}, headers=auth(token)).json()
+    def names(**params) -> list:
+        body = client.get("/backtests", params=params, headers=auth(token)).json()
+        assert body["total"] == len(body["items"])
         return [item["name"] for item in body["items"]]
 
-    assert (names("worse"), names("better")) == (["Tie"], [])
+    assert (names(verdict="worse"), names(verdict="better")) == (["Tie"], [])
+    assert names() == ["Old, worse", "Old, better", "Tie"]
+
+
+def test_history_labels_runs_with_old_scoring_and_keeps_their_figures(client, history):
+    items = client.get("/backtests", headers=auth(history.alice)).json()["items"]
+    assert [i["name"] for i in items if i["old_scoring"]] == ["Old trend"]
+    [old] = [i for i in items if i["old_scoring"]]
+    assert (old["verdict"]["sharpe"], old["verdict"]["benchmark_sharpe"]) == (0.9, 0.6)
+    assert all("scoring" not in i["summary"] for i in items)
 
 
 def test_history_pages_runs_saved_at_the_same_instant_without_repeats(client, db):
@@ -395,6 +418,7 @@ def test_summary_of_a_user_with_no_runs_is_empty(client, db):
     assert summary(client, token) == {
         "ranking": [],
         "biased": [],
+        "old_scoring": [],
         "strategies": {},
         "grid": [],
         "feed": [],
@@ -405,15 +429,14 @@ def test_summary_of_a_user_with_no_runs_is_empty(client, db):
 
 def test_summary_ranks_runs_by_sharpe_edge(client, history):
     ranking = summary(client, history.alice)["ranking"]
-    # Each run's Sharpe less SPY's 0.6; the oldest run's verdict is derived from its report.
+    # Each run's Sharpe less SPY's 0.6.
     assert [(r["name"], r["sharpe_edge"]) for r in ranking] == [
-        ("Old trend", pytest.approx(0.3)),
         ("Trend 200d, multi-asset", pytest.approx(0.24)),
         ("SPY_TLT 60/40", pytest.approx(0.1)),
         (None, pytest.approx(-0.1)),
         ("Momentum top 3 sectors", pytest.approx(-0.2)),
     ]
-    trend = ranking[1]
+    trend = ranking[0]
     assert (trend["strategy"], trend["universe"], trend["biased"], trend["custom"]) == (
         "sma_trend",
         "multi_asset",
@@ -440,6 +463,52 @@ def test_summary_returns_biased_runs_beside_the_ranking_never_in_it(client, hist
     assert body["biased"][0]["universe"] == "mega_caps_today"
 
 
+def test_summary_returns_old_scoring_runs_beside_the_ranking_never_in_it(client, db):
+    user_id, token = make_user(db)
+    mega_caps = {"preset": "mega_caps_today", "symbols": None}
+    save_run(db, user_id, "New", sharpe=0.7)
+    save_run(db, user_id, "Old", sharpe=2.0, old_scoring=True, holdout_years=2, holdout_sharpe=1.5)
+    save_run(db, user_id, "Old and biased", sharpe=3.0, old_scoring=True, universe=mega_caps)
+    save_run(db, user_id, "Biased", sharpe=0.9, universe=mega_caps)
+    body = summary(client, token)
+
+    # Every run is listed once, and only the new one counts as a result.
+    assert [r["name"] for r in body["ranking"]] == ["New"]
+    assert [(r["name"], r["old_scoring"]) for r in body["biased"]] == [("Biased", False)]
+    assert [(r["name"], r["biased"], r["old_scoring"]) for r in body["old_scoring"]] == [
+        ("Old and biased", True, True),
+        ("Old", False, True),
+    ]
+    assert [r["name"] for r in body["top_runs"]] == ["New"]
+    assert (body["road"]["run"]["name"], body["road"]["holdout_verdict"]) == ("New", None)
+    assert body["strategies"]["momentum"] == {
+        "runs": 4,
+        "ranked": 1,
+        "old_scoring": 2,
+        "beat_benchmark": 1,
+        "best_sharpe_edge": pytest.approx(0.1),
+    }
+    cells = {
+        c["universe"]: (c["runs"], c["old_scoring"], c["best_sharpe_edge"]) for c in body["grid"]
+    }
+    assert cells == {
+        "multi_asset": (2, 1, pytest.approx(0.1)),
+        "mega_caps_today": (2, 1, pytest.approx(0.3)),
+    }
+    flags = {item["name"]: item["old_scoring"] for item in body["feed"]}
+    assert flags == {"New": False, "Old": True, "Old and biased": True, "Biased": False}
+
+
+def test_summary_ranks_nothing_while_every_run_has_old_scoring(client, db):
+    user_id, token = make_user(db)
+    save_run(db, user_id, "Old", sharpe=2.0, old_scoring=True)
+    body = summary(client, token)
+    assert (body["ranking"], body["top_runs"], body["road"]) == ([], [], None)
+    figures = body["strategies"]["momentum"]
+    assert (figures["runs"], figures["ranked"], figures["best_sharpe_edge"]) == (1, 0, None)
+    assert body["grid"][0]["best_sharpe_edge"] is None
+
+
 def test_summary_ranks_custom_list_runs_and_flags_them(client, history):
     ranking = summary(client, history.alice)["ranking"]
     custom = [(r["name"], r["universe"], r["custom"]) for r in ranking if r["custom"]]
@@ -457,7 +526,7 @@ def test_summary_ranks_a_holdout_run_on_its_whole_period(client, history):
     held_out = next(r for r in ranking if r["name"] == "SPY_TLT 60/40")
     # Its holdout's edge is -0.3; the whole period's, which its headline verdict uses, is 0.1.
     assert (held_out["sharpe_edge"], held_out["holdout_years"]) == (pytest.approx(0.1), 2)
-    assert [r["name"] for r in ranking].index("SPY_TLT 60/40") == 2
+    assert [r["name"] for r in ranking].index("SPY_TLT 60/40") == 1
 
 
 def test_summary_gives_each_strategys_runs_best_edge_and_ranked_runs_beating_spy(client, history):
@@ -466,10 +535,11 @@ def test_summary_gives_each_strategys_runs_best_edge_and_ranked_runs_beating_spy
         for key, s in summary(client, history.alice)["strategies"].items()
     }
     assert figures == {
-        "sma_trend": (2, pytest.approx(0.3), 2, 2),
-        # The biased run counts as a run, and not in the best edge or the ranked runs.
+        # The old-scoring run counts as a run, and not in the best edge or the ranked runs.
+        "sma_trend": (2, pytest.approx(0.24), 1, 1),
+        # So does the biased run.
         "momentum": (2, pytest.approx(-0.2), 0, 1),
-        # So does the run with no comparable verdict.
+        # And the run with no comparable verdict.
         "fixed_weights": (2, pytest.approx(0.1), 1, 1),
         "mean_reversion": (1, pytest.approx(-0.1), 0, 1),
     }
@@ -485,7 +555,8 @@ def test_summary_grid_gives_each_strategy_and_universe_tried_its_runs_and_best_e
     }
     assert cells == {
         ("sma_trend", "multi_asset"): (2, pytest.approx(0.24), False),
-        ("sma_trend", "us_index"): (1, pytest.approx(0.3), False),
+        # Its only run has old scoring.
+        ("sma_trend", "us_index"): (1, None, False),
         ("momentum", "us_sectors"): (1, pytest.approx(-0.2), False),
         # Flagged, so Overview shows its edge only beside the ranking.
         ("momentum", "mega_caps_today"): (1, pytest.approx(0.32), True),
@@ -524,14 +595,14 @@ def test_summary_feed_lists_the_five_newest_runs_with_verdicts_and_holdouts(clie
 
 def test_summary_top_runs_are_the_two_highest_ranked(client, history):
     body = summary(client, history.alice)
-    # Not the biased run, whose edge is higher than both.
-    assert [run["name"] for run in body["top_runs"]] == ["Old trend", "Trend 200d, multi-asset"]
+    # Not the biased run or the one with old scoring, whose edges are higher than both.
+    assert [run["name"] for run in body["top_runs"]] == ["Trend 200d, multi-asset", "SPY_TLT 60/40"]
 
 
 def test_summary_road_follows_the_top_ranked_run_without_a_holdout(client, history):
     road = summary(client, history.alice)["road"]
-    assert road["run"]["name"] == "Old trend"
-    assert road["sharpe_edge"] == pytest.approx(0.3)
+    assert road["run"]["name"] == "Trend 200d, multi-asset"
+    assert road["sharpe_edge"] == pytest.approx(0.24)
     assert (road["holdout_years"], road["holdout_verdict"]) == (None, None)
 
 
@@ -564,6 +635,7 @@ def test_summary_counts_only_the_callers_runs(client, db, history):
         "sma_trend": {
             "runs": 1,
             "ranked": 1,
+            "old_scoring": 0,
             "beat_benchmark": 1,
             "best_sharpe_edge": pytest.approx(0.24),
         }
@@ -593,6 +665,7 @@ def test_summary_covers_every_run_past_one_list_page(client, db):
             "universe": "multi_asset",
             "biased": False,
             "runs": 205,
+            "old_scoring": 0,
             "best_sharpe_edge": pytest.approx(1.0),
         }
     ]
@@ -643,7 +716,11 @@ def test_compare_remeasures_each_run_over_the_dates_they_share(client, db):
         assert run["config"]["start_date"] == stored[name]["config"]["start_date"]
     series = early["report"]["series"]
     in_shared = pd.Series(series["equity"], index=pd.to_datetime(early_dates))[shared[0] :]
-    assert runs["Early"]["summary"]["sharpe"] == pytest.approx(performance(in_shared)["sharpe"])
+    # Synthetic prices come with T-bills that yield 3% a year.
+    tbill = pd.Series(0.03 / 252, index=in_shared.index)
+    assert runs["Early"]["summary"]["sharpe"] == pytest.approx(
+        performance(in_shared, tbill=tbill)["sharpe"]
+    )
     assert body["benchmark"]["symbol"] == "SPY"
     assert body["benchmark"]["growth"][0] == pytest.approx(10_000)
     assert len(body["benchmark"]["drawdown"]) == len(shared)
@@ -794,6 +871,47 @@ def test_compare_never_puts_a_biased_or_incomparable_run_first(client, db):
     assert (by_name["Flat"]["sharpe_edge"], by_name["Flat"]["ranked"]) == (None, False)
 
 
+def test_compare_lists_old_scoring_runs_last_measured_by_todays_rules(client, db):
+    user_id, alice = make_user(db)
+    days = 300
+    mega_caps = {"preset": "mega_caps_today", "symbols": None}
+    old_path = wave(days, 0.003, 0.002, 1.7)
+    old = save_series_run(db, user_id, "Old", old_path, old_scoring=True)
+    biased = save_series_run(
+        db, user_id, "Biased", wave(days, 0.002, 0.002, 1.7), universe=mega_caps
+    )
+    plain = save_series_run(db, user_id, "Plain", wave(days, 0.0005, 0.01, 1.3))
+
+    runs = compare(client, alice, old, biased, plain).json()["runs"]
+    assert [(r["name"], r["old_scoring"], r["ranked"]) for r in runs] == [
+        ("Plain", False, True),
+        ("Biased", False, False),
+        ("Old", True, False),
+    ]
+    # Its Sharpe is over T-bills like the others', and would have come first.
+    returns = pd.Series(old_path).pct_change().dropna() - 0.03 / 252
+    assert runs[2]["summary"]["sharpe"] == pytest.approx(returns.mean() / returns.std() * 252**0.5)
+    assert runs[2]["sharpe_edge"] > max(runs[0]["sharpe_edge"], runs[1]["sharpe_edge"])
+
+
+def test_compare_is_refused_when_no_t_bill_yield_is_known(client, db, yield_table):
+    from tirelessinvest.market.store import PostgresPriceStore
+    from tirelessinvest.market.treasury import TreasuryError
+    from tirelessinvest.routes.backtests import get_price_store
+
+    user_id, alice = make_user(db)
+    ids = [save_series_run(db, user_id, f"run {n}", [100.0, 101.0, 100.0 + n]) for n in range(2)]
+    overrides = client.app.dependency_overrides
+    try:
+        for treasury, status in ((None, 422), (FakeTreasury(TreasuryError("HTTP 503")), 502)):
+            store = PostgresPriceStore(None, BACKFILL_FLOOR, treasury)
+            overrides[get_price_store] = lambda store=store: store
+            r = compare(client, alice, *ids)
+            assert r.status_code == status, r.text
+    finally:
+        overrides.pop(get_price_store)
+
+
 VERDICT_KEYS = {
     "comparable",
     "better_risk_adjusted",
@@ -821,6 +939,28 @@ def test_backtest_report_carries_a_risk_adjusted_verdict(client, db):
 
     listed = client.get("/backtests", headers=auth(token)).json()["items"]
     assert listed[0]["verdict"] == report["verdict"]
+
+
+def test_a_backtest_with_old_scoring_says_so_and_opens_with_its_original_figures(client, db):
+    _, token = make_user(db)
+    created = client.post("/backtests", json=BACKTEST, headers=auth(token)).json()
+    path = f"/backtests/{created['id']}"
+    assert created["old_scoring"] is False
+    assert client.get(path, headers=auth(token)).json()["old_scoring"] is False
+
+    # As the release before saved it: no marker, and no interest.
+    db.execute(
+        """
+        update public.backtests
+        set summary = summary - 'scoring', report = report #- '{summary,total_interest}'
+        where id = %s
+        """,
+        (created["id"],),
+    )
+    opened = client.get(path, headers=auth(token)).json()
+    assert opened["old_scoring"] is True
+    del created["report"]["summary"]["total_interest"]
+    assert opened["report"] == created["report"]
 
 
 def test_backtest_saved_before_the_verdict_still_shows_one(client, db):
@@ -1028,10 +1168,23 @@ def test_client_roles_cannot_read_tables_directly(database_url):
     with psycopg.connect(database_url, autocommit=True) as conn:
         for role in ("anon", "authenticated"):
             conn.execute(f"set role {role}")
-            for table in ("backtests", "feature_flags", "user_permissions", "prices_daily"):
+            for table in (
+                "backtests",
+                "feature_flags",
+                "user_permissions",
+                "prices_daily",
+                "tbill_yields",
+            ):
                 with pytest.raises(psycopg.errors.InsufficientPrivilege):
                     conn.execute(f"select * from public.{table}")
             conn.execute("reset role")
+        unprotected = conn.execute(
+            """
+            select relname from pg_class
+            where relnamespace = 'public'::regnamespace and relkind = 'r' and not relrowsecurity
+            """
+        ).fetchall()
+        assert unprotected == []
 
 
 class FakeAlpaca:
@@ -1066,6 +1219,135 @@ def test_price_store_backfills_once_and_skips_unknown_symbols(client, db):
     store.refresh_all()
     count = db.execute("select count(*) from public.prices_daily where symbol='AAA'").fetchone()
     assert count[0] == 30
+
+
+class FakeTreasury:
+    """Publishes one yield a year, on 2 January, from 1990 to this year; or fails."""
+
+    def __init__(self, error: Exception | None = None):
+        self.error = error
+        self.years: list[tuple[int, int]] = []
+        self.published = {
+            pd.Timestamp(year, 1, 2): (year - 1980) / 1000
+            for year in range(1990, date.today().year + 1)
+        }
+
+    def three_month_yields(self, first_year, last_year):
+        self.years.append((first_year, last_year))
+        if self.error is not None:
+            raise self.error
+        found = {d: y for d, y in self.published.items() if first_year <= d.year <= last_year}
+        return pd.Series(found, dtype=float)
+
+
+@pytest.fixture
+def yield_table(client, db):
+    """No stored T-bill yields. What other tests stored is put back afterwards."""
+    db.execute("create temp table kept_yields as select * from public.tbill_yields")
+    db.execute("delete from public.tbill_yields")
+    yield
+    with db.transaction():
+        db.execute("delete from public.tbill_yields")
+        db.execute("insert into public.tbill_yields select * from kept_yields")
+
+
+def test_t_bill_yields_are_fetched_once_and_begin_with_the_last_one_known(yield_table):
+    from tirelessinvest.market.store import PostgresPriceStore
+
+    treasury = FakeTreasury()
+    store = PostgresPriceStore(None, BACKFILL_FLOOR, treasury)
+    yields = store.tbill_yields(date(2018, 6, 1), date(2020, 6, 1))
+    # The first is January 2018's, still the last one known in June.
+    assert yields.to_dict() == pytest.approx(
+        {
+            pd.Timestamp("2018-01-02"): 0.038,
+            pd.Timestamp("2019-01-02"): 0.039,
+            pd.Timestamp("2020-01-02"): 0.040,
+        }
+    )
+    assert len(treasury.years) == 1
+    store.tbill_yields(date(2018, 6, 1), date(2020, 6, 1))
+    store.tbill_yields(date(2019, 6, 3), date.today())
+    store.tbill_yields(date(2018, 1, 2), date(2020, 6, 1))  # starts on the first one stored
+    assert len(treasury.years) == 1  # all already stored
+
+    # A run that starts on the first trading day of a year needs the year before's last yield,
+    # and one that ends within the stored years still needs those before them.
+    early = store.tbill_yields(date(2016, 1, 1), date(2020, 6, 1))
+    assert [d.year for d in early.index] == [2015, 2016, 2017, 2018, 2019, 2020]
+
+
+def test_stored_t_bill_yields_are_used_when_the_treasury_is_down(yield_table):
+    from tirelessinvest.market.store import PostgresPriceStore
+    from tirelessinvest.market.treasury import TreasuryError
+
+    PostgresPriceStore(None, BACKFILL_FLOOR, FakeTreasury()).refresh_tbill_yields()
+    down = PostgresPriceStore(None, BACKFILL_FLOOR, FakeTreasury(TreasuryError("HTTP 503")))
+    assert len(down.tbill_yields(date(2018, 6, 1), date(2020, 6, 1))) == 3
+    with pytest.raises(TreasuryError):
+        down.refresh_tbill_yields()
+    assert len(down.tbill_yields(date(2018, 6, 1), date(2020, 6, 1))) == 3
+
+
+def test_refreshing_t_bill_yields_reaches_back_to_1990_then_updates_the_latest_year(
+    yield_table, db
+):
+    from tirelessinvest.market.store import PostgresPriceStore
+
+    this_year = date.today().year
+    treasury = FakeTreasury()
+    store = PostgresPriceStore(None, BACKFILL_FLOOR, treasury)
+    # A backtest got here first and stored only the years it needed.
+    store.tbill_yields(date(2018, 6, 1), date(2020, 6, 1))
+    store.refresh_tbill_yields()
+    first, count = db.execute("select min(date), count(*) from public.tbill_yields").fetchone()
+    assert (first, count) == (date(1990, 1, 2), this_year - 1990 + 1)
+
+    treasury.published[pd.Timestamp(this_year, 1, 2)] = 0.09  # revised
+    store.refresh_tbill_yields()
+    assert treasury.years[-1] == (this_year, this_year)
+    latest = "select annual_yield from public.tbill_yields order by date desc limit 1"
+    assert db.execute(latest).fetchone()[0] == pytest.approx(0.09)
+
+    # The first refresh of a year still fetches the end of the year before.
+    db.execute("delete from public.tbill_yields where date >= %s", (date(this_year, 1, 1),))
+    store.refresh_tbill_yields()
+    assert treasury.years[-1] == (this_year - 1, this_year)
+
+
+@pytest.mark.parametrize("fetches", [True, False], ids=["fetch-fails", "fetching-off"])
+def test_a_backtest_with_no_t_bill_yield_is_refused_and_not_saved(
+    client, db, stored_prices, yield_table, fetches
+):
+    from tirelessinvest.market.store import PostgresPriceStore
+    from tirelessinvest.market.treasury import TreasuryError
+    from tirelessinvest.routes.backtests import get_price_store
+
+    treasury = FakeTreasury(TreasuryError("HTTP 503")) if fetches else None
+    store = PostgresPriceStore(None, BACKFILL_FLOOR, treasury)
+    client.app.dependency_overrides[get_price_store] = lambda: store
+    user_id, token = make_user(db)
+    request = {**BACKTEST, "end_date": "2020-12-31"}
+    r = client.post("/backtests", json=request, headers=auth(token))
+    assert r.status_code == (502 if fetches else 422), r.text
+    assert ("HTTP 503" if fetches else "no T-bill rate is known") in r.json()["detail"]
+    saved = db.execute("select count(*) from public.backtests where user_id = %s", (user_id,))
+    assert saved.fetchone()[0] == 0
+
+
+@pytest.mark.parametrize("on_demand", [True, False])
+def test_production_runs_fetch_missing_yields_unless_fetching_is_off(
+    client, yield_table, monkeypatch, on_demand
+):
+    """The first backtest after a release can come before the first nightly sync."""
+    from tirelessinvest.config import Settings
+    from tirelessinvest.routes import backtests
+
+    settings = Settings(_env_file=None, price_source="db", backfill_on_demand=on_demand)
+    monkeypatch.setattr(backtests, "get_settings", lambda: settings)
+    monkeypatch.setattr(backtests, "TreasuryClient", FakeTreasury)
+    store = backtests.get_price_store.__wrapped__()
+    assert store.tbill_yields(date(2018, 6, 1), date(2020, 6, 1)).empty is not on_demand
 
 
 def test_make_admin_refuses_second_admin(client, db, capsys):
@@ -1281,6 +1563,10 @@ def stored_prices(client, db):
             (BACKFILL_FLOOR, preset),
         )
         db.execute("update public.symbols set history_from = '2020-01-01' where symbol = 'PART'")
+        db.execute(
+            "insert into public.tbill_yields (date, annual_yield) values ('2015-12-31', 0.02)"
+            " on conflict do nothing"
+        )
     overrides = client.app.dependency_overrides
     overrides[get_price_store] = lambda: PostgresPriceStore(None, BACKFILL_FLOOR)
     yield

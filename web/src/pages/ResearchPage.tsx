@@ -8,6 +8,7 @@ import { api } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { lateStarters, paramChips, riskRows, strategyRecord, testLink } from "../lib/researchView";
 import { TONE_CLASS } from "../lib/resultView";
+import { OLD_SCORING_HINT } from "../lib/runLabel";
 import type {
   Catalog,
   ResearchSummary,
@@ -64,6 +65,9 @@ function StrategyCard({ strategy, figures, pending, canRun }: {
         </div>
       </dl>
       <span className="small muted">Ranked runs only: never a survivorship-biased universe</span>
+      {!pending && record.oldScoring && (
+        <span className="small sec">{record.oldScoring} {OLD_SCORING_HINT}</span>
+      )}
       {link && <Link to={link} className="secondary-link">Test this strategy →</Link>}
     </article>
   );

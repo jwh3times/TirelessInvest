@@ -3,6 +3,7 @@
 // (compareView.test.ts).
 import { money, num, pct, riskLevelLabel, signedNum, signedPct } from "./format";
 import { paramTexts, REBALANCE, type Tone } from "./resultView";
+import { neverRanked } from "./runLabel";
 import type { Catalog, ComparedRun, Comparison, Metrics, RunConfig } from "./types";
 
 type Metric = number | null | undefined;
@@ -16,11 +17,12 @@ export interface CompareMetricRow {
 
 const neutral = (text: string) => ({ text, tone: "neutral" as Tone });
 
-/** A ranked run's edge reads better above zero and worse below; a biased run's stays neutral,
- *  as it is never ranked. */
+/** A ranked run's edge reads better above zero and worse below; one that is never ranked, on a
+ *  biased universe or with old scoring, stays neutral. */
 function edgeCell(r: ComparedRun) {
   const edge = r.sharpe_edge;
-  const tone: Tone = r.biased || edge == null || edge === 0 ? "neutral" : edge > 0 ? "better" : "worse";
+  const tone: Tone =
+    neverRanked(r) || edge == null || edge === 0 ? "neutral" : edge > 0 ? "better" : "worse";
   return { text: signedNum(edge), tone };
 }
 

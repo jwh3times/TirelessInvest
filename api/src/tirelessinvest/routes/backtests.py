@@ -19,11 +19,12 @@ from ..db import connection
 from ..engine.backtest import BacktestError, BacktestRequest, data_window, run_backtest
 from ..engine.compare import UNMEASURED, SavedSeries, compare_series
 from ..engine.data import PriceStore, SyntheticPriceStore
-from ..engine.metrics import verdict_from_summaries
+from ..engine.metrics import SCORING, verdict_from_summaries
 from ..engine.strategies import STRATEGIES
 from ..engine.universes import UNIVERSES
 from ..market.alpaca import AlpacaClient, AlpacaError
 from ..market.store import PostgresPriceStore
+from ..market.treasury import TreasuryClient, TreasuryError
 from ..research import CUSTOM_UNIVERSE
 
 router = APIRouter(prefix="/backtests", tags=["backtests"])
@@ -45,7 +46,8 @@ def get_price_store() -> PriceStore:
         alpaca = AlpacaClient(
             s.alpaca_key_id, s.alpaca_secret_key, base_url=s.alpaca_data_url, feed=s.alpaca_feed
         )
-    return PostgresPriceStore(alpaca, s.backfill_floor)
+    treasury = TreasuryClient() if s.backfill_on_demand else None
+    return PostgresPriceStore(alpaca, s.backfill_floor, treasury)
 
 
 @router.post("", status_code=status.HTTP_201_CREATED)
@@ -79,7 +81,7 @@ def create_backtest(
     started = time.perf_counter()
     try:
         report = run_backtest(request, store)
-    except AlpacaError as exc:
+    except (AlpacaError, TreasuryError) as exc:
         raise HTTPException(status.HTTP_502_BAD_GATEWAY, f"market data error: {exc}") from exc
     except (BacktestError, ValueError) as exc:
         raise HTTPException(422, str(exc)) from exc
@@ -88,6 +90,7 @@ def create_backtest(
     summary = {k: report["summary"].get(k) for k in SUMMARY_KEYS}
     summary["benchmark_cagr"] = report["benchmark"]["summary"].get("cagr")
     summary["verdict"] = report["verdict"]
+    summary["scoring"] = SCORING
     with connection() as conn:
         row = conn.execute(
             """
@@ -111,19 +114,18 @@ def create_backtest(
         "name": body.name,
         "created_at": row["created_at"],
         "duration_ms": duration_ms,
+        "old_scoring": False,
         "report": report,
     }
 
 
 BIASED_PRESETS = [u.key for u in UNIVERSES.values() if u.survivorship_biased]
 
-# Whether a run was better risk-adjusted: the saved verdict's, or for rows saved before verdicts,
-# the one `verdict_from_summaries` derives (null when either Sharpe is missing).
-_BETTER_SQL = """
-    case when summary ? 'verdict' then (summary #>> '{verdict,better_risk_adjusted}')::boolean
-         else (summary ->> 'sharpe')::float8 > (report #>> '{benchmark,summary,sharpe}')::float8
-    end"""
+# Whether a run was better risk-adjusted, by its saved verdict (null when either Sharpe is missing).
+# Only rows saved before verdicts have none, and their old scoring keeps them out of the filter.
+_BETTER_SQL = "(summary #>> '{verdict,better_risk_adjusted}')::boolean"
 # The one definition of each list flag: the filters test it and each item carries it.
+_OLD_SCORING_SQL = f"(summary ->> 'scoring') is distinct from '{SCORING}'"
 _BIASED_SQL = "coalesce(request #>> '{universe,preset}' = any(%(biased)s), false)"
 _CUSTOM_SQL = "coalesce(jsonb_typeof(request #> '{universe,symbols}') = 'array', false)"
 # Rows saved before the verdict existed derive one, which needs the benchmark's summary from the
@@ -160,8 +162,8 @@ def list_backtests(
     ),
     verdict: Literal["better", "worse"] | None = Query(
         None,
-        description="Better or worse risk-adjusted. A run on a survivorship-biased universe "
-        "matches neither, as its list badge shows no verdict.",
+        description="Better or worse risk-adjusted. A run on a survivorship-biased universe, or "
+        "with old scoring, matches neither, as its list badge shows no verdict.",
     ),
     limit: int = Query(50, ge=1, le=200),
     offset: int = Query(0, ge=0),
@@ -183,7 +185,8 @@ def list_backtests(
         params["universe"] = universe
     if verdict:
         where.append(f"not {_BIASED_SQL}")
-        where.append(f"({_BETTER_SQL}) = %(better)s")
+        where.append(f"not ({_OLD_SCORING_SQL})")
+        where.append(f"{_BETTER_SQL} = %(better)s")
         params["better"] = verdict == "better"
     matching = " and ".join(where)
 
@@ -204,6 +207,7 @@ def list_backtests(
                    (request ->> 'holdout_years')::int as holdout_years,
                    {_BIASED_SQL} as biased,
                    {_CUSTOM_SQL} as custom,
+                   {_OLD_SCORING_SQL} as old_scoring,
                    {_LEGACY_BENCHMARK_SQL}
             from public.backtests where {matching}
             order by created_at desc, id desc limit %(limit)s offset %(offset)s
@@ -217,6 +221,7 @@ def _list_item(row: dict) -> dict:
     summary = dict(row["summary"])
     verdict = _saved_verdict(summary, row["legacy_benchmark"])
     summary.pop("verdict", None)
+    summary.pop("scoring", None)
     item = {k: v for k, v in row.items() if k != "legacy_benchmark"}
     return {**item, "id": str(row["id"]), "summary": summary, "verdict": verdict}
 
@@ -254,22 +259,30 @@ MIN_COMPARED, MAX_COMPARED = 2, 4
 
 
 def _compare_order(run: dict) -> tuple:
-    """Ranked runs first, by Sharpe edge; then unranked ones; biased runs always last, so that
-    hindsight can never put one first."""
+    """Ranked runs first, by Sharpe edge; then unranked ones; then biased runs, so that hindsight
+    can never put one first; and runs with old scoring always last."""
     edge = run["sharpe_edge"]
-    return (run["biased"], not run["ranked"], -edge if edge is not None else 0.0)
+    return (
+        run["old_scoring"],
+        run["biased"],
+        not run["ranked"],
+        -edge if edge is not None else 0.0,
+    )
 
 
 @router.get("/compare")
 def compare_backtests(
     user: CurrentUser = Depends(current_user),
+    store: PriceStore = Depends(get_price_store),
     ids: list[UUID] = Query(
         [], description=f"{MIN_COMPARED} to {MAX_COMPARED} of the caller's backtests, each once."
     ),
 ) -> dict:
     """The backtests re-measured over the dates they all share, against their benchmark, with
-    growth and drawdown series rescaled to $10,000. `shared_window` is null when they share
-    fewer than two dates, too few to measure a return, and then no run carries figures."""
+    growth and drawdown series rescaled to $10,000. Every run is scored by today's rules, but one
+    with old scoring keeps a growth in which its cash earned nothing, so it is never ranked.
+    `shared_window` is null when they share fewer than two dates, too few to measure a return,
+    and then no run carries figures."""
     if not MIN_COMPARED <= len(ids) <= MAX_COMPARED:
         raise HTTPException(422, f"compare {MIN_COMPARED} to {MAX_COMPARED} backtests")
     if len(set(ids)) != len(ids):
@@ -282,7 +295,8 @@ def compare_backtests(
                    report -> 'series' as series,
                    report #>> '{{benchmark,symbol}}' as benchmark_symbol,
                    {_BIASED_SQL} as biased,
-                   {_CUSTOM_SQL} as custom
+                   {_CUSTOM_SQL} as custom,
+                   {_OLD_SCORING_SQL} as old_scoring
             from public.backtests where id = any(%(ids)s)
             """,
             {"ids": ids, "biased": BIASED_PRESETS},
@@ -292,12 +306,16 @@ def compare_backtests(
     if len({row["benchmark_symbol"] for row in ordered}) > 1:
         raise HTTPException(422, "these backtests use different benchmarks")
 
-    measured = compare_series(
-        [
-            SavedSeries(r["series"]["dates"], r["series"]["equity"], r["series"]["benchmark"])
-            for r in ordered
-        ]
-    )
+    saved = [
+        SavedSeries(r["series"]["dates"], r["series"]["equity"], r["series"]["benchmark"])
+        for r in ordered
+    ]
+    try:
+        measured = compare_series(saved, store.tbill_yields)
+    except TreasuryError as exc:
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, f"market data error: {exc}") from exc
+    except BacktestError as exc:
+        raise HTTPException(422, str(exc)) from exc
     runs = []
     for i, row in enumerate(ordered):
         series = row["series"]
@@ -311,7 +329,12 @@ def compare_backtests(
                 "config": row["config"],
                 "biased": row["biased"],
                 "custom": row["custom"],
-                "ranked": research.is_ranked(row["biased"], figures["sharpe_edge"]),
+                "old_scoring": row["old_scoring"],
+                "ranked": research.is_ranked(
+                    biased=row["biased"],
+                    old_scoring=row["old_scoring"],
+                    sharpe_edge=figures["sharpe_edge"],
+                ),
                 "window": {"first_date": series["dates"][0], "last_date": series["dates"][-1]},
                 **figures,
             }
@@ -338,6 +361,7 @@ def _saved_run(row: dict) -> research.SavedRun:
         universe=row["universe"],
         biased=row["biased"],
         custom=row["custom"],
+        old_scoring=row["old_scoring"],
         holdout_years=row["holdout_years"],
         verdict=_saved_verdict(row["summary"], row["legacy_benchmark"]),
     )
@@ -367,6 +391,7 @@ def summarise_backtests(user: CurrentUser = Depends(current_user)) -> dict:
                    (request ->> 'holdout_years')::int as holdout_years,
                    {_BIASED_SQL} as biased,
                    {_CUSTOM_SQL} as custom,
+                   {_OLD_SCORING_SQL} as old_scoring,
                    summary,
                    {_LEGACY_BENCHMARK_SQL}
             from public.backtests where user_id = %(user_id)s
@@ -380,6 +405,7 @@ def summarise_backtests(user: CurrentUser = Depends(current_user)) -> dict:
     return {
         "ranking": [run.entry() for run in ranked],
         "biased": [run.entry() for run in research.biased(runs)],
+        "old_scoring": [run.entry() for run in research.old_scoring(runs)],
         "strategies": research.strategy_figures(runs),
         "grid": research.grid(runs),
         "feed": [research.feed_item(run, holdouts.get(run.id)) for run in recent],
@@ -397,6 +423,7 @@ def get_backtest(backtest_id: UUID, user: CurrentUser = Depends(current_user)) -
         "name": row["name"],
         "created_at": row["created_at"],
         "duration_ms": row["duration_ms"],
+        "old_scoring": row["summary"].get("scoring") != SCORING,
         "report": _with_derived_fields(row["report"]),
     }
 

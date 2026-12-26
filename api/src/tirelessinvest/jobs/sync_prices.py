@@ -1,4 +1,5 @@
-"""Scheduled job: refresh stored prices. Run with `python -m tirelessinvest.jobs.sync_prices`.
+"""Scheduled job: refresh stored prices and T-bill yields. Run with
+`python -m tirelessinvest.jobs.sync_prices`.
 
 Railway runs this on a cron schedule (set on the price-sync service). It must exit when done.
 With `SYNC_HEARTBEAT_URL` set, each run reports its outcome to that heartbeat check, which emails
@@ -17,6 +18,7 @@ from ..db import close_pool
 from ..engine.universes import UNIVERSES
 from ..market.alpaca import AlpacaClient
 from ..market.store import PostgresPriceStore
+from ..market.treasury import TreasuryClient, TreasuryError
 from .heartbeat import report_heartbeat
 
 
@@ -46,13 +48,21 @@ def _sync(settings: Settings) -> int:
         base_url=settings.alpaca_data_url,
         feed=settings.alpaca_feed,
     )
-    store = PostgresPriceStore(alpaca, settings.backfill_floor)
+    store = PostgresPriceStore(alpaca, settings.backfill_floor, TreasuryClient())
     try:
         # Make sure every preset universe is tracked, then refresh everything tracked.
         presets = sorted({s for u in UNIVERSES.values() for s in u.symbols})
         store.ensure_history(presets, settings.backfill_floor)
         result = store.refresh_all()
         logging.info("price sync complete: %s", result)
+        try:
+            count = store.refresh_tbill_yields()
+        except TreasuryError as exc:
+            # The prices are saved, and backtests go on with the last yield known, but the owner
+            # should hear of it.
+            logging.error("T-bill yields not refreshed: %s", exc)
+            return 1
+        logging.info("T-bill yields refreshed: %s", count)
         return 0
     finally:
         close_pool()

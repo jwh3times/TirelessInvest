@@ -1,12 +1,13 @@
 // Compare (#147): two to four saved backtests re-measured by the API over the dates they all share.
 // The runs live in the URL (`/compare?ids=…`, compareUrl.ts), so a comparison survives a reload
-// and can be bookmarked. Ranked runs come first, by Sharpe edge; biased runs are labelled and come
-// last, as the API orders them.
+// and can be bookmarked. Ranked runs come first, by Sharpe edge; biased runs, then runs with old
+// scoring, are labelled and come last, as the API orders them.
 import { useQuery } from "@tanstack/react-query";
 import { type ReactNode, useMemo } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { BENCHMARK_STYLE, ComparePanel, LineKey, RUN_STYLES } from "../components/CompareCharts";
 import { CloseIcon, WarningIcon } from "../components/icons";
+import { OldScoringNote, RunBadges } from "../components/RunBadges";
 import { useIsPhone } from "../components/useIsPhone";
 import { api, ApiError } from "../lib/api";
 import {
@@ -19,7 +20,7 @@ import {
 } from "../lib/compareUrl";
 import { compareMetricRows, rankLabels, settingRows } from "../lib/compareView";
 import { TONE_CLASS } from "../lib/resultView";
-import { labelRun } from "../lib/runLabel";
+import { noteLabels } from "../lib/runLabel";
 import type { BacktestRecord, Catalog, Comparison, ComparedRun } from "../lib/types";
 
 const strategyName = (key: string, catalog: Catalog | undefined) =>
@@ -92,14 +93,9 @@ function MetricsPanel({ comparison, names }: { comparison: Comparison; names: st
           <tbody>
             <tr>
               <td>Verdict</td>
-              {comparison.runs.map((r) => {
-                const { badge } = labelRun(r);
-                return (
-                  <td key={r.id} className="num">
-                    <span className={`verdict-badge ${badge.kind}`}>{badge.text}</span>
-                  </td>
-                );
-              })}
+              {comparison.runs.map((r) => (
+                <td key={r.id} className="num"><RunBadges run={r} /></td>
+              ))}
               <td />
             </tr>
             {rows.map((m) => (
@@ -118,9 +114,10 @@ function MetricsPanel({ comparison, names }: { comparison: Comparison; names: st
       </div>
       <p className="hint">
         Sharpe edge is a run's Sharpe less {bench.symbol}'s, both over the shared dates. Only
-        ranked runs are numbered: biased runs are shown but never ranked, and a run with no Sharpe
-        can't be ranked either.
+        ranked runs are numbered: biased runs and runs with old scoring are shown but never ranked,
+        and a run with no Sharpe can't be ranked either.
       </p>
+      <OldScoringNote runs={comparison.runs} />
     </section>
   );
 }
@@ -275,14 +272,10 @@ export function ComparePage() {
   const names = data?.runs.map((r) => r.name || strategyName(r.strategy, catalog.data)) ?? [];
   const chips = data ? (
     <ul className="pills" aria-label="Runs compared">
-      {data.runs.map((r, i) => {
-        // The badge's text for a biased run; the custom label for a run on the user's own list.
-        const { badge, customLabel } = labelRun(r);
-        return (
-          <Chip key={r.id} name={names[i]} index={i} onRemove={() => remove(r.id)}
-            note={r.biased ? badge.text : customLabel} />
-        );
-      })}
+      {data.runs.map((r, i) => (
+        <Chip key={r.id} name={names[i]} index={i} onRemove={() => remove(r.id)}
+          note={noteLabels(r)} />
+      ))}
     </ul>
   ) : comparison.error ? (
     <RunIdChips ids={ids} catalog={catalog.data} onRemove={remove} />

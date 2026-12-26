@@ -5,6 +5,7 @@ import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-quer
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { SearchIcon } from "../components/icons";
+import { OldScoringNote, RunBadges } from "../components/RunBadges";
 import { RunMenu } from "../components/RunMenu";
 import { api, ApiError, send } from "../lib/api";
 import { catalogNames, type Names } from "../lib/catalogNames";
@@ -16,7 +17,7 @@ import {
   parseCompareIds,
 } from "../lib/compareUrl";
 import { ago, dateTime, money, num, pct, signedNum, signedPct } from "../lib/format";
-import { labelRun, sharpeEdge } from "../lib/runLabel";
+import { labelRun, neverRanked, sharpeEdge } from "../lib/runLabel";
 import { usePublishTickedRuns } from "../lib/tickedRuns";
 import type { BacktestListItem, BacktestPage, Catalog, HistoryFilters } from "../lib/types";
 
@@ -43,14 +44,10 @@ function listPath(filters: HistoryFilters, offset: number): string {
   return `/backtests?${params}`;
 }
 
-/** Plus is the accent, minus the negative colour; a biased run's edge stays neutral, unranked. */
+/** Plus is the accent, minus the negative colour; the edge of a run that is never ranked stays
+ *  neutral. */
 const edgeTone = (v: number | null, neutral = false) =>
   v == null || neutral ? "muted" : v > 0 ? "edge-up" : "edge-down";
-
-function Badge({ run }: { run: BacktestListItem }) {
-  const { badge } = labelRun(run);
-  return <span className={`verdict-badge ${badge.kind}`}>{badge.text}</span>;
-}
 
 /** Under the universe: why a run is unranked, or that it ran on the user's own list. */
 function UniverseNote({ run }: { run: BacktestListItem }) {
@@ -227,7 +224,7 @@ export function HistoryPage() {
         </label>
         </div>
         <span className="history-note desktop-only">
-          Sorted by date · biased runs labelled, never ranked
+          Sorted by date · biased and old-scoring runs labelled, never ranked
         </span>
       </div>
 
@@ -328,9 +325,10 @@ export function HistoryPage() {
               {list.isFetchingNextPage ? "Loading…" : "Load more"}
             </button>
           )}
-          <span className="desktop-only">Old 1–5 risk scale runs are labelled and re-run exactly as before.</span>
+          <span className="desktop-only">Old 1–5 risk scale runs are labelled and re-run at the same risk.</span>
         </div>
       )}
+      <OldScoringNote runs={runs} />
     </section>
   );
 }
@@ -377,10 +375,10 @@ function HistoryRow({ run, names, selected, onToggle, busy, onDelete, onCompare 
       </td>
       <td className="num">
         {num(run.verdict.sharpe)}{" "}
-        <span className={edgeTone(edge, run.biased)}>{signedNum(edge)}</span>
+        <span className={edgeTone(edge, neverRanked(run))}>{signedNum(edge)}</span>
       </td>
       <td className="num muted">{pct(s.max_drawdown)}</td>
-      <td><Badge run={run} /></td>
+      <td><RunBadges run={run} /></td>
       <td className="mono small muted" title={dateTime(run.created_at)}>{ago(run.created_at)}</td>
       <td>
         <RunMenu id={run.id} name={name} busy={busy} onDelete={onDelete} onCompare={onCompare} />
@@ -413,10 +411,10 @@ function HistoryCard({ run, names, busy, selected, onToggle, onDelete, onCompare
         <span className="mono small muted" title={dateTime(run.created_at)}>{ago(run.created_at)}</span>
       </div>
       <div className="spread">
-        <Badge run={run} />
+        <RunBadges run={run} />
         <span className="mono small">
           <span className="muted">Sharpe</span> {num(run.verdict.sharpe)}{" "}
-          <span className={edgeTone(edge, run.biased)}>{signedNum(edge)}</span>
+          <span className={edgeTone(edge, neverRanked(run))}>{signedNum(edge)}</span>
         </span>
         <RunMenu id={run.id} name={name} busy={busy} onDelete={onDelete} onCompare={onCompare} />
       </div>

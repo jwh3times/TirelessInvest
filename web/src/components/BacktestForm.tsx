@@ -26,7 +26,7 @@ import {
 } from "../lib/labPrefill";
 import { IS_MAC } from "../lib/platform";
 import { customSymbolList, preRunCheck } from "../lib/preRunCheck";
-import { labelRun, sharpeEdge } from "../lib/runLabel";
+import { labelRun, neverRanked, OLD_SCORING_HINT, sharpeEdge } from "../lib/runLabel";
 import type {
   BacktestPage,
   BacktestRequest,
@@ -129,7 +129,7 @@ export function BacktestForm(props: Props) {
   );
   const pinnedNote = form.pinnedRisk && (
     <p className="small sec">
-      These are the run's own risk settings, kept so it reruns unchanged. Move the dial, or{" "}
+      These are the run's own risk settings, kept so it runs at the same risk. Move the dial, or{" "}
       <button type="button" className="link small" onClick={() => pickRisk(form.riskLevel)}>
         use level {form.riskLevel} · {level?.label}
       </button>{" "}
@@ -588,11 +588,10 @@ function LastTime({ strategy }: { strategy: StrategyInfo }) {
   const run = last.data;
   let figure: ReactNode = null;
   if (run) {
-    const { badge } = labelRun(run);
     const edge = sharpeEdge(run.verdict);
-    // A biased run is never ranked, so it shows why instead of a flattering number.
-    figure = badge.kind === "biased" || edge == null
-      ? <span className="small muted">{badge.text}</span>
+    // A run that is never ranked shows why instead of a flattering number.
+    figure = neverRanked(run) || edge == null
+      ? <span className="small muted">{labelRun(run).badges.map((b) => b.text).join(" · ")}</span>
       : <span className={`mono strong ${edge > 0 ? "edge-up" : "edge-down"}`}>{signedNum(edge)} Sharpe edge</span>;
   }
   return (
@@ -611,6 +610,7 @@ function LastTime({ strategy }: { strategy: StrategyInfo }) {
       ) : (
         <span className="small sec">You haven't run {strategy.label} yet.</span>
       )}
+      {run?.old_scoring && <span className="small sec">{OLD_SCORING_HINT}</span>}
     </div>
   );
 }

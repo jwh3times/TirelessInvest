@@ -13,24 +13,34 @@ import pytest
 
 from tirelessinvest.config import Settings
 from tirelessinvest.jobs import heartbeat, sync_prices
+from tirelessinvest.market.treasury import TreasuryError
 
 HEARTBEAT = "https://hc-ping.test/0b1c2d3e-secret"
 
 
 class FakeStore:
-    """Stands in for PostgresPriceStore: no database, no Alpaca."""
+    """Stands in for PostgresPriceStore: no database, no Alpaca, no Treasury."""
 
     error: BaseException | None = None
+    yields_error: BaseException | None = None
+    refreshed: list[str] = []
 
-    def __init__(self, alpaca, backfill_floor):
-        pass
+    def __init__(self, alpaca, backfill_floor, treasury):
+        assert treasury is not None
 
     def ensure_history(self, symbols, start):
         if FakeStore.error is not None:
             raise FakeStore.error
 
     def refresh_all(self):
+        FakeStore.refreshed.append("prices")
         return {"symbols": 1, "rows": 1}
+
+    def refresh_tbill_yields(self):
+        if FakeStore.yields_error is not None:
+            raise FakeStore.yields_error
+        FakeStore.refreshed.append("yields")
+        return 1
 
 
 @dataclass
@@ -63,7 +73,8 @@ class Job:
 
 @pytest.fixture
 def job(monkeypatch):
-    FakeStore.error = None
+    FakeStore.error = FakeStore.yields_error = None
+    FakeStore.refreshed = []
     monkeypatch.setattr(sync_prices, "PostgresPriceStore", FakeStore)
     monkeypatch.setattr(heartbeat, "RETRY_DELAY_SECONDS", 0)
     return Job(monkeypatch)
@@ -71,7 +82,17 @@ def job(monkeypatch):
 
 def test_successful_run_pings_the_heartbeat_once(job):
     assert job.run(heartbeat_url=HEARTBEAT) == 0
+    assert FakeStore.refreshed == ["prices", "yields"]
     assert job.urls == [HEARTBEAT]
+
+
+def test_a_treasury_failure_keeps_the_prices_and_pings_fail(job, caplog):
+    FakeStore.yields_error = TreasuryError("Treasury yields for 2026: HTTP 503")
+    assert job.run(heartbeat_url=HEARTBEAT) == 1
+    assert FakeStore.refreshed == ["prices"]
+    assert job.urls == [f"{HEARTBEAT}/fail"]
+    errors = [r.getMessage() for r in caplog.records if r.levelname == "ERROR"]
+    assert len(errors) == 1 and "HTTP 503" in errors[0]
 
 
 def test_run_without_alpaca_keys_pings_fail_with_no_body_and_keeps_its_status(job):

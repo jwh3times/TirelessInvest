@@ -185,6 +185,9 @@ export interface BacktestRecord {
   name: string | null;
   created_at: string;
   duration_ms: number;
+  /** Saved before cash earned the T-bill rate and Sharpe measured the return above it (#275): it
+   *  keeps its figures and its verdict, and is never ranked. */
+  old_scoring: boolean;
   report: Report;
 }
 
@@ -206,6 +209,8 @@ export interface BacktestListItem {
   biased: boolean;
   /** On the user's own symbol list rather than a preset. */
   custom: boolean;
+  /** As `BacktestRecord.old_scoring`: never ranked, and never badged better or worse. */
+  old_scoring: boolean;
   summary: Metrics;
   verdict: Verdict;
 }
@@ -235,7 +240,10 @@ export interface ComparedRun {
   config: RunConfig;
   biased: boolean;
   custom: boolean;
-  /** Not biased and with a Sharpe edge: only ranked runs are ordered by their edge. */
+  /** Its growth is one in which cash earned nothing, though its figures here are today's. */
+  old_scoring: boolean;
+  /** Not biased, without old scoring and with a Sharpe edge: only ranked runs are ordered by
+   *  their edge. */
   ranked: boolean;
   /** The run's own data window, before cutting to the shared dates. */
   window: { first_date: string; last_date: string };
@@ -247,7 +255,8 @@ export interface ComparedRun {
   drawdown: number[] | null;
 }
 
-/** Two to four runs over the dates they all share, ranked runs first and biased runs last. */
+/** Two to four runs over the dates they all share: ranked runs first, biased runs after them, and
+ *  runs with old scoring last. */
 export interface Comparison {
   /** Null when the runs share no dates; then no run carries figures. */
   shared_window: DataWindow | null;
@@ -262,13 +271,14 @@ export interface RunRef {
   name: string | null;
 }
 
-/** A run in the summary's ranking, or beside it when biased. */
+/** A run in the summary's ranking, or beside it when biased or with old scoring. */
 export interface RankedRun extends RunRef {
   strategy: string;
   /** A preset's key, or "custom". */
   universe: string;
   biased: boolean;
   custom: boolean;
+  old_scoring: boolean;
   holdout_years: number | null;
   /** Over the run's whole period; null when its verdict isn't comparable. */
   sharpe_edge: number | null;
@@ -280,6 +290,8 @@ export interface RankedRun extends RunRef {
 export interface StrategyFigures {
   runs: number;
   ranked: number;
+  /** How many of the runs have old scoring, and so are not ranked. */
+  old_scoring: number;
   beat_benchmark: number;
   best_sharpe_edge: number | null;
 }
@@ -290,6 +302,8 @@ export interface GridCell {
   universe: string;
   biased: boolean;
   runs: number;
+  /** How many of the runs have old scoring; the best edge is among the rest. */
+  old_scoring: number;
   best_sharpe_edge: number | null;
 }
 
@@ -306,6 +320,8 @@ export interface ResearchSummary {
   ranking: RankedRun[];
   /** Runs on survivorship-biased universes: never ranked, shown beside the ranking. */
   biased: RankedRun[];
+  /** Runs with old scoring, on a biased universe or not: also never ranked. */
+  old_scoring: RankedRun[];
   /** Keyed by strategy; a strategy the caller hasn't run is absent. */
   strategies: Record<string, StrategyFigures>;
   grid: GridCell[];
