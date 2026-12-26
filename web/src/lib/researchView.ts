@@ -37,6 +37,8 @@ export interface StrategyRecord {
   beat: string;
   /** Whether the best edge beat the benchmark; neutral with no ranked run. */
   tone: Tone;
+  /** How many of the runs have old scoring, and so count in no other figure; null for none. */
+  oldScoring: string | null;
 }
 
 /** How the user's runs with a strategy have gone, from the summary's figures for it (absent when
@@ -44,11 +46,15 @@ export interface StrategyRecord {
 export function strategyRecord(figures: StrategyFigures | undefined): StrategyRecord {
   const best = figures?.best_sharpe_edge ?? null;
   const ranked = figures?.ranked ?? 0;
+  const old = figures?.old_scoring ?? 0;
+  const [has, are] = old === 1 ? ["has", "it isn't"] : ["have", "they aren't"];
+  const which = figures?.runs === 1 ? "Your one run" : `${old} of ${figures?.runs} runs`;
   return {
     runs: String(figures?.runs ?? 0),
     best: best == null ? "–" : signedNum(best),
     beat: ranked ? `${figures!.beat_benchmark} / ${ranked}` : "–",
     tone: best == null ? "neutral" : best > 0 ? "better" : "worse",
+    oldScoring: old ? `${which} ${has} old scoring, so ${are} ranked.` : null,
   };
 }
 

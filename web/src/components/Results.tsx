@@ -10,6 +10,7 @@ import {
   metricRows,
   type Tone,
 } from "../lib/resultView";
+import { OLD_SCORING_HINT } from "../lib/runLabel";
 import type { HoldoutSection, Report } from "../lib/types";
 import {
   GrowthPanel,
@@ -20,14 +21,16 @@ import {
   Segmented,
 } from "./Charts";
 import { WarningIcon } from "./icons";
+import { Badge } from "./RunBadges";
 import { useIsPhone } from "./useIsPhone";
 
 const TONE_CLASS: Record<Tone, string> = { better: "edge-up", worse: "edge-down", neutral: "sec" };
 
-/** The verdict as a pill: a biased run keeps it here, beside the bias warning. */
+/** The verdict as a pill: a biased run keeps it here, beside the bias warning, and so does a run
+ *  with old scoring, beside its label. */
 function VerdictPill({ report }: { report: Report }) {
   const v = report.verdict;
-  // The kinds History's badge uses (runLabel.ts), less `biased`: here the verdict stays.
+  // The kinds History's badge uses (runLabel.ts), less the unranked ones: here the verdict stays.
   const kind = !v.comparable ? "not_comparable" : v.better_risk_adjusted ? "better" : "worse";
   const label = riskAdjustedLabel(v);
   return (
@@ -40,14 +43,18 @@ function VerdictPill({ report }: { report: Report }) {
 
 /** "$10,000 became $17,889, 2.0% a year behind SPY's $21,805, with 6.8% volatility against
  *  13.8%." Worded from the verdict, which the API derives for reports saved before it existed. */
-function Headline({ report }: { report: Report }) {
+function Headline({ report, oldScoring }: { report: Report; oldScoring: boolean }) {
   const s = report.summary;
   const b = report.benchmark.summary;
   const bench = report.benchmark.symbol;
   const diff = report.verdict.cagr_difference;
   return (
     <>
-      <VerdictPill report={report} />
+      <span className="run-badges">
+        <VerdictPill report={report} />
+        {oldScoring && <Badge kind="old_scoring" />}
+      </span>
+      {oldScoring && <p className="small sec old-scoring-note">{OLD_SCORING_HINT}</p>}
       <p className="verdict">
         {money(s.start_value)} became <span className="mono strategy-value">{money(s.end_value)}</span>
         {diff == null ? (
@@ -59,7 +66,9 @@ function Headline({ report }: { report: Report }) {
         {pct(s.volatility)} volatility against {pct(b.volatility)}
         {report.verdict.comparable
           ? "."
-          : ". No risk-adjusted comparison is possible: a Sharpe ratio is undefined when a return series has no volatility."}
+          : oldScoring
+            ? ". No risk-adjusted comparison is possible: a Sharpe ratio is undefined when a return series has no volatility."
+            : ". No risk-adjusted comparison is possible: a Sharpe ratio is undefined when a return never strays from the T-bill rate."}
       </p>
     </>
   );
@@ -275,12 +284,14 @@ function Trades({ report }: { report: Report }) {
   );
 }
 
-export function Results({ report }: { report: Report }) {
+export function Results({ report, oldScoring }: { report: Report; oldScoring: boolean }) {
   const phone = useIsPhone();
   if (phone)
     return (
       <div className="result phone">
-        <section className="card headline"><Headline report={report} /></section>
+        <section className="card headline">
+          <Headline report={report} oldScoring={oldScoring} />
+        </section>
         <Notices report={report} />
         <PhoneChartPanel report={report} />
         <KpiTiles report={report} />
@@ -301,7 +312,8 @@ export function Results({ report }: { report: Report }) {
     <div className="result">
       <div className="result-columns">
         <div className="result-main">
-          <GrowthPanel report={report} headline={<Headline report={report} />} />
+          <GrowthPanel report={report}
+            headline={<Headline report={report} oldScoring={oldScoring} />} />
           <RollingPanel report={report} />
           <MonthlyReturns report={report} />
         </div>

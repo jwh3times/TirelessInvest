@@ -55,27 +55,43 @@ describe("a strategy's parameter chips", () => {
 
 describe("a strategy's record from the summary", () => {
   it("gives the runs, the best edge signed, and ranked runs that beat SPY", () => {
-    const record = strategyRecord({ runs: 9, ranked: 7, beat_benchmark: 4, best_sharpe_edge: 0.11 });
-    expect(record).toEqual({ runs: "9", best: "+0.11", beat: "4 / 7", tone: "better" });
+    const record = strategyRecord({ runs: 9, ranked: 7, old_scoring: 0, beat_benchmark: 4, best_sharpe_edge: 0.11 });
+    expect(record).toEqual({ runs: "9", best: "+0.11", beat: "4 / 7", tone: "better", oldScoring: null });
   });
 
   it("marks a best edge below zero as worse", () => {
-    const record = strategyRecord({ runs: 6, ranked: 6, beat_benchmark: 0, best_sharpe_edge: -0.04 });
-    expect(record).toEqual({ runs: "6", best: "-0.04", beat: "0 / 6", tone: "worse" });
+    const record = strategyRecord({ runs: 6, ranked: 6, old_scoring: 0, beat_benchmark: 0, best_sharpe_edge: -0.04 });
+    expect(record).toEqual({ runs: "6", best: "-0.04", beat: "0 / 6", tone: "worse", oldScoring: null });
   });
 
   it("marks a best edge of exactly zero as worse, as no run beat SPY", () => {
-    const record = strategyRecord({ runs: 1, ranked: 1, beat_benchmark: 0, best_sharpe_edge: 0 });
+    const record = strategyRecord({ runs: 1, ranked: 1, old_scoring: 0, beat_benchmark: 0, best_sharpe_edge: 0 });
     expect(record.tone).toBe("worse");
   });
 
   it("shows no best edge or count when no run with it is ranked", () => {
-    const biasedOnly = { runs: 2, ranked: 0, beat_benchmark: 0, best_sharpe_edge: null };
-    expect(strategyRecord(biasedOnly)).toEqual({ runs: "2", best: "–", beat: "–", tone: "neutral" });
+    const biasedOnly = { runs: 2, ranked: 0, old_scoring: 0, beat_benchmark: 0, best_sharpe_edge: null };
+    expect(strategyRecord(biasedOnly)).toEqual({ runs: "2", best: "–", beat: "–", tone: "neutral", oldScoring: null });
+  });
+
+  it("says how many runs have old scoring, and so count in no figure but the runs", () => {
+    const figures = { runs: 5, ranked: 0, old_scoring: 5, beat_benchmark: 0, best_sharpe_edge: null };
+    expect(strategyRecord(figures)).toMatchObject({
+      runs: "5",
+      best: "–",
+      beat: "–",
+      oldScoring: "5 of 5 runs have old scoring, so they aren't ranked.",
+    });
+    expect(strategyRecord({ ...figures, ranked: 4, old_scoring: 1 }).oldScoring).toBe(
+      "1 of 5 runs has old scoring, so it isn't ranked.",
+    );
+    expect(strategyRecord({ ...figures, runs: 1, old_scoring: 1 }).oldScoring).toBe(
+      "Your one run has old scoring, so it isn't ranked.",
+    );
   });
 
   it("is zero runs for a strategy never run", () => {
-    expect(strategyRecord(undefined)).toEqual({ runs: "0", best: "–", beat: "–", tone: "neutral" });
+    expect(strategyRecord(undefined)).toEqual({ runs: "0", best: "–", beat: "–", tone: "neutral", oldScoring: null });
   });
 });
 

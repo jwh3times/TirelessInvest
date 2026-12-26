@@ -53,6 +53,24 @@ const RULES: Rule[] = [
     ),
   },
   {
+    id: "cash",
+    short: "Cash",
+    title: "Cash earns the T-bill rate",
+    body: (
+      <>
+        <p>
+          Money a run keeps out of the market earns what short-term US government debt paid at the
+          time: the US Treasury's 3-month yield. Each trading day uses the last yield published
+          before it, so the run never knows a rate early, and the benchmark's cash follows the same
+          rule. The metrics table shows the interest earned.
+        </p>
+        <p>
+          The full rate is used, with nothing taken off. A broker may pay less on idle cash.
+        </p>
+      </>
+    ),
+  },
+  {
     id: "benchmark",
     short: "Benchmark",
     title: "The benchmark",
@@ -66,8 +84,18 @@ const RULES: Rule[] = [
         <p>
           The verdict is decided risk-adjusted: by the strategy's Sharpe ratio against the
           benchmark's over the same dates, after costs. The sentence still gives the difference
-          in yearly growth and both volatilities as context. When a Sharpe ratio can't be worked out (no
-          volatility at all), it says no risk-adjusted comparison is possible.
+          in yearly growth and both volatilities as context.
+        </p>
+        <p>
+          A Sharpe ratio measures the return <strong>above T-bills</strong> against how much it
+          varies, so a portfolio gets no credit for being calm by sitting in cash. Sortino and alpha
+          measure the return above T-bills too. A portfolio that does exactly as T-bills do has no
+          Sharpe ratio, and the result says no risk-adjusted comparison is possible.
+        </p>
+        <p>
+          Backtests saved before these rules are labelled <strong>Old scoring</strong>: in them, cash
+          earned 0% and Sharpe ignored T-bills. They keep their results but are never ranked. Run one
+          again to rank it.
         </p>
       </>
     ),

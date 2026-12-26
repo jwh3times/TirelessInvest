@@ -1,44 +1,76 @@
-// How a saved backtest is labelled in a list (History, and later Overview and the palette).
-// A run on a survivorship-biased universe is never ranked, so no list may show it as better or
-// worse: its badge says why instead. Its result page still shows the verdict, beside the warning.
+// How a saved backtest is labelled in a list (History, Compare, Overview and the Lab).
+// A run on a survivorship-biased universe, or with old scoring, is never ranked, so no list may
+// show it as better or worse: its badges say why instead. Its result page still shows the verdict,
+// beside the warning.
 import type { BacktestListItem, Verdict } from "./types";
 
-export type BadgeKind = "better" | "worse" | "biased" | "not_comparable";
+export type BadgeKind = "better" | "worse" | "old_scoring" | "biased" | "not_comparable";
 
 export interface RunLabels {
-  badge: { kind: BadgeKind; text: string };
+  /** The verdict's badge, or for a run that is never ranked, one for each reason. */
+  badges: { kind: BadgeKind; text: string }[];
   /** "Custom universe" for a run on the user's own symbol list, which is ranked but labelled. */
   customLabel: string | null;
 }
 
 /** A list item always has a verdict; a compared run has none when the runs share fewer than two
  *  dates, and is then not comparable. */
-type Labelled = Pick<BacktestListItem, "biased" | "custom"> & { verdict: Verdict | null };
+export type Labelled = Pick<BacktestListItem, "biased" | "custom" | "old_scoring"> & {
+  verdict: Verdict | null;
+};
 
-/** What every list says of a biased run in place of a verdict. */
-export const BIASED_LABEL = "Biased · not ranked";
+/** What old scoring means, and what to do about it. */
+export const OLD_SCORING_HINT =
+  "Cash earned 0% and Sharpe ignored T-bills. Run it again to rank it.";
 
-const BADGE_TEXT: Record<BadgeKind, string> = {
+/** The hint on its own line, under a list with such a run in it. */
+export const OLD_SCORING_NOTE = `Old scoring: ${OLD_SCORING_HINT[0].toLowerCase()}${OLD_SCORING_HINT.slice(1)}`;
+
+export const BADGE_TEXT: Record<BadgeKind, string> = {
   better: "Better risk-adjusted",
   worse: "Worse risk-adjusted",
-  biased: BIASED_LABEL,
+  old_scoring: "Old scoring",
+  biased: "Biased · not ranked",
   not_comparable: "Not comparable",
 };
 
-function badgeKind(run: Labelled): BadgeKind {
-  if (run.biased) return "biased";
+const CUSTOM_LABEL = "Custom universe";
+
+type Flags = Pick<Labelled, "biased" | "old_scoring">;
+
+/** Whether the run stays out of every ranking whatever its figures, so that no list may colour
+ *  them as a win or a loss. */
+export const neverRanked = (run: Flags): boolean => run.biased || run.old_scoring;
+
+/** Why the run is never ranked: every reason that applies. */
+function unrankedKinds(run: Flags): BadgeKind[] {
+  const kinds: BadgeKind[] = [];
+  if (run.old_scoring) kinds.push("old_scoring");
+  if (run.biased) kinds.push("biased");
+  return kinds;
+}
+
+function verdictKind(verdict: Verdict | null): BadgeKind {
   // The API sets better_risk_adjusted to null exactly when the verdict isn't comparable.
-  const better = run.verdict?.better_risk_adjusted;
+  const better = verdict?.better_risk_adjusted;
   if (better == null) return "not_comparable";
   return better ? "better" : "worse";
 }
 
 export function labelRun(run: Labelled): RunLabels {
-  const kind = badgeKind(run);
+  const kinds = neverRanked(run) ? unrankedKinds(run) : [verdictKind(run.verdict)];
   return {
-    badge: { kind, text: BADGE_TEXT[kind] },
-    customLabel: run.custom ? "Custom universe" : null,
+    badges: kinds.map((kind) => ({ kind, text: BADGE_TEXT[kind] })),
+    customLabel: run.custom ? CUSTOM_LABEL : null,
   };
+}
+
+/** Everything worth saying of the run beside its name, in one line: why it is never ranked, and
+ *  that it ran on the user's own list. Null for a plain run. */
+export function noteLabels(run: Flags & { custom?: boolean }): string | null {
+  const labels = unrankedKinds(run).map((kind) => BADGE_TEXT[kind]);
+  if (run.custom) labels.push(CUSTOM_LABEL);
+  return labels.length ? labels.join(" · ") : null;
 }
 
 /** A run's Sharpe less its benchmark's over the same dates: above zero exactly when it was

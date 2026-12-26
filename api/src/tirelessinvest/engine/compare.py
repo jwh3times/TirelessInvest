@@ -13,7 +13,7 @@ from typing import Any
 
 import pandas as pd
 
-from .backtest import data_window
+from .backtest import TbillYields, data_window, known_tbill_returns
 from .metrics import drawdown_series, performance, verdict_from_summaries
 
 GROWTH_START = 10_000.0
@@ -54,12 +54,13 @@ def _round(values: pd.Series, digits: int) -> list[float]:
     return [round(float(v), digits) for v in values]
 
 
-def compare_series(runs: list[SavedSeries]) -> dict[str, Any] | None:
+def compare_series(runs: list[SavedSeries], tbill_yields: TbillYields) -> dict[str, Any] | None:
     """Every run and the benchmark over the dates all the runs have values for, or None when
-    they share fewer than two such dates (too few to measure a return).
+    they share fewer than two such dates (too few to measure a return). `tbill_yields` gives the
+    T-bill yields known over those dates, which every figure is measured against.
 
     The benchmark series is the first run's: every run is measured against the same one, so the
-    benchmark's figures are the same in each run's verdict.
+    benchmark's figures are the same in each run's verdict. Put a run with today's scoring first.
     """
     frames = [run.frame().dropna() for run in runs]
     shared = frames[0].index
@@ -68,12 +69,13 @@ def compare_series(runs: list[SavedSeries]) -> dict[str, Any] | None:
     if len(shared) < 2:
         return None
 
+    tbill = known_tbill_returns(shared, tbill_yields)
     benchmark = _rescaled(frames[0].loc[shared, "benchmark"].astype(float))
-    benchmark_summary = performance(benchmark)
+    benchmark_summary = performance(benchmark, tbill=tbill)
     measured = []
     for frame in frames:
         growth = _rescaled(frame.loc[shared, "equity"].astype(float))
-        summary = performance(growth, benchmark=benchmark)
+        summary = performance(growth, tbill=tbill, benchmark=benchmark)
         verdict = verdict_from_summaries(summary, benchmark_summary)
         measured.append(
             {

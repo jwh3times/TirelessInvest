@@ -7,7 +7,19 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-TRADING_DAYS = 252
+from .tbills import TRADING_DAYS, on_dates
+
+SCORING = 2
+"""The rules a run was measured by, saved with it. 2: uninvested cash earns the T-bill rate, and
+Sharpe, Sortino and alpha measure the return above it (#275). A run saved with any other version,
+or with none, has old scoring: it keeps its figures and is never ranked. Raise it when a change
+makes new figures no longer comparable with saved ones."""
+
+MIN_VOLATILITY = 1e-3
+"""Yearly volatility of the return above T-bills under which there is no risk to judge, only
+rounding: cash earns exactly the T-bill rate, but compounding it, or saving it to the cent, leaves
+dust that would otherwise divide into a meaningless Sharpe. Cents make up to 0.0008 of it on the
+smallest starting cash ($100); the steadiest real holding, a T-bill fund, has about 0.0022."""
 
 
 def _finite(x: float) -> float | None:
@@ -15,9 +27,12 @@ def _finite(x: float) -> float | None:
 
 
 def performance(
-    equity: pd.Series, *, benchmark: pd.Series | None = None, risk_free_rate: float = 0.0
+    equity: pd.Series, *, tbill: pd.Series, benchmark: pd.Series | None = None
 ) -> dict[str, float | None]:
-    """Summary statistics for an equity curve. Returns None where a metric is undefined."""
+    """Summary statistics for an equity curve. Returns None where a metric is undefined.
+
+    `tbill` is what T-bills returned on each day (`tbills.tbill_returns`). Sharpe, Sortino and
+    alpha measure the return above it."""
     equity = equity.dropna()
     if len(equity) < 2:
         raise ValueError("need at least two equity points")
@@ -29,12 +44,12 @@ def performance(
     cagr = (end_value / start_value) ** (1 / years) - 1 if years > 0 and end_value > 0 else None
     std = float(returns.std(ddof=1)) if len(returns) > 1 else float("nan")
     volatility = std * math.sqrt(TRADING_DAYS)
-    daily_rf = risk_free_rate / TRADING_DAYS
-    sharpe = (returns.mean() - daily_rf) / std * math.sqrt(TRADING_DAYS) if std > 0 else None
-    downside = math.sqrt(float(np.mean(np.minimum(returns.to_numpy() - daily_rf, 0.0) ** 2)))
-    sortino = (
-        (returns.mean() - daily_rf) / downside * math.sqrt(TRADING_DAYS) if downside > 0 else None
-    )
+    excess = returns - on_dates(tbill, returns.index)
+    excess_std = float(excess.std(ddof=1)) if len(excess) > 1 else float("nan")
+    risky = excess_std * math.sqrt(TRADING_DAYS) > MIN_VOLATILITY
+    sharpe = excess.mean() / excess_std * math.sqrt(TRADING_DAYS) if risky else None
+    downside = math.sqrt(float(np.mean(np.minimum(excess.to_numpy(), 0.0) ** 2)))
+    sortino = excess.mean() / downside * math.sqrt(TRADING_DAYS) if risky and downside > 0 else None
 
     peak = equity.cummax()
     drawdown = equity / peak - 1
@@ -75,17 +90,24 @@ def performance(
             var_b = float(b.var(ddof=1))
             beta = float(r.cov(b)) / var_b if var_b > 0 else None
             out["beta"] = _finite(beta) if beta is not None else None
+            t = float(on_dates(tbill, aligned.index).mean())
             out["alpha"] = (
-                _finite((r.mean() - beta * b.mean()) * TRADING_DAYS) if beta is not None else None
+                _finite(((r.mean() - t) - beta * (b.mean() - t)) * TRADING_DAYS)
+                if beta is not None
+                else None
             )
             out["correlation"] = _finite(float(r.corr(b)))
     return out
 
 
-def risk_adjusted_verdict(equity: pd.Series, benchmark: pd.Series) -> dict[str, Any]:
+def risk_adjusted_verdict(
+    equity: pd.Series, benchmark: pd.Series, *, tbill: pd.Series
+) -> dict[str, Any]:
     """Judge a strategy against its benchmark by Sharpe ratio, over the dates both cover."""
     both = pd.concat([equity, benchmark], axis=1, join="inner").dropna()
-    return verdict_from_summaries(performance(both.iloc[:, 0]), performance(both.iloc[:, 1]))
+    return verdict_from_summaries(
+        performance(both.iloc[:, 0], tbill=tbill), performance(both.iloc[:, 1], tbill=tbill)
+    )
 
 
 def verdict_from_summaries(
@@ -94,7 +116,7 @@ def verdict_from_summaries(
     """The verdict from two `performance` summaries already measured over the same dates.
 
     The strategy is better risk-adjusted when its Sharpe ratio is higher than the benchmark's.
-    When either Sharpe ratio is undefined (no volatility) no comparison is possible, and
+    When either Sharpe ratio is undefined (`performance`) no comparison is possible, and
     `better_risk_adjusted` is None rather than a meaningless True or False.
     """
     sharpe, bench_sharpe = strategy.get("sharpe"), benchmark.get("sharpe")

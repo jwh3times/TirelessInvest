@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 import re
+from collections.abc import Callable
 from datetime import date, timedelta
 from typing import Any
 
@@ -16,6 +17,7 @@ from .risk import DEFAULT_RISK_LEVEL, LEGACY_RISK_PRESETS, RISK_PRESETS, RiskSet
 from .simulator import Costs, SimulationResult, simulate
 from .strategies import Rebalance, build_strategy
 from .strategies.library import FixedWeights, FixedWeightsParams
+from .tbills import tbill_returns
 from .universes import UNIVERSES
 
 SYMBOL_RE = re.compile(r"^[A-Z][A-Z0-9.\-]{0,9}$")
@@ -175,6 +177,8 @@ def run_backtest(req: BacktestRequest, store: PriceStore) -> dict[str, Any]:
         raise BacktestError(f"no price data for: {', '.join(missing)}")
     if bars.dates[-1] < pd.Timestamp(req.start_date):
         raise BacktestError("no price data on or after the start date")
+    first_day = bars.dates.searchsorted(pd.Timestamp(req.start_date))
+    tbill = known_tbill_returns(bars.dates[first_day:], store.tbill_yields)
 
     warnings = _data_warnings(req, bars, symbols, warmup)
     if getattr(store, "synthetic", False):
@@ -191,6 +195,7 @@ def run_backtest(req: BacktestRequest, store: PriceStore) -> dict[str, Any]:
             start=req.start_date,
             starting_cash=req.starting_cash,
             rebalance=rebalance,
+            tbill=tbill,
             risk=risk,
             costs=req.costs,
             rebalance_threshold=req.rebalance_threshold,
@@ -201,6 +206,7 @@ def run_backtest(req: BacktestRequest, store: PriceStore) -> dict[str, Any]:
             start=req.start_date,
             starting_cash=req.starting_cash,
             rebalance="never",
+            tbill=tbill,
             costs=req.costs,
         )
     except ValueError as exc:
@@ -208,7 +214,23 @@ def run_backtest(req: BacktestRequest, store: PriceStore) -> dict[str, Any]:
     if req.holdout_years is not None:
         _check_holdout_has_data(req, result.equity.index)
 
-    return _report(req, rebalance, risk, result, bench, bars, warnings)
+    return _report(req, rebalance, risk, result, bench, bars, tbill, warnings)
+
+
+TbillYields = Callable[[date, date], pd.Series]
+"""`PriceStore.tbill_yields`."""
+
+
+def known_tbill_returns(dates: pd.DatetimeIndex, tbill_yields: TbillYields) -> pd.Series:
+    """What T-bills returned on each of `dates` after the first. Refused when no yield is known by
+    the first: assuming 0% is what #275 fixed."""
+    first = dates[0]
+    yields = tbill_yields(first.date(), dates[-1].date())
+    if yields.empty or yields.index[0] > first:
+        raise BacktestError(
+            f"no T-bill rate is known for {first.date()}, so there is nothing to score against"
+        )
+    return tbill_returns(yields, dates)
 
 
 def _data_warnings(req: BacktestRequest, bars: Bars, symbols: list[str], warmup: int) -> list[str]:
@@ -271,7 +293,7 @@ def _check_holdout_has_data(req: BacktestRequest, dates: pd.DatetimeIndex) -> No
 
 
 def _holdout_sections(
-    req: BacktestRequest, equity: pd.Series, bench_equity: pd.Series
+    req: BacktestRequest, equity: pd.Series, bench_equity: pd.Series, tbill: pd.Series
 ) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
     """The in-sample and holdout sections of one continuous run, or None without a holdout.
 
@@ -284,14 +306,15 @@ def _holdout_sections(
     in_sample_dates, holdout_dates = equity.index[~in_holdout], equity.index[in_holdout]
     measured_from_last_close = in_sample_dates[-1:].append(holdout_dates)
     return (
-        _holdout_section(equity, bench_equity, in_sample_dates, in_sample_dates),
-        _holdout_section(equity, bench_equity, holdout_dates, measured_from_last_close),
+        _holdout_section(equity, bench_equity, tbill, in_sample_dates, in_sample_dates),
+        _holdout_section(equity, bench_equity, tbill, holdout_dates, measured_from_last_close),
     )
 
 
 def _holdout_section(
     equity: pd.Series,
     bench_equity: pd.Series,
+    tbill: pd.Series,
     dates: pd.DatetimeIndex,
     return_dates: pd.DatetimeIndex,
 ) -> dict[str, Any]:
@@ -300,9 +323,9 @@ def _holdout_section(
     return {
         "first_date": dates[0].date().isoformat(),
         "last_date": dates[-1].date().isoformat(),
-        "summary": performance(strategy, benchmark=bench),
-        "benchmark": {"summary": performance(bench)},
-        "verdict": risk_adjusted_verdict(strategy, bench),
+        "summary": performance(strategy, tbill=tbill, benchmark=bench),
+        "benchmark": {"summary": performance(bench, tbill=tbill)},
+        "verdict": risk_adjusted_verdict(strategy, bench, tbill=tbill),
     }
 
 
@@ -317,14 +340,16 @@ def _report(
     result: SimulationResult,
     bench: SimulationResult,
     bars: Bars,
+    tbill: pd.Series,
     warnings: list[str],
 ) -> dict[str, Any]:
     equity, bench_equity = result.equity, bench.equity
-    summary = performance(equity, benchmark=bench_equity)
+    summary = performance(equity, tbill=tbill, benchmark=bench_equity)
     years = max((equity.index[-1] - equity.index[0]).days / 365.25, 1 / 365.25)
     summary.update(
         total_fees=round(result.total_fees, 2),
         total_slippage=round(result.total_slippage, 2),
+        total_interest=round(result.total_interest, 2),
         trade_count=len(result.trades),
         annual_turnover=result.traded_notional / float(equity.mean()) / years,
         average_exposure=float(result.exposure.mean()),
@@ -342,7 +367,7 @@ def _report(
         for s, q in sorted(result.final_shares.items())
     ]
     trades = result.trades[-MAX_STORED_TRADES:]
-    in_sample, holdout = _holdout_sections(req, equity, bench_equity)
+    in_sample, holdout = _holdout_sections(req, equity, bench_equity, tbill)
 
     return {
         "config": {
@@ -354,9 +379,9 @@ def _report(
         "summary": summary,
         "benchmark": {
             "symbol": req.benchmark,
-            "summary": performance(bench_equity),
+            "summary": performance(bench_equity, tbill=tbill),
         },
-        "verdict": risk_adjusted_verdict(equity, bench_equity),
+        "verdict": risk_adjusted_verdict(equity, bench_equity, tbill=tbill),
         "data_window": data_window(equity.index[0].date(), equity.index[-1].date()),
         "in_sample": in_sample,
         "holdout": holdout,

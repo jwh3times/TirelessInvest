@@ -14,6 +14,7 @@ import { useAuth } from "../lib/auth";
 import { catalogNames, type Names } from "../lib/catalogNames";
 import { type PaletteEntry, type PaletteRun, searchPalette } from "../lib/palette";
 import { IS_MAC } from "../lib/platform";
+import { noteLabels } from "../lib/runLabel";
 import { useTickedRuns } from "../lib/tickedRuns";
 import type { BacktestListItem, BacktestPage, Catalog } from "../lib/types";
 import { ChevronIcon, SearchIcon } from "./icons";
@@ -75,6 +76,8 @@ function toPaletteRuns(items: BacktestListItem[], names: Names): PaletteRun[] {
     universeLabel: names.universe(b),
     startDate: b.start_date,
     endDate: b.end_date,
+    // A custom list's symbols are its universeLabel, so it needs no label here.
+    labels: noteLabels({ biased: b.biased, old_scoring: b.old_scoring }),
   }));
 }
 

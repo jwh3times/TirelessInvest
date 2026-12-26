@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Status** | In production since 2026-11-11: web at https://tirelessinvest.com, API at https://api.tirelessinvest.com. Supabase on the Free plan, moving to Pro before the first invitation or paper portfolio (#207), Resend as the Auth SMTP provider, Alpaca Basic market data. |
-| **Last updated** | 2026-12-08 |
+| **Last updated** | 2026-12-26 |
 | **Companion doc** | [PRD.md](PRD.md) |
 
 This document covers how TirelessInvest is hosted: what runs where, why it was chosen, how to
@@ -29,7 +29,8 @@ set it up from scratch, how to operate it, and what's still missing.
      Browser ────┘──────────────────────────▶ api                 │
                                                                   │
                          Railway cron: price-sync ────────────────┘
-                         (weekdays 22:30 UTC)  ───────▶ Alpaca market data API
+                         (weekdays 22:30 UTC)  ───────▶ Alpaca market data API,
+                                                        US Treasury yields
 
      GitHub (jwh3times/TirelessInvest) ──▶ GitHub Actions CI
                                        ──▶ Railway auto-deploy (api, price-sync), migrations first
@@ -54,10 +55,11 @@ goes to production in a fixed order, migrations, then the API, then the web app 
 |---|---|---|---|
 | Web app | Cloudflare Pages | `web/` | React 19 + Vite + TypeScript single-page app. Static files only. |
 | API | Railway service `api` | `api/` | Python 3.15, FastAPI, pandas/numpy. Backtests, permissions, flags, admin. |
-| Price sync | Railway cron service `price-sync` | `api/` (same image) | Downloads adjusted daily prices from Alpaca, then exits. |
+| Price sync | Railway cron service `price-sync` | `api/` (same image) | Downloads adjusted daily prices from Alpaca and T-bill yields from the US Treasury, then exits. |
 | Database | Supabase Postgres | `supabase/migrations/` | All app data. Schema managed by migrations, applied by each release (§8.3). |
 | Auth | Supabase Auth | `supabase/config.toml` | Email/password accounts; issues JWTs. |
 | Market data | Alpaca Market Data API | `api/src/tirelessinvest/market/` | Daily bars, split/dividend-adjusted. |
+| T-bill yields | `home.treasury.gov` daily par yield curve, one CSV per year | `api/src/tirelessinvest/market/treasury.py` | The 3-month yield since 1990: what uninvested cash earns, and what Sharpe, Sortino and alpha are measured against. Public, with no account or key. |
 | Sync heartbeat | Healthchecks.io | `api/src/tirelessinvest/jobs/heartbeat.py` | Emails the owner when a price sync fails or doesn't report on time (§9). |
 | DNS / TLS / CDN | Cloudflare | – | DNS for `tirelessinvest.com`; serves Pages; proxies the API. |
 | Source + CI | GitHub + GitHub Actions | `.github/workflows/ci.yml` | Lint, API tests against a real Postgres, web tests, frontend build, changelog, agent-config and docs checks. |
@@ -165,12 +167,12 @@ Read by `api/src/tirelessinvest/config.py`. Names are case-insensitive.
 | `SUPABASE_URL` | api | `https://<ref>.supabase.co` | Used to fetch the published signing keys (JWKS) and to check the token issuer |
 | `SUPABASE_JWT_SECRET` | api | empty | Only for projects still on the legacy shared JWT secret. Leave empty to use JWKS. |
 | `CORS_ORIGINS` | api | `https://tirelessinvest.com` | Comma-separated |
-| `PRICE_SOURCE` | api | `db` | `synthetic` gives random prices for demos (results carry a warning) |
+| `PRICE_SOURCE` | api | `db` | `synthetic` gives random prices and a flat 3% T-bill yield for demos (results carry a warning) |
 | `ALPACA_KEY_ID` | both | – | **Secret** |
 | `ALPACA_SECRET_KEY` | both | – | **Secret** |
 | `ALPACA_FEED` | both | `sip` | All exchanges. The client falls back to `iex` if the plan refuses `sip`. |
 | `ALPACA_DATA_URL` | both | `https://data.alpaca.markets` | |
-| `BACKFILL_ON_DEMAND` | api | `true` | Fetch unseen symbols when a backtest needs them |
+| `BACKFILL_ON_DEMAND` | api | `true` | Fetch unseen symbols, and T-bill yields for a period with none stored, when a backtest needs them |
 | `BACKFILL_FLOOR` | both | `2016-01-01` | Earliest date to request history from |
 | `SYNC_HEARTBEAT_URL` | price-sync | empty: no heartbeat | **Secret**, sealed. The heartbeat check's ping URL (§9); the value is in the 1Password vault `TirelessInvest`. |
 | `PORT` | api | set by Railway | Read by the container command |
@@ -233,7 +235,8 @@ Defined in `supabase/migrations/20261110000000_init.sql`.
 | `admin_audit_log` | Admin actions | Actor, action, target, details (JSON). Deleting an account replaces that user's id with `deleted user` |
 | `symbols` | Tracked tickers | `history_from` prevents repeated backfills |
 | `prices_daily` | Adjusted daily bars | Primary key (symbol, date); about 2,500 rows per symbol for 10 years |
-| `backtests` | Saved runs | Request, summary and full report as JSON. Reports of a few hundred KB are fine at this scale. |
+| `tbill_yields` | The Treasury's 3-month yields | Primary key date; annual fractions, only for days one was published; added in `20261226000000_tbill_yields.sql` |
+| `backtests` | Saved runs | Request, summary and full report as JSON. The summary's `scoring` is the version of the rules it was measured by; a row with another, or none, has [old scoring](../GLOSSARY.md). Reports of a few hundred KB are fine at this scale. |
 
 All tables have RLS on with no policies; grants for `anon` and `authenticated` are revoked.
 
@@ -446,11 +449,17 @@ Both services deploy from `jwh3times/TirelessInvest`, with:
 
 | Job | Schedule | What it does | Idempotent | On failure |
 |---|---|---|---|---|
-| `price-sync` | `30 22 * * 1-5` (UTC) = 5:30 pm EST / 6:30 pm EDT, after the US close in both | 1. Makes sure every preset-universe symbol is tracked and backfilled. 2. Re-downloads the **full** adjusted history of every tracked symbol and upserts it. | Yes (upsert on symbol + date) | Exits non-zero; Railway shows the failed run; the next weekday retries. Overview's status strip shows the sync as stale an hour after a run fails or doesn't start. The heartbeat check emails the owner (below). |
+| `price-sync` | `30 22 * * 1-5` (UTC) = 5:30 pm EST / 6:30 pm EDT, after the US close in both | 1. Makes sure every preset-universe symbol is tracked and backfilled. 2. Re-downloads the **full** adjusted history of every tracked symbol and upserts it. 3. Re-downloads the T-bill yields from the latest stored year on (every year since 1990 the first time) and upserts them. | Yes (upsert on symbol + date, and on date) | Exits non-zero; Railway shows the failed run; the next weekday retries. Overview's status strip shows the sync as stale an hour after a run fails or doesn't start. The heartbeat check emails the owner (below). |
 
 **Why a full re-download:** with `adjustment=all`, every dividend or split rescales a symbol's
 whole past. Appending only new days would mix two price bases and invent jumps on those dates.
 Cost: about 30 symbols × 10 years ≈ 75k rows, a few Alpaca requests per night.
+
+**When only the Treasury fails:** the prices are already saved, and backtests go on with the last
+yield known. The run still exits non-zero, so the heartbeat check emails the owner, but the status
+strip, which reads the prices' sync, stays OK. The logged error starts "T-bill yields not
+refreshed". A year's file doesn't exist until its first yields are published, so a 404 for the new
+year is not a failure in the first week of January.
 
 **The schedule is in the web app too:** Overview's status strip (`GET /status`) counts the sync
 as stale once the latest weekday 22:30 UTC run is more than an hour overdue, and
@@ -478,7 +487,8 @@ hand in Healthchecks.io, outside the repository.
 
 **On-demand backfill:** when a backtest needs a symbol the database doesn't have, or doesn't have
 far enough back, the API fetches it from Alpaca during the request. Symbols Alpaca doesn't
-recognize aren't registered, so a typo isn't synced forever.
+recognize aren't registered, so a typo isn't synced forever. When a backtest or a comparison starts
+before the stored T-bill yields do, the API fetches those from the Treasury in the same way.
 
 ## 10. Setup runbook (first deployment)
 
@@ -614,6 +624,7 @@ recognize aren't registered, so a typo isn't synced forever.
 | Failure | Effect | Mitigation |
 |---|---|---|
 | Alpaca down | Backtests needing a new symbol fail (502); stored symbols still work; nightly sync fails | The next nightly run recovers automatically |
+| US Treasury site down | Backtests use the last yield stored; the nightly sync keeps its prices and reports a failure. Only with no yield stored for the period, as before the first sync, are backtests and comparisons refused (502) | The next nightly run recovers automatically. If the file's format changed, fix `market/treasury.py` |
 | Supabase paused (free plan) | Everything fails | `price-sync`'s weekday writes keep the project active, so a pause takes about a week of failed syncs; restore it from the dashboard. Pro before the first invitation or paper portfolio (#207). The `price-sync` heartbeat emails on the first failed or missed sync (§9) |
 | Supabase Auth email limits | Invitations don't reach other users | Custom SMTP (§10 step 2.3) |
 | A migration fails at deploy | The new `api` and `price-sync` deploys stop and the previous ones keep running; the release's `web` job fails after 15 minutes, so the web app stays on the previous release | Fix forward: merge a fix for the migration (§8.3) |
