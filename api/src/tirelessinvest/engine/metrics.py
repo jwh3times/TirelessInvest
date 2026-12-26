@@ -116,7 +116,7 @@ def verdict_from_summaries(
     """The verdict from two `performance` summaries already measured over the same dates.
 
     The strategy is better risk-adjusted when its Sharpe ratio is higher than the benchmark's.
-    When either Sharpe ratio is undefined (no volatility) no comparison is possible, and
+    When either Sharpe ratio is undefined (`performance`) no comparison is possible, and
     `better_risk_adjusted` is None rather than a meaningless True or False.
     """
     sharpe, bench_sharpe = strategy.get("sharpe"), benchmark.get("sharpe")

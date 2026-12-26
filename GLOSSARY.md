@@ -17,9 +17,8 @@ _Avoid_: Sharpe vs SPY, Sharpe delta, alpha, best vs SPY
 **Ranked**:
 Placed in an ordering of backtests by Sharpe edge. A backtest on a survivorship-biased universe is
 never ranked; it may be shown beside the ranking, labelled as biased. Nor is one with old scoring,
-labelled as such. A backtest on a custom symbol
-list is ranked, labelled as custom. A backtest with no Sharpe edge, because a Sharpe ratio is
-undefined, is not ranked either.
+labelled as such. A backtest on a custom symbol list is ranked, labelled as custom. A backtest with
+no Sharpe edge, because a Sharpe ratio is undefined, is not ranked either.
 _Avoid_: scored, leaderboard position
 
 **Old scoring**:

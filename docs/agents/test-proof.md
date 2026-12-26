@@ -11,8 +11,9 @@ a development machine are in `docs/agents/local-runs.md`.
   `"<file>::<name>[<id>]"`). Count: pytest's closing summary, which `mutate.mjs` reads already.
   Worktree: link `api/.venv`; `--no-sync` makes `uv` use it as it is instead of reinstalling the
   project into the checkout's environment. That environment's editable install points at the
-  checkout's `api/src`, so in a worktree set `PYTHONPATH=src`, or every revert and mutation there
-  tests the checkout's code and stays green. Where `uv` is not on `PATH`, see
+  checkout's `api/src`, but pytest puts the worktree's own `src` ahead of it (`pythonpath` in
+  `api/pyproject.toml`), so tests there run the worktree's code. Any other Python command there
+  imports the checkout's code unless `PYTHONPATH=src` is set. Where `uv` is not on `PATH`, see
   `docs/agents/local-runs.md`.
   - `tests/test_engine.py`, `tests/test_alpaca.py`, `tests/test_treasury.py`,
     `tests/test_heartbeat.py` and `tests/test_sync_prices.py` need nothing more.

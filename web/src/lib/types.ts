@@ -110,7 +110,7 @@ export type Metrics = Record<string, number | null>;
 
 /** The API's risk-adjusted judgement of a strategy against its benchmark, over the same dates. */
 export interface Verdict {
-  /** False when a Sharpe ratio is undefined, e.g. no volatility over a very short period. */
+  /** False when a Sharpe ratio is undefined: a return that never strays from the T-bill rate. */
   comparable: boolean;
   /** Higher Sharpe than the benchmark's; null when no comparison is possible. */
   better_risk_adjusted: boolean | null;

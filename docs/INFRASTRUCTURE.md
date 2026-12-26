@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Status** | In production since 2026-11-11: web at https://tirelessinvest.com, API at https://api.tirelessinvest.com. Supabase on the Free plan, moving to Pro before the first invitation or paper portfolio (#207), Resend as the Auth SMTP provider, Alpaca Basic market data. |
-| **Last updated** | 2026-12-08 |
+| **Last updated** | 2026-12-26 |
 | **Companion doc** | [PRD.md](PRD.md) |
 
 This document covers how TirelessInvest is hosted: what runs where, why it was chosen, how to
@@ -167,7 +167,7 @@ Read by `api/src/tirelessinvest/config.py`. Names are case-insensitive.
 | `SUPABASE_URL` | api | `https://<ref>.supabase.co` | Used to fetch the published signing keys (JWKS) and to check the token issuer |
 | `SUPABASE_JWT_SECRET` | api | empty | Only for projects still on the legacy shared JWT secret. Leave empty to use JWKS. |
 | `CORS_ORIGINS` | api | `https://tirelessinvest.com` | Comma-separated |
-| `PRICE_SOURCE` | api | `db` | `synthetic` gives random prices for demos (results carry a warning) |
+| `PRICE_SOURCE` | api | `db` | `synthetic` gives random prices and a flat 3% T-bill yield for demos (results carry a warning) |
 | `ALPACA_KEY_ID` | both | – | **Secret** |
 | `ALPACA_SECRET_KEY` | both | – | **Secret** |
 | `ALPACA_FEED` | both | `sip` | All exchanges. The client falls back to `iex` if the plan refuses `sip`. |
@@ -449,7 +449,7 @@ Both services deploy from `jwh3times/TirelessInvest`, with:
 
 | Job | Schedule | What it does | Idempotent | On failure |
 |---|---|---|---|---|
-| `price-sync` | `30 22 * * 1-5` (UTC) = 5:30 pm EST / 6:30 pm EDT, after the US close in both | 1. Makes sure every preset-universe symbol is tracked and backfilled. 2. Re-downloads the **full** adjusted history of every tracked symbol and upserts it. 3. Re-downloads the latest stored year's T-bill yields (every year since 1990 the first time) and upserts them. | Yes (upsert on symbol + date, and on date) | Exits non-zero; Railway shows the failed run; the next weekday retries. Overview's status strip shows the sync as stale an hour after a run fails or doesn't start. The heartbeat check emails the owner (below). |
+| `price-sync` | `30 22 * * 1-5` (UTC) = 5:30 pm EST / 6:30 pm EDT, after the US close in both | 1. Makes sure every preset-universe symbol is tracked and backfilled. 2. Re-downloads the **full** adjusted history of every tracked symbol and upserts it. 3. Re-downloads the T-bill yields from the latest stored year on (every year since 1990 the first time) and upserts them. | Yes (upsert on symbol + date, and on date) | Exits non-zero; Railway shows the failed run; the next weekday retries. Overview's status strip shows the sync as stale an hour after a run fails or doesn't start. The heartbeat check emails the owner (below). |
 
 **Why a full re-download:** with `adjustment=all`, every dividend or split rescales a symbol's
 whole past. Appending only new days would mix two price bases and invent jumps on those dates.
@@ -457,9 +457,9 @@ Cost: about 30 symbols × 10 years ≈ 75k rows, a few Alpaca requests per night
 
 **When only the Treasury fails:** the prices are already saved, and backtests go on with the last
 yield known. The run still exits non-zero, so the heartbeat check emails the owner, but the status
-strip, which reads the prices' sync, stays OK. The log line starts "T-bill yields not refreshed". A
-year's file doesn't exist until its first yields are published, so a 404 for the new year is not a
-failure in the first week of January.
+strip, which reads the prices' sync, stays OK. The logged error starts "T-bill yields not
+refreshed". A year's file doesn't exist until its first yields are published, so a 404 for the new
+year is not a failure in the first week of January.
 
 **The schedule is in the web app too:** Overview's status strip (`GET /status`) counts the sync
 as stale once the latest weekday 22:30 UTC run is more than an hour overdue, and

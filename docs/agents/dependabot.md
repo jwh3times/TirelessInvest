@@ -7,8 +7,9 @@ and in the scheduled review. These facts apply to this repository only.
 
 - **API** (`api/`): FastAPI and uvicorn, pydantic and pydantic-settings, a pandas and numpy
   backtesting engine (`api/src/tirelessinvest/engine/`), httpx clients for Alpaca market data
-  (`market/alpaca.py`) and US Treasury yields (`market/treasury.py`), psycopg 3 with `psycopg_pool`, and pyjwt. It is managed with uv
-  (`api/pyproject.toml`, `api/uv.lock`), linted and formatted with ruff, and tested with pytest.
+  (`market/alpaca.py`) and US Treasury yields (`market/treasury.py`), psycopg 3 with
+  `psycopg_pool`, and pyjwt. It is managed with uv (`api/pyproject.toml`, `api/uv.lock`), linted and
+  formatted with ruff, and tested with pytest.
 - **Image:** one `api/Dockerfile` (`FROM python:3.15-slim`, with uv copied in from
   `ghcr.io/astral-sh/uv:0.11.32`), which Railway builds and runs as two services, the API and the
   price-sync cron job. The image carries `supabase/migrations/`, and its pre-deploy step applies
