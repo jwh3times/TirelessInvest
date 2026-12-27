@@ -68,7 +68,7 @@ A merge to `main`. Every release mints the next version and goes to production.
 _Avoid_: cut, drop, deploy (a deploy is one step of a release)
 
 **Breaking change**:
-A result computed differently, or a feature removed. It raises the major version. A new look,
-layout or navigation is not one. A change to the API or the schema alone is not one, because
-they always ship together with the web app.
+A result computed differently, or a feature removed. It raises the major version, or until `1.0.0`
+the minor one. A new look, layout or navigation is not one. A change to the API or the schema alone
+is not one, because they always ship together with the web app.
 _Avoid_: API break, schema break
