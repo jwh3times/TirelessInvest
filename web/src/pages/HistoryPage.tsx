@@ -17,7 +17,7 @@ import {
   parseCompareIds,
 } from "../lib/compareUrl";
 import { ago, dateTime, money, num, pct, signedNum, signedPct } from "../lib/format";
-import { labelRun, neverRanked, sharpeEdge } from "../lib/runLabel";
+import { labelRun, neverRanked, runName, sharpeEdge } from "../lib/runLabel";
 import { usePublishTickedRuns } from "../lib/tickedRuns";
 import type { BacktestListItem, BacktestPage, Catalog, HistoryFilters } from "../lib/types";
 
@@ -342,10 +342,6 @@ interface RowProps {
   onToggle: () => void;
   onDelete: () => void;
   onCompare: () => void;
-}
-
-function runName(run: BacktestListItem, names: Names) {
-  return run.name || run.mix_label || names.strategy(run.strategy);
 }
 
 function HistoryRow({ run, names, selected, onToggle, busy, onDelete, onCompare }: RowProps) {

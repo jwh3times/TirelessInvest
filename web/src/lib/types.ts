@@ -283,7 +283,7 @@ export interface RunRef {
 export interface RankedRun extends RunRef {
   mix_label?: string;
   strategy: string;
-  /** A preset's key, or "custom". */
+  /** A preset's key, "custom" or "mix". */
   universe: string;
   biased: boolean;
   custom: boolean;

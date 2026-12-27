@@ -5,7 +5,7 @@ import { compareLink } from "./compareUrl";
 import { ago, pct, signedNum } from "./format";
 import { newBacktestLink } from "./labPrefill";
 import type { Tone } from "./resultView";
-import { labelRun, neverRanked, noteLabels, type RunLabels } from "./runLabel";
+import { labelRun, neverRanked, noteLabels, type RunLabels, runName, runTitle } from "./runLabel";
 import type {
   Catalog,
   Comparison,
@@ -27,8 +27,7 @@ function catalogNames(catalog: Catalog) {
       key === CUSTOM
         ? "Custom universe"
         : (catalog.universes.find((u) => u.key === key)?.label ?? key),
-    run: (run: RankedRun) =>
-      [run.name, run.mix_label].filter(Boolean).join(" · ") || strategy(run.strategy),
+    run: (run: RankedRun) => runTitle(run.name, run.mix_label, strategy(run.strategy)),
   };
 }
 
@@ -86,7 +85,7 @@ export function leaderboard(
   const row = (run: RankedRun, rank: string): LeaderRow => ({
     id: run.id,
     rank,
-    name: run.name || run.mix_label || names.strategy(run.strategy),
+    name: runName(run, names),
     note: neverRanked(run)
       ? noteLabels(run)!
       : run.mix_label && !run.name

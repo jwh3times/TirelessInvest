@@ -4,6 +4,18 @@
 // beside the warning.
 import type { BacktestListItem, Verdict } from "./types";
 
+/** A single line needs room for the weights even when the run has a name. */
+export const runTitle = (name: string | null, mixLabel: string | undefined, strategy: string) =>
+  [name, mixLabel].filter(Boolean).join(" · ") || strategy;
+
+/** History and the leaderboard can put a named run's weights on a separate line. */
+export function runName(
+  run: Pick<BacktestListItem, "name" | "mix_label" | "strategy">,
+  names: { strategy: (key: string) => string },
+) {
+  return run.name || run.mix_label || names.strategy(run.strategy);
+}
+
 export type BadgeKind = "better" | "worse" | "old_scoring" | "biased" | "not_comparable";
 
 export interface RunLabels {

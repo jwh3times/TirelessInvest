@@ -19,27 +19,42 @@ const DEFAULT_SYMBOLS = "AAPL, MSFT, NVDA";
 export interface MixRow {
   symbol: string;
   percent: string;
+  /** Duplicate & edit must keep a saved fraction even if its displayed percentage rounds. */
+  originalFraction?: number;
 }
+
+export const validMixSymbol = (symbol: string) => /^[A-Z][A-Z0-9.-]{0,9}$/.test(symbol);
+const percentText = (fraction: number) => String(Number((fraction * 100).toPrecision(15)));
 
 /** Check the entered percentages before converting them to fractions for the API. */
 export function inspectMix(rows: MixRow[], catalog: Catalog, canUseCustom: boolean) {
   const allowed = new Set(catalog.universes.filter((u) => !u.survivorship_biased).flatMap((u) => u.symbols));
   const seen = new Set<string>();
-  let total = 0;
+  let sum = 0;
+  let correction = 0;
   let error = rows.length && rows.length <= 50 ? null : "A mix needs 1 to 50 holdings.";
   const holdings = rows.map((row, i) => {
     const symbol = row.symbol.trim().toUpperCase();
     const percent = Number(row.percent);
-    if (!/^[A-Z][A-Z0-9.-]{0,9}$/.test(symbol)) error ??= `Row ${i + 1} needs a valid symbol.`;
+    const fraction = row.originalFraction != null && row.percent === percentText(row.originalFraction)
+      ? row.originalFraction
+      : percent / 100;
+    if (!validMixSymbol(symbol)) error ??= `Row ${i + 1} needs a valid symbol.`;
     else if (seen.has(symbol)) error ??= `${symbol} is already in this mix.`;
-    else if (!Number.isFinite(percent) || percent <= 0) error ??= `Enter a percentage above zero for ${symbol}.`;
+    else if (!Number.isFinite(fraction) || fraction <= 0) error ??= `Enter a percentage above zero for ${symbol}.`;
     else if (!canUseCustom && !allowed.has(symbol)) error ??= `${symbol} needs custom symbol permission. Choose a symbol from an unbiased preset.`;
     seen.add(symbol);
-    if (Number.isFinite(percent)) total += percent;
-    return { symbol, fraction: Number((percent / 100).toPrecision(15)) };
+    if (Number.isFinite(fraction)) {
+      // Compensated summation keeps a fully invested mix from drifting over 100%.
+      const adjusted = fraction - correction;
+      const next = sum + adjusted;
+      correction = (next - sum) - adjusted;
+      sum = next;
+    }
+    return { symbol, fraction };
   });
-  total = Number(total.toPrecision(15));
-  if (total > 100) error ??= "The mix totals more than 100%. Reduce a percentage.";
+  const total = Number((sum * 100).toPrecision(15));
+  if (sum > 1) error ??= "The mix totals more than 100%. Reduce a percentage.";
   return { total, cash: Math.max(0, Number((100 - total).toPrecision(12))), holdings, error };
 }
 
@@ -146,6 +161,10 @@ export function editForm(form: LabForm, patch: Partial<LabForm>, catalog: Catalo
     }
   } else if (form.beforeMix) {
     const restore = { ...form.beforeMix };
+    if (next.strategy !== form.strategy && restore.rebalance ===
+        catalog.strategies.find((s) => s.key === form.strategy)?.default_rebalance) {
+      restore.rebalance = strategy.default_rebalance;
+    }
     if ("riskLevel" in patch) {
       delete restore.riskLevel;
       delete restore.pinnedRisk;
@@ -327,7 +346,7 @@ function prefillFromConfig(config: FormConfig, ctx: PrefillContext): Prefill {
   const { preset, symbols, mix } = config.universe;
   if (mix) {
     form.mixRows = mix.holdings.map(({ symbol, fraction }) => ({
-      symbol, percent: String(Number((fraction * 100).toPrecision(15))),
+      symbol, percent: percentText(fraction), originalFraction: fraction,
     }));
     if (mix.name) form.mixName = mix.name;
     const { error } = inspectMix(form.mixRows, ctx.catalog, ctx.canUseCustomUniverse);

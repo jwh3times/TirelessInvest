@@ -27,10 +27,11 @@ import {
   type MixRow,
   paramProps,
   toRequest,
+  validMixSymbol,
 } from "../lib/labPrefill";
 import { IS_MAC } from "../lib/platform";
 import { customSymbolList, preRunCheck } from "../lib/preRunCheck";
-import { labelRun, neverRanked, OLD_SCORING_HINT, sharpeEdge } from "../lib/runLabel";
+import { labelRun, neverRanked, OLD_SCORING_HINT, runTitle, sharpeEdge } from "../lib/runLabel";
 import type {
   BacktestPage,
   BacktestRequest,
@@ -121,7 +122,7 @@ export function BacktestForm(props: Props) {
   const universeName = mixing ? "your mix" :
     form.universeMode === "custom" ? "your own symbols" : (universe?.label ?? form.preset);
   const customList = form.universeMode === "custom" ? customSymbolList(form) :
-    mix?.holdings.map((h) => h.symbol).filter((s) => /^[A-Z][A-Z0-9.-]{0,9}$/.test(s)) ?? [];
+    mix?.holdings.map((h) => h.symbol).filter(validMixSymbol) ?? [];
   const lookup = useFirstDates(customList, canUseCustomUniverse);
   const checks = preRunCheck(form, catalog, today, lookup);
   const warnings = checks.filter((c) => !c.ok);
@@ -625,7 +626,7 @@ function LastTime({ strategy }: { strategy: StrategyInfo }) {
       {run ? (
         <Link to={`/backtests/${run.id}`} className="last-run">
           <span className="run-name">
-            <strong>{[run.name, run.mix_label].filter(Boolean).join(" · ") || strategy.label}</strong>
+            <strong>{runTitle(run.name, run.mix_label, strategy.label)}</strong>
             <span className="small sec">
               {ago(run.created_at)} · risk {riskLevelLabel(run.risk_level, run.legacy_risk_level)}
             </span>
