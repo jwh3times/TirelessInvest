@@ -18,6 +18,13 @@ version with no section of its own (0.7.4, 0.7.5 and 0.7.10): its changes are in
 
 No unreleased changes.
 
+## [0.11.1] - 2026-12-27
+
+### Changed
+
+- The product requirements now explain which symbols a mix can include, how Fixed allocation
+  uses the percentages and why choosing past winners can make a holdout less informative.
+
 ## [0.11.0] - 2026-12-27
 
 ### Added
