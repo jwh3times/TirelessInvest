@@ -68,17 +68,23 @@ with simply buying and holding an index fund under the same costs.
   keep a cash floor, and level 10 is unconstrained. It never adds leverage, and it is not a loss
   limit. Backtests saved on the earlier 1–5 dial keep that dial's settings, so re-running one
   takes the same risk, and show as "old 1–5 scale".
-- **Universes:** S&P 500 ETF; large/mid/small-cap ETFs; multi-asset; sectors; and a
-  deliberately labelled *survivorship-biased* list of today's mega caps.
+- **Universes** can be a preset, a custom symbol list or a mix. The presets cover the S&P 500
+  ETF, large/mid/small-cap ETFs, multiple asset classes, sectors and a deliberately labelled
+  *survivorship-biased* list of today's mega caps.
 - **Mixes** let you choose how much to hold in each of 1 to 50 symbols. In New backtest,
   choose Fixed allocation, then Mix. Enter each symbol once and give it a positive percentage.
   For example, 60% QQQ and 30% GLD leave 10% in cash earning the T-bill rate. The total cannot
-  exceed 100%. The form starts at risk level 10, quarterly rebalancing and a two-year holdout
-  when the period allows it. Lower risk levels can reduce the amounts held.
+  exceed 100%. Choosing Mix sets risk level 10, quarterly rebalancing and a two-year holdout
+  when the period allows it. Lower risk levels can reduce the amounts held. Switching to a
+  strategy that chooses its own weights brings back the previous preset or custom list and
+  keeps the mix rows for later. Templates and Duplicate & edit keep their own settings.
   Anyone who can run backtests can mix symbols from presets without survivorship bias.
   Other symbols, including stocks found only in the mega-cap preset, require
-  `backtest:custom_universe`. Each run keeps an ordered copy of its holdings. Find it under
-  Mixes in History or in the Mixes column on Overview. The usual ranking rules apply.
+  `backtest:custom_universe`. Each run keeps an ordered copy of its holdings. The API accepts
+  `universe.mix.holdings` as a list of objects such as `{"symbol":"QQQ","fraction":0.6}`.
+  A mix can include an optional `universe.mix.name`.
+  A request can specify a mix or the existing `weights` parameter. Sending both is an error.
+  Filter History by Mixes to find these runs. The usual ranking rules apply.
 - **New backtest:** at `/lab`, the Lab's first tab. Above the form, "Start from a template or a
   past run" opens either the templates or History. The four templates (60/40 SPY + TLT, Trend 200d
   on multi-asset, Momentum top 3 on US sectors, Buy and hold SPY) come from `GET /catalog`, each a
@@ -135,8 +141,9 @@ with simply buying and holding an index fund under the same costs.
   benchmark from the run's own saved series; with none it is hidden. On a wide screen it sits
   beside the leaderboard, which lists the top five [ranked](GLOSSARY.md) runs by Sharpe edge. A
   strategy-by-universe research map shows each combination's best Sharpe edge and run count, with
-  custom lists in one column; an untried combination the user can run offers **+ Run**, which
-  opens New backtest with that strategy and universe selected. One switch, off on every visit,
+  custom lists in one column and mixes in another. An untried combination the user can run
+  offers **+ Run**, which opens New backtest with that strategy and universe selected. Only
+  Fixed allocation offers **+ Run** in the Mixes column. One switch, off on every visit,
   adds survivorship-biased runs after the leaderboard's, unnumbered and labelled "Biased · not
   ranked", then runs with old scoring, labelled "Old scoring", and shows the biased universes'
   edges on the map; none is ever coloured as a win or a loss. A map cell says how many of its runs
@@ -148,16 +155,17 @@ with simply buying and holding an index fund under the same costs.
   shows Top runs first, then the leaderboard, the map one universe at a time and a compact road.
 - **Research:** at `/research`, the tab after Overview in the desktop header and the phone's
   bottom bar. Its Strategies, Universes and Risk dial tabs come from the live catalogue
-  (`GET /catalog`, which also names the dial's default level, the one New backtest starts on), and
-  the open tab is kept in the address (`?tab=universes`, `?tab=risk`). Each strategy card lists
+  (`GET /catalog`), which gives the dial's default level and each strategy's `supports_mix` flag.
+  The open tab is kept in the address (`?tab=universes`, `?tab=risk`). Each strategy card lists
   its parameters' defaults and the user's record with it: their runs, the best Sharpe edge and
-  how many ranked runs beat SPY, with how many of the runs have old scoring. A strategy the user
+  how many ranked runs beat SPY, with how many of the runs have old scoring. If the strategy
+  has a ranked mix, the card links to its highest-ranked one. A strategy the user
   can't run, because a flag keeps it from them or they lack `backtest:run`, says "Not enabled for
   you"; the others link to New backtest with that strategy selected. The record comes from
   `GET /backtests/summary`, which reads all of the caller's own runs and [ranks](GLOSSARY.md) them
   by each run's own whole-period Sharpe edge (a holdout run's included), not Compare's shared
   dates. It also returns the survivorship-biased runs and those with old scoring beside the
-  ranking, a strategy-by-universe grid with custom lists in one column, the five newest runs with
+  ranking, Overview's strategy-by-universe grid, the five newest runs with
   their verdicts, the two top-ranked runs, and the top-ranked run's Sharpe edge and holdout. Each
   universe card lists its symbols and, under them, those that start trading late, with their first
   trading days from the catalogue ("Starts later: XLRE (…), XLC (…)"): a first day more than a week
@@ -175,7 +183,7 @@ with simply buying and holding an index fund under the same costs.
   permanently out of scope.
 - **How it works:** at `/how-it-works`, linked from the footer and, on a phone, from "How the
   simulation works" on the More page; it has no tab. A static page setting out the simulation's
-  rules in plain words, with a contents row: decisions on closes filled at the next day's open,
+  rules in plain words. It covers building a mix, decisions on closes filled at the next day's open,
   costs and the smallest trade made, the T-bill rate cash earns, the benchmark and the
   risk-adjusted verdict, with what old scoring means, the data window and its warnings, the risk
   dial (linking to Research's Risk dial tab) and the holdout. It follows
@@ -205,7 +213,9 @@ with simply buying and holding an index fund under the same costs.
   Research, Lab, History, Compare, Portfolios, How it works, Account, and Admin for the admin),
   opens a saved run by name, starts a new backtest, and, while History is open with two to four
   runs ticked, compares them; it searches nothing else. An unnamed run goes by its strategy's
-  label. Before anything is typed it lists the newest six runs; typing searches the newest 50
+  label. For a mix, the details show its name or its weights, such as `QQQ 60 / GLD 40`.
+  For an unnamed mix with more than three holdings, it shows the first three and a count of the rest.
+  Before anything is typed it lists the newest six runs. Typing searches the newest 50
   runs that match (`GET /backtests?q=`) and lists at most eight. Exact matches come first, then
   those that start with the text, then those that contain it. The arrow keys, Enter and Escape
   work it from the keyboard.
