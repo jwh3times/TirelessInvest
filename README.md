@@ -113,8 +113,9 @@ with simply buying and holding an index fund under the same costs.
   backfill floor).
 - **Saved runs:** every finished backtest is saved to the user's History (`/lab/history`) and
   opens on its own result page (`/backtests/:id`). **Duplicate & edit**, on the result page or in
-  History's ⋯ menu, opens New backtest at `/lab?from=<id>` with that run's whole configuration,
-  so running it unchanged sends the same request, old 1–5 dial settings included. History's Better
+  History's ⋯ menu, opens New backtest at `/lab?from=<id>` with that run's settings, including
+  the old 1–5 dial if used. It restores the run's own holdings. A repeat run uses the mix name
+  only if a saved mix still matches that name and those holdings. History's Better
   and Worse filters leave out survivorship-biased runs and runs with old scoring. A link can also
   preselect a strategy and a universe (`/lab?strategy=<key>&universe=<preset key, custom or mix>`); a
   value the catalogue doesn't know, or the user can't use, falls back to the default with a note.
@@ -194,8 +195,8 @@ with simply buying and holding an index fund under the same costs.
   permanently out of scope.
 - **How it works:** at `/how-it-works`, linked from the footer and, on a phone, from "How the
   simulation works" on the More page; it has no tab. A static page setting out the simulation's
-  rules in plain words. It covers building a mix, decisions on closes filled at the next day's open,
-  costs and the smallest trade made, the T-bill rate cash earns, the benchmark and the
+  rules in plain words. It covers building and saving a mix, decisions on closes filled at the
+  next day's open, costs and the smallest trade made, the T-bill rate cash earns, the benchmark and the
   risk-adjusted verdict, with what old scoring means, the data window and its warnings, the risk
   dial (linking to Research's Risk dial tab) and the holdout. It follows
   [PRD §6.4](docs/PRD.md#64-running-a-backtest) and [§6.7](docs/PRD.md#67-the-risk-dial-built),
