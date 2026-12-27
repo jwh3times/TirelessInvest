@@ -15,7 +15,7 @@ from .data import Bars, PriceStore
 from .metrics import drawdown_series, monthly_returns, performance, risk_adjusted_verdict
 from .risk import DEFAULT_RISK_LEVEL, LEGACY_RISK_PRESETS, RISK_PRESETS, RiskSettings
 from .simulator import Costs, SimulationResult, simulate
-from .strategies import Rebalance, build_strategy
+from .strategies import STRATEGIES, Rebalance, build_strategy
 from .strategies.library import FixedWeights, FixedWeightsParams
 from .tbills import tbill_returns
 from .universes import UNIVERSES
@@ -53,16 +53,63 @@ def _too_short_in_sample(holdout_years: int, detail: str) -> str:
     return f"a {holdout_years}-year holdout needs at least one year in-sample: {detail}"
 
 
+class Holding(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    symbol: str
+    fraction: float = Field(strict=True, allow_inf_nan=False)
+
+
+class Mix(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    holdings: list[Holding]
+    name: str | None = None
+
+    @model_validator(mode="after")
+    def _validate_mix(self) -> Mix:
+        if self.name is not None:
+            self.name = self.name.strip()
+            if not 1 <= len(self.name) <= 60:
+                raise ValueError("mix names need 1 to 60 characters")
+        if not 1 <= len(self.holdings) <= MAX_SYMBOLS:
+            raise ValueError(f"a mix needs 1 to {MAX_SYMBOLS} holdings")
+        seen = set()
+        for holding in self.holdings:
+            symbol = holding.symbol.strip().upper()
+            if not SYMBOL_RE.fullmatch(symbol):
+                raise ValueError(f"invalid symbol '{symbol}' in mix")
+            if symbol in seen:
+                raise ValueError(f"repeated symbol {symbol} in mix")
+            seen.add(symbol)
+            holding.symbol = symbol
+            if holding.fraction <= 0:
+                raise ValueError(f"{symbol}'s share must be above zero")
+        if (
+            any(h.fraction > 1 for h in self.holdings)
+            or math.fsum(h.fraction for h in self.holdings) > 1
+        ):
+            raise ValueError("a mix cannot total more than 100%")
+        return self
+
+    def label(self) -> str:
+        if self.name:
+            return self.name
+        shown = self.holdings[:3]
+        text = " / ".join(f"{h.symbol} {h.fraction * 100:.10g}" for h in shown)
+        more = len(self.holdings) - len(shown)
+        return f"{text} +{more}" if more else text
+
+
 class UniverseSpec(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     preset: str | None = None
     symbols: list[str] | None = None
+    mix: Mix | None = None
 
     @model_validator(mode="after")
     def _one_of(self) -> UniverseSpec:
-        if (self.preset is None) == (self.symbols is None):
-            raise ValueError("provide exactly one of 'preset' or 'symbols'")
+        if sum(value is not None for value in (self.preset, self.symbols, self.mix)) != 1:
+            raise ValueError("provide exactly one of 'preset', 'symbols' or 'mix'")
         if self.preset is not None and self.preset not in UNIVERSES:
             raise ValueError(f"unknown universe preset '{self.preset}'")
         if self.symbols is not None:
@@ -76,6 +123,8 @@ class UniverseSpec(BaseModel):
         return self
 
     def resolve(self) -> list[str]:
+        if self.mix:
+            return [h.symbol for h in self.mix.holdings]
         if self.preset is not None:
             return list(UNIVERSES[self.preset].symbols)
         assert self.symbols is not None
@@ -118,6 +167,16 @@ class BacktestRequest(BaseModel):
     )
 
     @model_validator(mode="after")
+    def _mix_strategy(self) -> BacktestRequest:
+        if self.universe.mix:
+            strategy = STRATEGIES.get(self.strategy)
+            if strategy and not strategy.supports_mix:
+                raise ValueError(f"{strategy.label} cannot use a mix")
+            if "weights" in self.params:
+                raise ValueError("use either a mix or the weights parameter, not both")
+        return self
+
+    @model_validator(mode="after")
     def _dates(self) -> BacktestRequest:
         if self.end_date <= self.start_date:
             raise ValueError("end_date must be after start_date")
@@ -158,7 +217,10 @@ def history_start(req: BacktestRequest, warmup_days: int) -> date:
 
 
 def run_backtest(req: BacktestRequest, store: PriceStore) -> dict[str, Any]:
-    strategy = build_strategy(req.strategy, req.params)
+    params = req.params
+    if req.universe.mix:
+        params = {**params, "weights": {h.symbol: h.fraction for h in req.universe.mix.holdings}}
+    strategy = build_strategy(req.strategy, params)
     symbols = req.universe.resolve()
     risk = req.risk_settings()
     rebalance: Rebalance = req.rebalance or strategy.default_rebalance
@@ -372,6 +434,7 @@ def _report(
     return {
         "config": {
             **req.model_dump(mode="json"),
+            **({"mix_label": req.universe.mix.label()} if req.universe.mix else {}),
             "rebalance": rebalance,
             "risk": risk.model_dump(mode="json"),
             "symbols": req.universe.resolve(),

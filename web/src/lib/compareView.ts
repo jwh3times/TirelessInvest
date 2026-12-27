@@ -78,6 +78,7 @@ function strategyText(c: RunConfig, catalog: Catalog | undefined): string {
 }
 
 function universeText(c: RunConfig, catalog: Catalog | undefined): string {
+  if (c.mix_label) return c.mix_label;
   const preset = c.universe.preset;
   if (preset == null) return `Custom: ${c.symbols.join(" ")}`;
   return catalog?.universes.find((u) => u.key === preset)?.label ?? preset;

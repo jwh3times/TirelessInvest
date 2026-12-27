@@ -70,6 +70,15 @@ with simply buying and holding an index fund under the same costs.
   takes the same risk, and show as "old 1–5 scale".
 - **Universes:** S&P 500 ETF; large/mid/small-cap ETFs; multi-asset; sectors; and a
   deliberately labelled *survivorship-biased* list of today's mega caps.
+- **Mixes** let you choose how much to hold in each of 1 to 50 symbols. In New backtest,
+  choose Fixed allocation, then Mix. Enter each symbol once and give it a positive percentage.
+  For example, 60% QQQ and 30% GLD leave 10% in cash earning the T-bill rate. The total cannot
+  exceed 100%. The form starts at risk level 10, quarterly rebalancing and a two-year holdout
+  when the period allows it. Lower risk levels can reduce the amounts held.
+  Anyone who can run backtests can mix symbols from presets without survivorship bias.
+  Other symbols, including stocks found only in the mega-cap preset, require
+  `backtest:custom_universe`. Each run keeps an ordered copy of its holdings. Find it under
+  Mixes in History or in the Mixes column on Overview. The usual ranking rules apply.
 - **New backtest:** at `/lab`, the Lab's first tab. Above the form, "Start from a template or a
   past run" opens either the templates or History. The four templates (60/40 SPY + TLT, Trend 200d
   on multi-asset, Momentum top 3 on US sectors, Buy and hold SPY) come from `GET /catalog`, each a
@@ -90,7 +99,7 @@ with simply buying and holding an index fund under the same costs.
   History's ⋯ menu, opens New backtest at `/lab?from=<id>` with that run's whole configuration,
   so running it unchanged sends the same request, old 1–5 dial settings included. History's Better
   and Worse filters leave out survivorship-biased runs and runs with old scoring. A link can also
-  preselect a strategy and a universe (`/lab?strategy=<key>&universe=<preset key or custom>`); a
+  preselect a strategy and a universe (`/lab?strategy=<key>&universe=<preset key, custom or mix>`); a
   value the catalogue doesn't know, or the user can't use, falls back to the default with a note.
   History's ticks survive a filter change, and its Delete takes only the ticked runs on screen.
 - **Compare:** two to four saved runs side by side at `/compare?ids=<id>,<id>`. The address is

@@ -22,6 +22,13 @@ function firstDates(
   catalog: Catalog,
   lookup: Record<string, string | null>,
 ): [string, string | null][] {
+  if (form.universeMode === "mix") {
+    return form.mixRows.map((row) => {
+      const symbol = row.symbol.trim().toUpperCase();
+      const preset = catalog.universes.find((u) => u.symbols.includes(symbol));
+      return [symbol, preset?.first_dates[symbol] ?? lookup[symbol] ?? null];
+    });
+  }
   if (form.universeMode === "custom") {
     return customSymbolList(form).map((s) => [s, lookup[s] ?? null]);
   }

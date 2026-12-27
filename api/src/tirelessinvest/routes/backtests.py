@@ -63,6 +63,10 @@ def create_backtest(
         raise HTTPException(422, "unknown strategy")
     if strategy_cls.feature_flag and not flags_for(user).get(strategy_cls.feature_flag, False):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "this strategy is not enabled for you")
+    if body.universe.mix and "backtest:custom_universe" not in permissions_for(user):
+        outside = [s for s in body.universe.resolve() if s not in MIX_PRESET_SYMBOLS]
+        if outside:
+            raise HTTPException(403, f"{', '.join(outside)} requires custom symbol permission")
     if body.universe.symbols is not None and "backtest:custom_universe" not in permissions_for(
         user
     ):
@@ -91,6 +95,8 @@ def create_backtest(
     summary["benchmark_cagr"] = report["benchmark"]["summary"].get("cagr")
     summary["verdict"] = report["verdict"]
     summary["scoring"] = SCORING
+    if body.universe.mix:
+        summary["mix_label"] = report["config"]["mix_label"]
     with connection() as conn:
         row = conn.execute(
             """
@@ -120,6 +126,9 @@ def create_backtest(
 
 
 BIASED_PRESETS = [u.key for u in UNIVERSES.values() if u.survivorship_biased]
+MIX_PRESET_SYMBOLS = {
+    symbol for u in UNIVERSES.values() if not u.survivorship_biased for symbol in u.symbols
+}
 
 # Whether a run was better risk-adjusted, by its saved verdict (null when either Sharpe is missing).
 # Only rows saved before verdicts have none, and their old scoring keeps them out of the filter.
@@ -165,7 +174,7 @@ def list_backtests(
     ),
     strategy: str | None = Query(None, max_length=64),
     universe: str | None = Query(
-        None, max_length=64, description=f"A preset's key, or `{CUSTOM_UNIVERSE}`."
+        None, max_length=64, description="A preset's key, `custom` or `mix`."
     ),
     verdict: Literal["better", "worse"] | None = Query(
         None,
@@ -187,6 +196,8 @@ def list_backtests(
         params["strategy"] = strategy
     if universe == CUSTOM_UNIVERSE:
         where.append(_CUSTOM_SQL)
+    elif universe == "mix":
+        where.append("jsonb_typeof(request #> '{universe,mix}') = 'object'")
     elif universe:
         where.append("request #>> '{universe,preset}' = %(universe)s")
         params["universe"] = universe
@@ -230,6 +241,8 @@ def _list_item(row: dict) -> dict:
     summary.pop("verdict", None)
     summary.pop("scoring", None)
     item = {k: v for k, v in row.items() if k != "legacy_benchmark"}
+    if "mix_label" in summary:
+        item["mix_label"] = summary.pop("mix_label")
     return {**item, "id": str(row["id"]), "summary": summary, "verdict": verdict}
 
 
@@ -368,6 +381,7 @@ def _saved_run(row: dict) -> research.SavedRun:
         strategy=row["strategy"],
         created_at=row["created_at"],
         universe=row["universe"],
+        mix_label=row["summary"].get("mix_label"),
         biased=row["biased"],
         custom=row["custom"],
         old_scoring=row["old_scoring"],
@@ -396,7 +410,9 @@ def summarise_backtests(user: CurrentUser = Depends(current_user)) -> dict:
         rows = conn.execute(
             f"""
             select id, name, strategy, created_at,
-                   coalesce(request #>> '{{universe,preset}}', %(custom)s) as universe,
+                   case when jsonb_typeof(request #> '{{universe,mix}}') = 'object' then 'mix'
+                        else coalesce(request #>> '{{universe,preset}}', %(custom)s)
+                   end as universe,
                    (request ->> 'holdout_years')::int as holdout_years,
                    {_BIASED_SQL} as biased,
                    {_CUSTOM_SQL} as custom,

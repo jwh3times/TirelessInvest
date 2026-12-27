@@ -227,7 +227,7 @@ function RunIdChips({ ids, catalog, onRemove }: {
       <ul className="pills" aria-label="Runs compared">
         {runs.map(({ data, error }, i) => {
           const name = data
-            ? data.name || strategyName(data.report.config.strategy, catalog)
+            ? data.name || data.report.config.mix_label || strategyName(data.report.config.strategy, catalog)
             : `Run ${i + 1}`;
           const gone = error instanceof ApiError && error.status === 404;
           const note = error ? (gone ? "Not found" : "Couldn't load") : data && recordLabels(data, catalog);
@@ -281,7 +281,7 @@ export function ComparePage() {
     );
 
   const data = comparison.data;
-  const names = data?.runs.map((r) => r.name || strategyName(r.strategy, catalog.data)) ?? [];
+  const names = data?.runs.map((r) => r.name || r.config.mix_label || strategyName(r.strategy, catalog.data)) ?? [];
   const chips = data ? (
     <ul className="pills" aria-label="Runs compared">
       {data.runs.map((r, i) => (

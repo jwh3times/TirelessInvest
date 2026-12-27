@@ -39,7 +39,8 @@ class SavedRun:
     strategy: str
     created_at: datetime
     universe: str
-    """A preset's key, or `CUSTOM_UNIVERSE`."""
+    """A preset's key, `mix` or `CUSTOM_UNIVERSE`."""
+    mix_label: str | None
     biased: bool
     custom: bool
     old_scoring: bool
@@ -67,6 +68,7 @@ class SavedRun:
             **self.ref(),
             "strategy": self.strategy,
             "universe": self.universe,
+            **({"mix_label": self.mix_label} if self.mix_label else {}),
             "biased": self.biased,
             "custom": self.custom,
             "old_scoring": self.old_scoring,

@@ -179,6 +179,37 @@ class YieldStore:
         return self.yields
 
 
+def test_mix_holds_each_fraction_and_earns_interest_on_the_remainder_like_typed_weights():
+    class MixPrices(YieldStore):
+        def load(self, symbols, start, end):
+            close = pd.DataFrame(
+                {"AAA": [100.0, 110.0, 110.0], "SPY": [100.0, 95.0, 95.0]},
+                index=pd.bdate_range(end=end, periods=3),
+            )
+            return Bars(open=close.shift(1).bfill(), close=close)
+
+    store = MixPrices({"2023-12-29": 0.0, "2024-01-02": 0.0252})
+    settings = dict(
+        strategy="fixed_weights",
+        start_date=date(2024, 1, 1),
+        end_date=date(2024, 1, 3),
+        risk_level=10,
+        rebalance="never",
+        costs=NO_COSTS,
+    )
+    holdings = [{"symbol": "AAA", "fraction": 0.6}, {"symbol": "SPY", "fraction": 0.2}]
+    mix = BacktestRequest(**settings, universe={"mix": {"holdings": holdings}})
+    legacy = BacktestRequest(
+        **settings,
+        universe={"symbols": ["AAA", "SPY"]},
+        params={"weights": {"AAA": 0.6, "SPY": 0.2}},
+    )
+    report = run_backtest(mix, store)
+    # $600 gained, $100 lost and then $0.20 on the remaining $2,000 cash.
+    assert report["series"]["equity"] == pytest.approx([10_000, 10_500, 10_500.20], abs=0.01)
+    assert report["summary"] == run_backtest(legacy, store)["summary"]
+
+
 def buy_and_hold_request(weight: float, start: date, end: date, **kwargs) -> BacktestRequest:
     """SPY at `weight`, the rest in cash, with nothing capped by the risk dial."""
     return BacktestRequest(

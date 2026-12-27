@@ -31,6 +31,7 @@ class Strategy(ABC):
     default_rebalance: ClassVar[Rebalance] = "monthly"
     # Feature flag that must be enabled for users to run this strategy, if any.
     feature_flag: ClassVar[str | None] = None
+    supports_mix: ClassVar[bool] = False
 
     def __init__(self, params: StrategyParams) -> None:
         self.params = params

@@ -6,6 +6,7 @@ export function catalogNames(catalog: Catalog | undefined) {
   return {
     strategy: (key: string) => catalog?.strategies.find((s) => s.key === key)?.label ?? key,
     universe: (b: BacktestListItem) =>
+      b.mix_label ??
       b.universe.symbols?.join(" ") ??
       catalog?.universes.find((u) => u.key === b.universe.preset)?.label ??
       b.universe.preset ??
