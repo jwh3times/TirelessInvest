@@ -5,6 +5,26 @@ words the project uses for itself; how anything is built belongs in the other do
 
 ## Language
 
+### What a backtest holds
+
+**Mix**:
+A set of symbols, each with a fixed share of the money, that can be saved under a name; an unsaved
+one goes by its weights. Whatever the shares leave over is held as cash. When and how a mix is
+tested belongs to each backtest, not to the mix. A backtest keeps the mix as it was when it ran, so
+changing or deleting a mix never changes a past result.
+_Avoid_: portfolio (a paper portfolio is a different thing), allocation, basket, recipe
+
+**Core**:
+The symbols of a **Mix** that a trend-following backtest always holds. The rest of the mix is on
+trend: each symbol is held only while it is in an uptrend, and its share is cash otherwise. The
+core is chosen for each backtest, not saved in the mix.
+_Avoid_: base, anchor, always-on part
+
+**Leveraged**:
+Said of a fund built to return a multiple of an index's daily move, and of any **Mix** or backtest
+that holds one. The risk dial never makes anything leveraged.
+_Avoid_: geared, margin, boosted
+
 ### Judging strategies
 
 **Sharpe edge**:
@@ -17,8 +37,9 @@ _Avoid_: Sharpe vs SPY, Sharpe delta, alpha, best vs SPY
 **Ranked**:
 Placed in an ordering of backtests by Sharpe edge. A backtest on a survivorship-biased universe is
 never ranked; it may be shown beside the ranking, labelled as biased. Nor is one with old scoring,
-labelled as such. A backtest on a custom symbol list is ranked, labelled as custom. A backtest with
-no Sharpe edge, because a Sharpe ratio is undefined, is not ranked either.
+labelled as such. A backtest on a custom symbol list is ranked, labelled as custom, and one on a
+**Mix** is ranked under the mix's name. A backtest with no Sharpe edge, because a Sharpe ratio is
+undefined, is not ranked either.
 _Avoid_: scored, leaderboard position
 
 **Old scoring**:
