@@ -12,7 +12,7 @@ from psycopg.types.json import Jsonb
 from pydantic import Field, ValidationError
 
 from .. import research
-from ..access import flags_for, permissions_for, require_permission
+from ..access import flags_for, mix_restriction, permissions_for, require_permission
 from ..auth import CurrentUser, current_user
 from ..config import get_settings
 from ..db import connection
@@ -63,10 +63,10 @@ def create_backtest(
         raise HTTPException(422, "unknown strategy")
     if strategy_cls.feature_flag and not flags_for(user).get(strategy_cls.feature_flag, False):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "this strategy is not enabled for you")
-    if body.universe.mix and "backtest:custom_universe" not in permissions_for(user):
-        outside = [s for s in body.universe.resolve() if s not in MIX_PRESET_SYMBOLS]
-        if outside:
-            raise HTTPException(403, f"{', '.join(outside)} requires custom symbol permission")
+    if body.universe.mix and (
+        reason := mix_restriction(permissions_for(user), body.universe.resolve())
+    ):
+        raise HTTPException(403, reason)
     if body.universe.symbols is not None and "backtest:custom_universe" not in permissions_for(
         user
     ):
@@ -126,9 +126,6 @@ def create_backtest(
 
 
 BIASED_PRESETS = [u.key for u in UNIVERSES.values() if u.survivorship_biased]
-MIX_PRESET_SYMBOLS = {
-    symbol for u in UNIVERSES.values() if not u.survivorship_biased for symbol in u.symbols
-}
 
 # Whether a run was better risk-adjusted, by its saved verdict (null when either Sharpe is missing).
 # Only rows saved before verdicts have none, and their old scoring keeps them out of the filter.

@@ -45,9 +45,8 @@ def delete_my_account(body: DeleteAccount, user: CurrentUser = Depends(current_u
 
     The email and the admin role are read from the database, not the token, so a token issued
     before a change can't get past either check. Deleting the auth.users row cascades to the
-    user's backtests, permissions and flag overrides, and to Supabase's own sessions and
-    refresh tokens; the caller's still-unexpired access token then fails current_user's check
-    that its user exists.
+    user's backtests, saved mixes, permissions, flag overrides, Supabase sessions and refresh
+    tokens. The caller's unexpired access token then fails current_user's check for the user.
     """
     with connection() as conn:
         row = conn.execute(

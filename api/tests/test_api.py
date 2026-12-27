@@ -1202,6 +1202,126 @@ def test_mix_snapshots_labels_ranking_and_filters(client, db):
     assert {r["id"]: r["config"]["mix_label"] for r in compared if r["ranked"]} == labels
 
 
+def saved_mix(name="Balance", symbol="GLD"):
+    return {
+        "name": name,
+        "holdings": [{"symbol": symbol, "fraction": 0.4}, {"symbol": "SPY", "fraction": 0.5}],
+    }
+
+
+def test_saved_mix_round_trip_preserves_order_and_supports_rename(client, db):
+    _, token = make_user(db)
+    headers = auth(token)
+    created = client.post("/mixes", headers=headers, json=saved_mix("  Balance  ", " gld "))
+    assert created.status_code == 201
+    mix = created.json()
+    assert mix["name"] == "Balance" and mix["holdings"] == saved_mix()["holdings"]
+    assert client.get("/mixes", headers=headers).json() == [mix]
+    path = f"/mixes/{mix['id']}"
+    changed = saved_mix("New balance", "QQQ")
+    changed["holdings"].reverse()
+    updated = client.put(path, headers=headers, json=changed).json()
+    assert updated["id"] == mix["id"]
+    assert updated["created_at"] == mix["created_at"]
+    assert updated["updated_at"] > mix["updated_at"]
+    assert updated["name"] == "New balance" and updated["holdings"] == changed["holdings"]
+    assert client.get(path, headers=headers).json() == updated
+    assert client.delete(path, headers=headers).status_code == 204
+    assert client.get("/mixes", headers=headers).json() == []
+
+
+def test_saved_mix_rejects_invalid_holdings_and_name_clashes_on_create_and_edit(client, db):
+    _, token = make_user(db)
+    headers = auth(token)
+    client.post("/mixes", headers=headers, json=saved_mix()).raise_for_status()
+    other = client.post("/mixes", headers=headers, json=saved_mix("B" * 60)).json()
+    path = f"/mixes/{other['id']}"
+    for method, url in [("POST", "/mixes"), ("PUT", path)]:
+        for body, reason in [
+            (saved_mix("   "), "1 to 60"),
+            (saved_mix("X" * 61), "1 to 60"),
+            (saved_mix("Bad", "spy"), "repeated symbol SPY"),
+        ]:
+            response = client.request(method, url, headers=headers, json=body)
+            assert response.status_code == 422
+            assert reason in response.json()["detail"][0]["msg"]
+        conflict = client.request(method, url, headers=headers, json=saved_mix(" BALANCE "))
+        assert conflict.status_code == 409
+        assert "BALANCE" in conflict.json()["detail"]
+    assert client.get(path, headers=headers).json() == other
+
+
+def test_saved_mix_permissions_apply_to_writes_but_never_hide_or_prevent_deletion(client, db):
+    user_id, token = make_user(db)
+    _, admin = make_user(db, admin=True)
+    headers = auth(token)
+
+    def grant(*keys):
+        client.put(
+            f"/admin/users/{user_id}/permissions",
+            headers=auth(admin),
+            json={"permissions": list(keys)},
+        ).raise_for_status()
+
+    path = "/mixes"
+    basic = client.post(path, headers=headers, json=saved_mix()).json()
+    target = f"{path}/{basic['id']}"
+    assert client.put(target, headers=headers, json=saved_mix("Sector", "XLK")).status_code == 200
+    for symbol in ("AAPL", "XYZ"):
+        body = saved_mix(symbol, symbol)
+        for method, url in [("POST", path), ("PUT", target)]:
+            denied = client.request(method, url, headers=headers, json=body)
+            assert denied.status_code == 403
+            assert symbol in denied.json()["detail"]
+    grant("backtest:run", "backtest:custom_universe")
+    client.post(path, headers=headers, json=saved_mix("Stock", "XYZ")).raise_for_status()
+    client.put(target, headers=headers, json=saved_mix("Tech", "AAPL")).raise_for_status()
+    grant("backtest:run")
+    mixes = client.get(path, headers=headers).json()
+    assert [m["name"] for m in mixes] == ["Stock", "Tech"]
+    assert "AAPL" in mixes[1]["unavailable_reason"]
+    grant("backtest:custom_universe")
+    assert client.post(path, headers=headers, json=saved_mix()).status_code == 403
+    assert client.put(target, headers=headers, json=saved_mix()).status_code == 403
+    assert "backtest:run" in client.get(path, headers=headers).json()[0]["unavailable_reason"]
+    assert client.delete(target, headers=headers).status_code == 204
+
+
+def test_saved_mixes_are_private_even_from_admins(client, db):
+    _, owner = make_user(db)
+    headers = auth(owner)
+    original = client.post("/mixes", headers=headers, json=saved_mix()).json()
+    path = f"/mixes/{original['id']}"
+    for is_admin in (False, True):
+        _, other = make_user(db, admin=is_admin)
+        theirs = auth(other)
+        assert client.get("/mixes", headers=theirs).json() == []
+        assert client.post("/mixes", headers=theirs, json=saved_mix()).status_code == 201
+        assert client.get(path, headers=theirs).status_code == 404
+        for symbol in ("GLD", "AAPL"):
+            change = client.put(path, headers=theirs, json=saved_mix("Edited", symbol))
+            assert change.status_code == 404
+        assert client.delete(path, headers=theirs).status_code == 404
+    assert client.get("/mixes", headers=headers).json() == [original]
+
+
+def test_saved_mix_changes_and_deletion_leave_the_backtest_snapshot_intact(client, db):
+    _, token = make_user(db)
+    headers = auth(token)
+    mix = client.post("/mixes", headers=headers, json=saved_mix()).json()
+    path = f"/mixes/{mix['id']}"
+    snapshot = {"name": mix["name"], "holdings": mix["holdings"]}
+    request = mix_request(universe={"mix": snapshot})
+    run = client.post("/backtests", headers=headers, json=request).json()
+    report = run["report"]
+    assert report["config"]["universe"]["mix"] == saved_mix()
+    for method, body in [("PUT", saved_mix("Renamed", "TLT")), ("DELETE", None)]:
+        client.request(method, path, headers=headers, json=body).raise_for_status()
+        assert client.get(f"/backtests/{run['id']}", headers=headers).json()["report"] == report
+        history = client.get("/backtests", headers=headers).json()
+        assert history["items"][0]["mix_label"] == "Balance"
+
+
 def test_mix_catalogue_and_permissions_exclude_biased_presets(client, db):
     user_id, token = make_user(db)
     _, admin = make_user(db, admin=True)
@@ -1310,6 +1430,7 @@ def test_client_roles_cannot_read_tables_directly(database_url):
             conn.execute(f"set role {role}")
             for table in (
                 "backtests",
+                "mixes",
                 "feature_flags",
                 "user_permissions",
                 "prices_daily",
@@ -1873,12 +1994,13 @@ def _owned_rows(db, user_id: str) -> dict[str, int]:
         table: db.execute(
             f"select count(*) from public.{table} where user_id = %s", (user_id,)
         ).fetchone()[0]
-        for table in ("backtests", "user_permissions", "feature_flag_overrides")
+        for table in ("backtests", "mixes", "user_permissions", "feature_flag_overrides")
     }
 
 
 def test_user_deletes_their_own_account_and_everything_they_own(client, db):
     user_id, user = make_user(db)
+    client.post("/mixes", headers=auth(user), json=saved_mix()).raise_for_status()
     _, admin = make_user(db, admin=True)
     email = client.get("/me", headers=auth(user)).json()["email"]
     run = client.post("/backtests", json={**BACKTEST, "name": "mine"}, headers=auth(user))
@@ -1898,6 +2020,7 @@ def test_user_deletes_their_own_account_and_everything_they_own(client, db):
 
     assert _owned_rows(db, user_id) == {
         "backtests": 0,
+        "mixes": 0,
         "user_permissions": 0,
         "feature_flag_overrides": 0,
     }

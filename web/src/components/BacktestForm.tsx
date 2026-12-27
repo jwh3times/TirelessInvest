@@ -24,8 +24,10 @@ import {
   holdoutChoices,
   inspectMix,
   type LabForm,
+  matchingMix,
   type MixRow,
   paramProps,
+  pickSavedMix,
   toRequest,
   validMixSymbol,
 } from "../lib/labPrefill";
@@ -41,6 +43,7 @@ import type {
   StrategyInfo,
   UniverseInfo,
 } from "../lib/types";
+import { SavedMixes, useSavedMixes } from "./SavedMixes";
 import { useIsPhone } from "./useIsPhone";
 
 const REBALANCE: Rebalance[] = ["never", "daily", "weekly", "monthly", "quarterly"];
@@ -119,7 +122,12 @@ export function BacktestForm(props: Props) {
   const benchmark = benchmarkSymbol(form);
   const mixing = form.universeMode === "mix";
   const mix = mixing ? inspectMix(form.mixRows, catalog, canUseCustomUniverse) : null;
-  const universeName = mixing ? "your mix" :
+  const library = useSavedMixes(mixing);
+  const saved = library.list.data ?? [];
+  const matched = mix && matchingMix(form, mix.holdings, saved);
+  const target = matched ?? saved.find((m) => m.id === form.mixId);
+  const saving = library.write.isPending;
+  const universeName = mixing ? matched?.name ?? "your mix" :
     form.universeMode === "custom" ? "your own symbols" : (universe?.label ?? form.preset);
   const customList = form.universeMode === "custom" ? customSymbolList(form) :
     mix?.holdings.map((h) => h.symbol).filter(validMixSymbol) ?? [];
@@ -156,9 +164,10 @@ export function BacktestForm(props: Props) {
 
   function submit(e: FormEvent) {
     e.preventDefault();
+    if (saving) return;
     setFormError(null);
     try {
-      onSubmit(toRequest(form, catalog, canUseCustomUniverse));
+      onSubmit(toRequest(form, catalog, canUseCustomUniverse, saved));
     } catch (err) {
       setFormError((err as Error).message);
     }
@@ -190,12 +199,26 @@ export function BacktestForm(props: Props) {
     <p className="small sec">This strategy chooses its own weights. Select Fixed allocation to use a mix.</p>
   );
   const mixEditor = mix && (
-    <MixEditor rows={form.mixRows} onChange={(mixRows) => set({ mixRows })} mix={mix} />
+    <>
+      <SavedMixes library={library} editor={{
+        target: target?.unavailable_reason ? undefined : target,
+        edited: !matched,
+        holdings: mix.holdings,
+        valid: !mix.error,
+        pick: (choice) => {
+          setFormError(null);
+          setForm((f) => choice ? pickSavedMix(f, choice) : { ...f, mixId: undefined, mixName: undefined });
+        },
+      }} />
+      <fieldset disabled={saving}>
+        <MixEditor rows={form.mixRows} onChange={(mixRows) => set({ mixRows })} mix={mix} />
+      </fieldset>
+    </>
   );
   const mixNotice = form.mixNotice && <p role="status" className="warning small">{form.mixNotice}</p>;
   const runButton = (
     <button type="submit" form={formId} className="run-button"
-      disabled={busy || !strategy.available || !!mix?.error} aria-keyshortcuts="Meta+Enter Control+Enter">
+      disabled={busy || saving || !strategy.available || !!mix?.error} aria-keyshortcuts="Meta+Enter Control+Enter">
       {busy ? "Running…" : "Run backtest"}
       {/* A phone has no keyboard to press it on, and its board shows none. */}
       {!busy && !isPhone && <span className="mono shortcut" aria-hidden="true">{RUN_SHORTCUT}</span>}
@@ -229,7 +252,7 @@ export function BacktestForm(props: Props) {
             }
           </Section>
           <Section n={2} title="What to invest in"
-            value={mix ? `Mix · ${mix.total}%` : form.universeMode === "custom" ? "Custom symbols" : (universe?.label ?? form.preset)}>
+            value={mix ? `${matched?.name ?? "Mix"} · ${mix.total}%` : form.universeMode === "custom" ? "Custom symbols" : (universe?.label ?? form.preset)}>
             {(close) => (
               <>
                 {catalog.universes.map((u) => (

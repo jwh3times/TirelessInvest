@@ -5,9 +5,11 @@ import type {
   BacktestRequest,
   Catalog,
   JsonSchemaProp,
+  Mix,
   Rebalance,
   RiskSettings,
   RunConfig,
+  SavedMix,
   StrategyInfo,
 } from "./types";
 
@@ -25,6 +27,26 @@ export interface MixRow {
 
 export const validMixSymbol = (symbol: string) => /^[A-Z][A-Z0-9.-]{0,9}$/.test(symbol);
 const percentText = (fraction: number) => String(Number((fraction * 100).toPrecision(15)));
+
+function rowsFor(mix: Mix): MixRow[] {
+  return mix.holdings.map(({ symbol, fraction }) => ({
+    symbol, percent: percentText(fraction), originalFraction: fraction,
+  }));
+}
+
+export function pickSavedMix(form: LabForm, mix: SavedMix): LabForm {
+  return { ...form, mixRows: rowsFor(mix), mixId: mix.id, mixName: mix.name };
+}
+
+/** A historical copy can outlive its original. Never look up the run's weights by id. */
+export function matchingMix(form: LabForm, holdings: Mix["holdings"], saved: SavedMix[]) {
+  return saved.find((mix) =>
+    !mix.unavailable_reason && mix.name === form.mixName && (!form.mixId || form.mixId === mix.id) &&
+    mix.holdings.length === holdings.length &&
+    mix.holdings.every((h, i) =>
+      h.symbol === holdings[i].symbol && h.fraction === holdings[i].fraction),
+  );
+}
 
 /** Check the entered percentages before converting them to fractions for the API. */
 export function inspectMix(rows: MixRow[], catalog: Catalog, canUseCustom: boolean) {
@@ -65,6 +87,8 @@ export interface LabForm {
   params: Record<string, string | boolean>;
   universeMode: "preset" | "custom" | "mix";
   mixRows: MixRow[];
+  /** Keep the update target on edit, but drop the name from new requests. */
+  mixId?: string;
   mixName?: string;
   mixNotice?: string;
   beforeMix?: Partial<Pick<LabForm, "riskLevel" | "pinnedRisk" | "rebalance" | "holdoutYears">> & {
@@ -345,9 +369,7 @@ function prefillFromConfig(config: FormConfig, ctx: PrefillContext): Prefill {
   }
   const { preset, symbols, mix } = config.universe;
   if (mix) {
-    form.mixRows = mix.holdings.map(({ symbol, fraction }) => ({
-      symbol, percent: percentText(fraction), originalFraction: fraction,
-    }));
+    form.mixRows = rowsFor(mix);
     if (mix.name) form.mixName = mix.name;
     const { error } = inspectMix(form.mixRows, ctx.catalog, ctx.canUseCustomUniverse);
     if (error) notes.push(`${error} The form starts on a preset instead.`);
@@ -387,14 +409,17 @@ export const benchmarkSymbol = (form: LabForm) => form.benchmark.trim().toUpperC
 
 /** The request the form's values make. Throws an Error with a message for the user when a value
  *  can't be read, such as malformed weights. */
-export function toRequest(form: LabForm, catalog: Catalog, canUseCustom = false): BacktestRequest {
+export function toRequest(
+  form: LabForm, catalog: Catalog, canUseCustom = false, saved: SavedMix[] = [],
+): BacktestRequest {
   const strategy = catalog.strategies.find((s) => s.key === form.strategy)!;
   let universe: BacktestRequest["universe"];
   if (form.universeMode === "mix") {
     if (!strategy.supports_mix) throw new Error("This strategy cannot use a mix.");
     const { holdings, error } = inspectMix(form.mixRows, catalog, canUseCustom);
     if (error) throw new Error(error);
-    universe = { mix: { holdings, ...(form.mixName ? { name: form.mixName } : {}) } };
+    const name = matchingMix(form, holdings, saved)?.name;
+    universe = { mix: { holdings, ...(name ? { name } : {}) } };
   } else if (form.universeMode === "custom") {
     universe = { symbols: form.customSymbols.split(/[\s,]+/).filter(Boolean) };
   } else universe = { preset: form.preset };

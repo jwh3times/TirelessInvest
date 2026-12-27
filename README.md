@@ -85,6 +85,16 @@ with simply buying and holding an index fund under the same costs.
   A mix can include an optional `universe.mix.name`.
   A request can specify a mix or the existing `weights` parameter. Sending both is an error.
   Filter History by Mixes to find these runs. The usual ranking rules apply.
+- **Saved mixes** are private. In New backtest, choose Save mix and give it a name of 1 to
+  60 characters. Leading and trailing spaces are trimmed and names ignore case for uniqueness
+  within your account. Pick it from Saved mixes to reuse its rows. After editing a row, choose
+  Save changes to update the mix or Save as new to keep both. A run shows the saved name while
+  the rows match. Unsaved edits show the weights instead. Renaming or deleting a mix leaves
+  earlier results and their copies in Duplicate & edit intact.
+  Saving requires the same permissions as running. If you lose access, the mix stays listed
+  with the reason and you can still delete it after confirming. The API lists and creates
+  mixes at `GET /mixes` and `POST /mixes`. Use `GET`, `PUT` or `DELETE` on `/mixes/{id}`
+  to read, replace or delete one.
 - **New backtest:** at `/lab`, the Lab's first tab. Above the form, "Start from a template or a
   past run" opens either the templates or History. The four templates (60/40 SPY + TLT, Trend 200d
   on multi-asset, Momentum top 3 on US sectors, Buy and hold SPY) come from `GET /catalog`, each a
@@ -199,9 +209,9 @@ with simply buying and holding an index fund under the same costs.
   with the rest, and the page refetches it on every visit. Its Appearance panel picks the theme
   (below) from cards that preview each look.
 - **Account deletion:** users delete their own account from the Account page by typing their
-  email address. It is immediate and permanent: their backtests, permissions and flag overrides
-  go with it, and admin audit entries about them stay with their identity replaced by "deleted
-  user". The admin's own account can't be deleted this way.
+  email address. This immediately and permanently deletes their backtests, saved mixes,
+  permissions and flag overrides. Admin audit entries about them stay with their identity
+  replaced by "deleted user". The admin's own account can't be deleted this way.
 - **Theme:** System (follows the device), Light or Dark, chosen from the header's theme button,
   Appearance in the account menu or, on a phone, the More page, the Account page's Appearance
   panel, or the sign-in and set-password pages, and remembered in that browser, so every one of

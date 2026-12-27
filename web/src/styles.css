@@ -360,6 +360,11 @@ button.ghost.danger-text { color: var(--negTx); background: var(--pnl); }
   color: var(--onAcc); }
 .start-chips { align-items: center; }
 .mix-editor { display: grid; gap: 12px; min-width: 0; }
+.saved-mixes { gap: 10px; padding-bottom: 12px; border-bottom: 1px solid var(--ln); }
+.saved-mixes:empty { display: none; }
+.saved-mixes p { margin: 0; overflow-wrap: anywhere; }
+.saved-mixes select, .saved-mixes label { min-width: 0; max-width: 100%; }
+.accordion-panel .saved-mixes { margin-top: 8px; }
 .mix-editor p { margin: 0; overflow-wrap: anywhere; }
 .mix-row { display: grid; align-items: end; gap: 8px;
   grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) auto; }

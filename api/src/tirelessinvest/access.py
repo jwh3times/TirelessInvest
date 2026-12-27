@@ -8,6 +8,22 @@ from fastapi import Depends, HTTPException, status
 
 from .auth import CurrentUser, current_user
 from .db import connection
+from .engine.universes import UNIVERSES
+
+MIX_PRESET_SYMBOLS = {
+    symbol for u in UNIVERSES.values() if not u.survivorship_biased for symbol in u.symbols
+}
+
+
+def mix_restriction(permissions: set[str], symbols: list[str]) -> str | None:
+    """The same permissions govern running a mix and saving it for another run."""
+    if "backtest:run" not in permissions:
+        return "Missing permission 'backtest:run'. Ask the admin to enable backtests."
+    if "backtest:custom_universe" not in permissions:
+        outside = [s for s in symbols if s not in MIX_PRESET_SYMBOLS]
+        if outside:
+            return f"{', '.join(outside)} requires custom symbol permission"
+    return None
 
 
 def permissions_for(user: CurrentUser) -> set[str]:
