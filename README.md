@@ -85,6 +85,17 @@ with simply buying and holding an index fund under the same costs.
   A mix can include an optional `universe.mix.name`.
   A request can specify a mix or the existing `weights` parameter. Sending both is an error.
   Filter History by Mixes to find these runs. The usual ranking rules apply.
+- **Saved mixes** are private. In New backtest, choose Save mix and give it a name of 1 to
+  60 characters. Leading and trailing spaces are trimmed and names ignore case for uniqueness
+  within your account. Pick it from Saved mixes to reuse its rows. After editing a row, choose
+  Save changes to update the mix or Save as new to keep both. A run shows the saved name while
+  the rows match. Unsaved edits show the weights instead. Renaming or deleting a mix leaves
+  earlier results and their copies in Duplicate & edit intact.
+  Saving requires the same permissions as running. If you lose access, the mix stays listed
+  with the reason and you can still delete it after confirming. The API lists and creates
+  mixes at `GET /mixes` and `POST /mixes`. Use `GET`, `PUT` or `DELETE` on `/mixes/{id}`
+  to read, replace or delete one. The form passes the mix's `updated_at` as a query parameter
+  on replacement so a stale tab can't silently overwrite a newer edit.
 - **New backtest:** at `/lab`, the Lab's first tab. Above the form, "Start from a template or a
   past run" opens either the templates or History. The four templates (60/40 SPY + TLT, Trend 200d
   on multi-asset, Momentum top 3 on US sectors, Buy and hold SPY) come from `GET /catalog`, each a
@@ -102,8 +113,9 @@ with simply buying and holding an index fund under the same costs.
   backfill floor).
 - **Saved runs:** every finished backtest is saved to the user's History (`/lab/history`) and
   opens on its own result page (`/backtests/:id`). **Duplicate & edit**, on the result page or in
-  History's ⋯ menu, opens New backtest at `/lab?from=<id>` with that run's whole configuration,
-  so running it unchanged sends the same request, old 1–5 dial settings included. History's Better
+  History's ⋯ menu, opens New backtest at `/lab?from=<id>` with that run's settings, including
+  the old 1–5 dial if used. It restores the run's own holdings. A repeat run uses the mix name
+  only if a saved mix still matches that name and those holdings. History's Better
   and Worse filters leave out survivorship-biased runs and runs with old scoring. A link can also
   preselect a strategy and a universe (`/lab?strategy=<key>&universe=<preset key, custom or mix>`); a
   value the catalogue doesn't know, or the user can't use, falls back to the default with a note.
@@ -183,8 +195,8 @@ with simply buying and holding an index fund under the same costs.
   permanently out of scope.
 - **How it works:** at `/how-it-works`, linked from the footer and, on a phone, from "How the
   simulation works" on the More page; it has no tab. A static page setting out the simulation's
-  rules in plain words. It covers building a mix, decisions on closes filled at the next day's open,
-  costs and the smallest trade made, the T-bill rate cash earns, the benchmark and the
+  rules in plain words. It covers building and saving a mix, decisions on closes filled at the
+  next day's open, costs and the smallest trade made, the T-bill rate cash earns, the benchmark and the
   risk-adjusted verdict, with what old scoring means, the data window and its warnings, the risk
   dial (linking to Research's Risk dial tab) and the holdout. It follows
   [PRD §6.4](docs/PRD.md#64-running-a-backtest) and [§6.7](docs/PRD.md#67-the-risk-dial-built),
@@ -199,9 +211,9 @@ with simply buying and holding an index fund under the same costs.
   with the rest, and the page refetches it on every visit. Its Appearance panel picks the theme
   (below) from cards that preview each look.
 - **Account deletion:** users delete their own account from the Account page by typing their
-  email address. It is immediate and permanent: their backtests, permissions and flag overrides
-  go with it, and admin audit entries about them stay with their identity replaced by "deleted
-  user". The admin's own account can't be deleted this way.
+  email address. This immediately and permanently deletes their backtests, saved mixes,
+  permissions and flag overrides. Admin audit entries about them stay with their identity
+  replaced by "deleted user". The admin's own account can't be deleted this way.
 - **Theme:** System (follows the device), Light or Dark, chosen from the header's theme button,
   Appearance in the account menu or, on a phone, the More page, the Account page's Appearance
   panel, or the sign-in and set-password pages, and remembered in that browser, so every one of

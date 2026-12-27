@@ -1,6 +1,17 @@
 import { describe, expect, it } from "vitest";
-import { labelRun, neverRanked, noteLabels, OLD_SCORING_HINT, sharpeEdge } from "./runLabel";
+import { labelRun, neverRanked, noteLabels, OLD_SCORING_HINT, runName, runTitle, sharpeEdge } from "./runLabel";
 import type { Verdict } from "./types";
+
+it("lists a saved mix by name once and an unsaved one by its weights", () => {
+  const names = { strategy: () => "Fixed allocation" };
+  for (const label of ["Balance", "QQQ 60 / GLD 40"]) {
+    const run = { name: null, strategy: "fixed_weights", mix_label: label };
+    expect(runName(run, names)).toBe(label);
+    expect(runTitle(null, label, names.strategy())).toBe(label);
+  }
+  expect(runTitle("Five years", "Balance", names.strategy())).toBe("Five years · Balance");
+  expect(runTitle("Balance", "Balance", names.strategy())).toBe("Balance");
+});
 
 const better: Verdict = {
   comparable: true,

@@ -119,7 +119,7 @@ function DeleteAccount({ email, isAdmin }: { email: string; isAdmin: boolean }) 
       ) : (
         <form className="form" onSubmit={submit}>
           <p className="acct-note">
-            Deleting your account is immediate and permanent. Your saved backtests, permissions
+            Deleting your account is immediate and permanent. Your saved backtests, saved mixes, permissions
             and settings are removed, and you're signed out. It can't be undone.
           </p>
           <label>

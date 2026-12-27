@@ -33,8 +33,15 @@ const RULES: Rule[] = [
           which needs at least a year of earlier data.
         </p>
         <p>
-          Picking past winners can flatter a backtest. Each result keeps its own copy of the mix.
-          Filter History by Mixes to find it again, or use Duplicate &amp; edit to try a change.
+          Choose Save mix and give it a name of up to 60 characters. Only you can see it.
+          Pick it from Saved mixes to use it again. If you edit a row, a new run shows the
+          weights instead of the name until you choose Save changes or Save as new.
+          If your permissions change, you can still see why a mix is unavailable and delete it.
+        </p>
+        <p>
+          Picking past winners can flatter a backtest. Each result keeps the name and holdings
+          it ran with, even if you change, rename or delete the saved mix. Filter History by Mixes
+          to find the result, or use Duplicate &amp; edit to start from its copy.
         </p>
       </>
     ),

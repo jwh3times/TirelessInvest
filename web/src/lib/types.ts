@@ -80,6 +80,13 @@ export interface Mix {
   name?: string | null;
 }
 
+export interface SavedMix extends Mix {
+  id: string;
+  name: string;
+  updated_at: string;
+  unavailable_reason?: string;
+}
+
 export interface BacktestRequest {
   name?: string | null;
   strategy: string;

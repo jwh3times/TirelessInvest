@@ -6,7 +6,7 @@ import type { BacktestListItem, Verdict } from "./types";
 
 /** A single line needs room for the weights even when the run has a name. */
 export const runTitle = (name: string | null, mixLabel: string | undefined, strategy: string) =>
-  [name, mixLabel].filter(Boolean).join(" · ") || strategy;
+  name && mixLabel && name !== mixLabel ? `${name} · ${mixLabel}` : name || mixLabel || strategy;
 
 /** History and the leaderboard can put a named run's weights on a separate line. */
 export function runName(

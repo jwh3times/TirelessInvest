@@ -6,6 +6,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { BacktestForm } from "../components/BacktestForm";
+import { SavedMixesOnly } from "../components/SavedMixes";
 import { api, send } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { ago } from "../lib/format";
@@ -102,7 +103,12 @@ export function LabPage() {
   if (catalog.isLoading || source.isLoading) return <p className="muted">Loading…</p>;
   if (catalog.error) return <p className="error">{catalog.error.message}</p>;
   if (!me?.permissions.includes("backtest:run")) {
-    return <div className="card">Your account can't run backtests yet. Ask the admin.</div>;
+    return (
+      <div className="card">
+        <p>Your account can't run backtests yet. Ask the admin.</p>
+        <SavedMixesOnly />
+      </div>
+    );
   }
 
   const ctx: PrefillContext = {
@@ -113,7 +119,7 @@ export function LabPage() {
   return (
     <LabStart
       // A new address starts the form over from its own values.
-      key={search}
+      key={me.id + search}
       start={() => startFrom(query, source, ctx)}
       ctx={ctx}
       busy={run.isPending}

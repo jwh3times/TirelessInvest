@@ -54,7 +54,7 @@ goes to production in a fixed order, migrations, then the API, then the web app 
 | Component | Platform | Repo path | What it does |
 |---|---|---|---|
 | Web app | Cloudflare Pages | `web/` | React 19 + Vite + TypeScript single-page app. Static files only. |
-| API | Railway service `api` | `api/` | Python 3.15, FastAPI, pandas/numpy. Backtests, permissions, flags, admin. |
+| API | Railway service `api` | `api/` | Python 3.15, FastAPI, pandas/numpy. Backtests, saved mixes, permissions, flags, admin. |
 | Price sync | Railway cron service `price-sync` | `api/` (same image) | Downloads adjusted daily prices from Alpaca and T-bill yields from the US Treasury, then exits. |
 | Database | Supabase Postgres | `supabase/migrations/` | All app data. Schema managed by migrations, applied by each release (§8.3). |
 | Auth | Supabase Auth | `supabase/config.toml` | Email/password accounts; issues JWTs. |
@@ -223,7 +223,8 @@ ruleset, so it is an environment secret, never a repository one:
 
 ## 6. Data model
 
-Defined in `supabase/migrations/20261110000000_init.sql`.
+The schema starts with `supabase/migrations/20261110000000_init.sql`. Later migrations in
+the same directory add tables, including saved mixes.
 
 | Table | Purpose | Key points |
 |---|---|---|
@@ -237,6 +238,7 @@ Defined in `supabase/migrations/20261110000000_init.sql`.
 | `prices_daily` | Adjusted daily bars | Primary key (symbol, date); about 2,500 rows per symbol for 10 years |
 | `tbill_yields` | The Treasury's 3-month yields | Primary key date; annual fractions, only for days one was published; added in `20261226000000_tbill_yields.sql` |
 | `backtests` | Saved runs | Request, summary and full report as JSON. The summary's `scoring` is the version of the rules it was measured by; a row with another, or none, has [old scoring](../GLOSSARY.md). Reports of a few hundred KB are fine at this scale. |
+| `mixes` | Private saved mixes | Each owner has unique names ignoring case. Holdings keep their order in a JSON array. The form uses `updated_at` to prevent stale edits. Backtests keep their own copies. Added in `20261227010000_saved_mixes.sql`. |
 
 All tables have RLS on with no policies; grants for `anon` and `authenticated` are revoked.
 
@@ -259,7 +261,8 @@ readable by the previous release
 | Permissions and flags | Checked on the server for each request. UI hiding is cosmetic. |
 | Direct database access from browsers | Blocked by RLS with no policies plus revoked grants (tested). |
 | Other users' data | Other users' backtests return 404. |
-| Deleting an account | `DELETE /me` deletes only the caller, after the email they typed matches the one in `auth.users`. It refuses the admin, read from the database rather than the token. One transaction anonymises the user's admin audit entries and deletes the `auth.users` row, which cascades to their backtests, permissions, flag overrides and Supabase sessions. |
+| Saved mixes | Requests for another user's saved mix return 404, even for the admin. Creating or changing a mix requires the same permissions as running it. Owners can still list and delete their mixes if they lose those permissions. |
+| Deleting an account | `DELETE /me` deletes only the caller, after the email they typed matches the one in `auth.users`. It refuses the admin, read from the database rather than the token. One transaction anonymises the user's admin audit entries and deletes the `auth.users` row, which cascades to their backtests, saved mixes, permissions, flag overrides and Supabase sessions. |
 | Secrets | Railway variables (Alpaca keys, DB URL, the price sync's heartbeat URL). The owner keeps the production values in a password manager, never in `.env` files. Nothing secret in the repo or the web bundle. The database credential stays in Railway: migrations run there, not in CI ([ADR 0001](adr/0001-railway-applies-migrations-at-deploy.md)). The release workflow's Cloudflare token comes from 1Password, through a secret only the `main`-only `production` environment can read (§5.3). |
 | Release tags | A tag ruleset on `v*` blocks updating or deleting a version tag once the release workflow has pushed it. |
 | Pushes to `main` | The `main` ruleset requires a pull request and its checks. Its one bypass actor is the release GitHub App, whose token only the release workflow's `tag` job uses, to push the changelog stamp commit and tags. The App's key is a secret of the `main`-only `production` environment, so no other branch's workflow can mint that token (§5.3, [ADR 0003](adr/0003-stamp-changelog-on-tag.md)). |
@@ -606,6 +609,7 @@ before the stored T-bill yields do, the API fetches those from the Treasury in t
 - A buy-and-hold SPY backtest from 2016 to today shows SPY results with no "synthetic data"
   warning.
 - A second test account can't see the first account's backtests.
+- Only the account that saved a mix can see it in Saved mixes.
 
 ## 11. Operations
 
