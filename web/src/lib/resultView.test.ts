@@ -176,6 +176,20 @@ describe("the metrics table", () => {
     ]);
   });
 
+  it("shows the interest earned on cash after the fees, and leaves it out of an older report", () => {
+    const r = report({ summary: { total_fees: 0, total_slippage: 12.4, total_interest: 431.7 } });
+    const labels = metricRows(r).map((m) => m.label);
+    expect(labels.slice(labels.indexOf("Fees + slippage"))).toEqual([
+      "Fees + slippage",
+      "Interest on cash",
+      "Trades · turnover",
+    ]);
+    expect(row(r, "Interest on cash")).toMatchObject({ strategy: "$432", benchmark: "–", delta: "" });
+    // Fully invested throughout still says so, rather than looking like an older report.
+    expect(row(report({ summary: { total_interest: 0 } }), "Interest on cash")?.strategy).toBe("$0");
+    expect(row(report({ summary: { total_fees: 0 } }), "Interest on cash")).toBeUndefined();
+  });
+
   it("shows a dash and no difference for a measure an older report never saved", () => {
     const r = report({
       summary: { sharpe: 0.84 },

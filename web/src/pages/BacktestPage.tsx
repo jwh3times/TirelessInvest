@@ -53,7 +53,7 @@ export function BacktestPage() {
   const catalog = useQuery({ queryKey: ["catalog"], queryFn: () => api<Catalog>("/catalog") });
   if (q.isLoading) return <p className="muted">Loading…</p>;
   if (q.error) return <p className="error">{q.error.message}</p>;
-  const { report, name, created_at, duration_ms } = q.data!;
+  const { report, name, created_at, duration_ms, old_scoring } = q.data!;
   const pills = configPills(report, catalog.data);
   return (
     <div className="result-page">
@@ -81,7 +81,7 @@ export function BacktestPage() {
           </Link>
         </div>
       </section>
-      <Results report={report} />
+      <Results report={report} oldScoring={old_scoring} />
     </div>
   );
 }

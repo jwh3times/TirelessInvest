@@ -5,7 +5,7 @@ import { compareLink } from "./compareUrl";
 import { ago, pct, signedNum } from "./format";
 import { newBacktestLink } from "./labPrefill";
 import type { Tone } from "./resultView";
-import { BIASED_LABEL, labelRun, type RunLabels } from "./runLabel";
+import { labelRun, neverRanked, noteLabels, type RunLabels } from "./runLabel";
 import type {
   Catalog,
   Comparison,
@@ -36,65 +36,76 @@ const toneOf = (edge: number | null): Tone =>
 
 export interface LeaderRow {
   id: string;
-  /** "01" for the top-ranked run; "—" for a biased run, which is never ranked. */
+  /** "01" for the top-ranked run; "—" for one that is never ranked. */
   rank: string;
   name: string;
   note: string;
   edge: string;
   tone: Tone;
-  biased: boolean;
+  /** On a biased universe or with old scoring: shown beside the ranking, never in it. */
+  unranked: boolean;
 }
 
 export interface Leaderboard {
   rows: LeaderRow[];
   /** How many runs are ranked in all, when there are more than are listed; null otherwise. */
   countNote: string | null;
-  /** What the toggle hides or shows; null when no run is biased, so there is no toggle. */
-  biasNote: string | null;
+  /** What the toggle hides or shows; null when every run can be ranked, so there is no toggle. */
+  unrankedNote: string | null;
 }
 
 /** How many ranked runs the leaderboard lists. */
 const LEADERBOARD_SIZE = 5;
 
-/** The top ranked runs by Sharpe edge, as the summary orders them, and, when `showBiased`, every
- *  run on a survivorship-biased universe after them: labelled, unnumbered and never coloured as a
- *  win. */
+/** What the leaderboard says of the runs it leaves out, or of those it shows beside the ranking. */
+function unrankedNote(biased: number, old: number, shown: boolean): string | null {
+  if (!biased && !old) return null;
+  if (shown)
+    return `${old ? "Unranked" : "Biased"} runs shown beside the ranking, never ranked.`;
+  const notes: string[] = [];
+  if (old) notes.push(old === 1 ? "1 run with old scoring is not ranked." : `${old} runs with old scoring are not ranked.`);
+  if (biased)
+    notes.push(
+      biased === 1
+        ? "1 run on a survivorship-biased universe is not ranked."
+        : `${biased} runs on survivorship-biased universes are not ranked.`,
+    );
+  return notes.join(" ");
+}
+
+/** The top ranked runs by Sharpe edge, as the summary orders them, and, when `showUnranked`, every
+ *  run on a survivorship-biased universe after them, then every run with old scoring: labelled,
+ *  unnumbered and never coloured as a win. */
 export function leaderboard(
   summary: ResearchSummary,
   catalog: Catalog,
-  showBiased: boolean,
+  showUnranked: boolean,
 ): Leaderboard {
   const names = catalogNames(catalog);
   const row = (run: RankedRun, rank: string): LeaderRow => ({
     id: run.id,
     rank,
     name: names.run(run),
-    note: run.biased
-      ? BIASED_LABEL
+    note: neverRanked(run)
+      ? noteLabels(run)!
       : `${names.strategy(run.strategy)} · ${names.universe(run.universe)}`,
     edge: signedNum(run.sharpe_edge),
-    tone: run.biased ? "neutral" : toneOf(run.sharpe_edge),
-    biased: run.biased,
+    tone: neverRanked(run) ? "neutral" : toneOf(run.sharpe_edge),
+    unranked: neverRanked(run),
   });
   const ranked = summary.ranking
     .slice(0, LEADERBOARD_SIZE)
     .map((r, i) => row(r, String(i + 1).padStart(2, "0")));
-  const biased = showBiased ? summary.biased.map((r) => row(r, "—")) : [];
-  const count = summary.biased.length;
-  const biasNote = !count
-    ? null
-    : showBiased
-      ? "Biased runs shown beside the ranking, never ranked."
-      : count === 1
-        ? "1 run on a survivorship-biased universe is not ranked."
-        : `${count} runs on survivorship-biased universes are not ranked.`;
+  const unranked = showUnranked
+    ? [...summary.biased, ...summary.old_scoring].map((r) => row(r, "—"))
+    : [];
   return {
-    rows: [...ranked, ...biased],
+    rows: [...ranked, ...unranked],
     countNote:
       summary.ranking.length > LEADERBOARD_SIZE
         ? `Top ${LEADERBOARD_SIZE} of ${summary.ranking.length} ranked runs.`
         : null,
-    biasNote,
+    unrankedNote: unrankedNote(summary.biased.length, summary.old_scoring.length, showUnranked),
   };
 }
 
@@ -123,8 +134,9 @@ export type MapCell =
       strength: number;
       biased: boolean;
     }
-  /** Tried on a biased universe, with biased universes left out: its edge is not shown. */
-  | { kind: "hiddenBiased"; runs: string }
+  /** Tried, with no run to rank: on a biased universe with those left out, or every run with old
+   *  scoring. `runs` says which. */
+  | { kind: "notRanked"; runs: string }
   /** A combination not yet tried, which the user can run. */
   | { kind: "untriedRunnable"; link: string }
   /** Not tried, and not one the user can run. */
@@ -147,8 +159,15 @@ export const FULL_SHADE = 0.4;
 const runCount = (n: number) => `${n} run${n === 1 ? "" : "s"}`;
 
 function triedCell(cell: GridCell, showBiased: boolean): MapCell {
-  const runs = runCount(cell.runs) + (cell.biased ? " · biased" : "");
-  if (cell.biased && !showBiased) return { kind: "hiddenBiased", runs };
+  const allOld = cell.old_scoring === cell.runs;
+  const runs = [
+    runCount(cell.runs),
+    allOld ? "old scoring" : cell.old_scoring ? `${cell.old_scoring} old scoring` : null,
+    cell.biased ? "biased" : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  if (allOld || (cell.biased && !showBiased)) return { kind: "notRanked", runs };
   const edge = cell.best_sharpe_edge;
   // A biased cell's edge is shown for reference only: never coloured as a win or a loss.
   const judged = !cell.biased && edge != null;
@@ -221,7 +240,7 @@ export function mapStartColumn(map: ResearchMap): number {
   let best = 0;
   let most = 0;
   map.columns.forEach((_, col) => {
-    const count = map.rows.filter((r) => ["tried", "hiddenBiased"].includes(r.cells[col].kind)).length;
+    const count = map.rows.filter((r) => ["tried", "notRanked"].includes(r.cells[col].kind)).length;
     if (count > most) [best, most] = [col, count];
   });
   return best;
@@ -230,31 +249,31 @@ export function mapStartColumn(map: ResearchMap): number {
 export interface ActivityRow {
   id: string;
   name: string;
-  badge: RunLabels["badge"];
-  /** Its holdout and the holdout's verdict; the verdict left out for a biased run. Null with no
-   *  holdout. */
+  badges: RunLabels["badges"];
+  /** Its holdout and the holdout's verdict; the verdict left out for a run that is never ranked.
+   *  Null with no holdout. */
   holdout: string | null;
   when: string;
 }
 
-/** The user's newest runs, each with its verdict, and its holdout's when it had one. A biased run
- *  is labelled as such instead of better or worse, as in every list. */
+/** The user's newest runs, each with its verdict, and its holdout's when it had one. A run that is
+ *  never ranked is labelled with why instead of better or worse, as in every list. */
 export function activity(summary: ResearchSummary, catalog: Catalog, now = Date.now()): ActivityRow[] {
   const names = catalogNames(catalog);
   return summary.feed.map((item) => {
-    const { badge } = labelRun(item);
+    const { badges } = labelRun(item);
     let holdout: string | null = null;
     if (item.holdout_years != null) {
       holdout = `${item.holdout_years}-year holdout`;
       const better = item.holdout_verdict?.better_risk_adjusted;
-      if (!item.biased && item.holdout_verdict)
+      if (!neverRanked(item) && item.holdout_verdict)
         holdout +=
           better == null ? ": not comparable" : `: ${better ? "better" : "worse"} risk-adjusted`;
     }
     return {
       id: item.id,
       name: names.run(item),
-      badge,
+      badges,
       holdout,
       when: ago(item.created_at, now),
     };

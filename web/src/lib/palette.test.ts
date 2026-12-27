@@ -21,6 +21,7 @@ const run = (id: string, name: string | null, over: Partial<PaletteRun> = {}): P
   universeLabel: "US sectors",
   startDate: "2016-01-04",
   endDate: "2026-11-27",
+  labels: null,
   ...over,
 });
 const RUN_C = "2d8b4c0a-3e5f-4a7b-8c1d-2e3f4a5b6c7d";
@@ -99,7 +100,7 @@ describe("searchPalette", () => {
       runs: [
         run(RUN_A, null, { strategyLabel: "Dual momentum" }),
         run(RUN_B, "Tech tilt", { strategyLabel: "Trend following", universeLabel: "SPY QQQ",
-          startDate: "2018-03-01", endDate: "2024-12-31" }),
+          startDate: "2018-03-01", endDate: "2024-12-31", labels: "Old scoring" }),
       ],
     });
     // An unnamed run's strategy is already its name, so its second line leaves it out.
@@ -109,7 +110,7 @@ describe("searchPalette", () => {
     ]);
     expect(searchPalette("tech TILT", ctx)).toEqual([
       { kind: "run", label: "Tech tilt", to: `/backtests/${RUN_B}`,
-        detail: "Trend following · SPY QQQ · 2018–2024" },
+        detail: "Trend following · SPY QQQ · 2018–2024 · Old scoring" },
     ]);
   });
 

@@ -10,10 +10,13 @@ a development machine are in `docs/agents/local-runs.md`.
   node id: `uv run --no-sync pytest "<file>::<name>"` (a parametrized one as
   `"<file>::<name>[<id>]"`). Count: pytest's closing summary, which `mutate.mjs` reads already.
   Worktree: link `api/.venv`; `--no-sync` makes `uv` use it as it is instead of reinstalling the
-  project into the checkout's environment. Where `uv` is not on `PATH`, see
+  project into the checkout's environment. That environment's editable install points at the
+  checkout's `api/src`, but pytest puts the worktree's own `src` ahead of it (`pythonpath` in
+  `api/pyproject.toml`), so tests there run the worktree's code. Any other Python command there
+  imports the checkout's code unless `PYTHONPATH=src` is set. Where `uv` is not on `PATH`, see
   `docs/agents/local-runs.md`.
-  - `tests/test_engine.py`, `tests/test_alpaca.py`, `tests/test_heartbeat.py` and
-    `tests/test_sync_prices.py` need nothing more.
+  - `tests/test_engine.py`, `tests/test_alpaca.py`, `tests/test_treasury.py`,
+    `tests/test_heartbeat.py` and `tests/test_sync_prices.py` need nothing more.
   - `tests/test_api.py` and `tests/test_migrate.py` are integration tests: without
     `TEST_DATABASE_URL` pointing at a Postgres server they skip, which reads as `zero-match`, so
     they are not proven on a machine without one. With the throwaway container from

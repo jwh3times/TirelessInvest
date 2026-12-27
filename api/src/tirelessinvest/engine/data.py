@@ -64,6 +64,11 @@ class PriceStore(Protocol):
 
     def load(self, symbols: list[str], start: date, end: date) -> Bars: ...
 
+    def tbill_yields(self, start: date, end: date) -> pd.Series:
+        """The 3-month T-bill yields known from `start` to `end`, as annual fractions by the day
+        they were published, beginning with the last one published by `start`."""
+        ...
+
     def first_dates(self, symbols: list[str]) -> dict[str, date | None]:
         """Each symbol's first trading day with data, or None when it isn't known."""
         ...
@@ -114,6 +119,10 @@ def synthetic_bars(
     )
 
 
+SYNTHETIC_TBILL_YIELD = 0.03
+"""The made-up T-bill yield that goes with synthetic prices, the same every day."""
+
+
 class SyntheticPriceStore:
     """PriceStore backed by synthetic data (PRICE_SOURCE=synthetic)."""
 
@@ -124,6 +133,9 @@ class SyntheticPriceStore:
 
     def load(self, symbols: list[str], start: date, end: date) -> Bars:
         return synthetic_bars(symbols, start, end, seed=self.seed)
+
+    def tbill_yields(self, start: date, end: date) -> pd.Series:
+        return pd.Series([SYNTHETIC_TBILL_YIELD], index=pd.DatetimeIndex([start]))
 
     def first_dates(self, symbols: list[str]) -> dict[str, date | None]:
         # Synthetic prices exist for every symbol from any start, so none starts late.

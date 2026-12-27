@@ -21,6 +21,11 @@ from tirelessinvest.engine.strategies.base import StrategyParams
 NO_COSTS = Costs(fee_bps=0, slippage_bps=0)
 
 
+def tbill_at(index: pd.DatetimeIndex, daily: float = 0.0) -> pd.Series:
+    """T-bills returning the same amount every day; nothing, unless told otherwise."""
+    return pd.Series(daily, index=index)
+
+
 def linear_bars(symbol: str = "AAA", days: int = 30, start_price: float = 100.0) -> Bars:
     dates = pd.bdate_range("2024-01-01", periods=days)
     close = pd.DataFrame({symbol: start_price + np.arange(days, dtype=float)}, index=dates)
@@ -37,6 +42,7 @@ def test_buy_and_hold_matches_price_return_without_costs():
         starting_cash=1000,
         rebalance="never",
         costs=NO_COSTS,
+        tbill=tbill_at(bars.dates),
     )
     # Decides at day-0 close (100), buys at day-1 open (= day-0 close = 100).
     expected = 1000 * bars.close["AAA"].iloc[-1] / 100.0
@@ -47,7 +53,12 @@ def test_buy_and_hold_matches_price_return_without_costs():
 
 def test_costs_reduce_returns():
     bars = synthetic_bars(["A", "B", "C"], date(2020, 1, 1), date(2022, 12, 31))
-    kwargs = dict(start=date(2020, 1, 1), starting_cash=10_000, rebalance="daily")
+    kwargs = dict(
+        start=date(2020, 1, 1),
+        starting_cash=10_000,
+        rebalance="daily",
+        tbill=tbill_at(bars.dates),
+    )
     strat = build_strategy("fixed_weights", {})
     free = simulate(bars, strat, costs=NO_COSTS, **kwargs)
     costly = simulate(bars, strat, costs=Costs(fee_bps=10, slippage_bps=10), **kwargs)
@@ -78,7 +89,13 @@ def test_no_lookahead_and_next_open_execution():
     bars = synthetic_bars(["A"], date(2021, 1, 1), date(2021, 3, 31))
     strat = PeekingCheck()
     result = simulate(
-        bars, strat, start=date(2021, 1, 4), starting_cash=1000, rebalance="weekly", costs=NO_COSTS
+        bars,
+        strat,
+        start=date(2021, 1, 4),
+        starting_cash=1000,
+        rebalance="weekly",
+        costs=NO_COSTS,
+        tbill=tbill_at(bars.dates),
     )
     dates = list(bars.dates)
     for decision_date, trade in zip(strat.seen, result.trades, strict=False):
@@ -123,16 +140,124 @@ def test_delisted_symbol_is_liquidated():
         starting_cash=1000,
         rebalance="never",
         costs=NO_COSTS,
+        tbill=tbill_at(bars.dates),
     )
     assert any(t.reason == "delisted" and t.symbol == "B" for t in result.trades)
     assert "B" not in result.final_shares
 
 
+def test_only_uninvested_cash_earns_interest():
+    dates = pd.bdate_range("2024-01-01", periods=11)
+    flat = pd.DataFrame({"AAA": 100.0}, index=dates)
+    result = simulate(
+        Bars(open=flat, close=flat),
+        build_strategy("fixed_weights", {"weights": {"AAA": 0.6}}),
+        start=date(2024, 1, 1),
+        starting_cash=10_000,
+        rebalance="never",
+        costs=NO_COSTS,
+        tbill=tbill_at(dates, 0.001),
+    )
+    # All $10,000 is cash overnight before the first buy, so it earns $10; then 60% of $10,010
+    # goes into shares that never move, and the $4,004 left compounds for nine more days.
+    assert result.equity.iloc[1] == pytest.approx(10_010)
+    assert result.equity.iloc[-1] == pytest.approx(6_006 + 4_004 * 1.001**9)
+    assert result.total_interest == pytest.approx(result.equity.iloc[-1] - 10_000)
+
+
+class YieldStore:
+    """Synthetic prices with the T-bill yields a test gives, by the day they were published."""
+
+    def __init__(self, yields: dict[str, float]) -> None:
+        self.yields = pd.Series(yields, dtype=float)
+        self.yields.index = pd.to_datetime(self.yields.index)
+
+    def load(self, symbols, start, end):
+        return synthetic_bars(symbols, start, end)
+
+    def tbill_yields(self, start, end):
+        return self.yields
+
+
+def buy_and_hold_request(weight: float, start: date, end: date, **kwargs) -> BacktestRequest:
+    """SPY at `weight`, the rest in cash, with nothing capped by the risk dial."""
+    return BacktestRequest(
+        strategy="fixed_weights",
+        params={"weights": {"SPY": weight}},
+        universe={"symbols": ["SPY"]},
+        start_date=start,
+        end_date=end,
+        rebalance="never",
+        risk_level=10,
+        **kwargs,
+    )
+
+
+def test_an_all_cash_portfolio_earns_each_day_what_t_bills_yielded_the_day_before():
+    # 0.01% a day, then 0.02% from the yield published on Wednesday the 8th. Nothing is published
+    # on the other days, so each uses the last known yield.
+    store = YieldStore({"2019-12-31": 0.0252, "2020-01-08": 0.0504})
+    report = run_backtest(buy_and_hold_request(0.0, date(2020, 1, 1), date(2020, 1, 10)), store)
+    equity = dict(zip(report["series"]["dates"], report["series"]["equity"], strict=True))
+    assert equity["2020-01-01"] == 10_000
+    assert equity["2020-01-02"] == pytest.approx(10_001.00, abs=0.01)
+    # The 8th still earns the old rate: its own yield isn't known until that evening.
+    assert equity["2020-01-08"] == pytest.approx(10_000 * 1.0001**5, abs=0.01)
+    assert equity["2020-01-09"] == pytest.approx(10_000 * 1.0001**5 * 1.0002, abs=0.01)
+    assert report["summary"]["total_interest"] == pytest.approx(9.01, abs=0.01)
+
+    # It did exactly as T-bills did, so there is no risk to judge and no comparison.
+    assert report["summary"]["sharpe"] is None
+    assert report["verdict"]["comparable"] is False
+    assert report["verdict"]["better_risk_adjusted"] is None
+
+
+def test_holding_the_benchmark_itself_has_no_edge_over_it():
+    store = YieldStore({"2017-12-29": 0.05})
+    report = run_backtest(buy_and_hold_request(1.0, date(2018, 1, 1), date(2020, 12, 31)), store)
+    assert report["verdict"]["sharpe"] == report["verdict"]["benchmark_sharpe"]
+    assert report["verdict"]["better_risk_adjusted"] is False
+
+
+@pytest.mark.parametrize("yields", [{}, {"2020-02-03": 0.02}], ids=["none", "too-late"])
+def test_a_period_with_no_known_t_bill_rate_is_refused(yields):
+    req = buy_and_hold_request(1.0, date(2020, 1, 1), date(2020, 12, 31))
+    with pytest.raises(BacktestError, match="T-bill rate"):
+        run_backtest(req, YieldStore(yields))
+
+
 def test_metrics_on_known_curve():
     idx = pd.bdate_range("2020-01-01", periods=4)
-    m = performance(pd.Series([100.0, 110.0, 99.0, 121.0], index=idx))
+    m = performance(pd.Series([100.0, 110.0, 99.0, 121.0], index=idx), tbill=tbill_at(idx))
     assert m["total_return"] == pytest.approx(0.21)
     assert m["max_drawdown"] == pytest.approx(-0.1)
+
+
+def test_sharpe_sortino_and_alpha_measure_the_return_above_t_bills():
+    idx = pd.bdate_range("2020-01-01", periods=5)
+    # Daily returns of 2%, -1%, 3%, 0% against 1%, -1%, 2%, 0%, while T-bills pay 0.1% a day,
+    # then 0.2%.
+    equity = pd.Series(100 * np.cumprod([1, 1.02, 0.99, 1.03, 1.00]), index=idx)
+    benchmark = pd.Series(100 * np.cumprod([1, 1.01, 0.99, 1.02, 1.00]), index=idx)
+    tbill = pd.Series([np.nan, 0.001, 0.001, 0.002, 0.002], index=idx)
+    m = performance(equity, tbill=tbill, benchmark=benchmark)
+
+    # Above T-bills: 1.9%, -1.1%, 2.8%, -0.2%, a mean of 0.85%.
+    year = math.sqrt(252)
+    assert m["sharpe"] == pytest.approx(0.0085 / math.sqrt(0.000981 / 3) * year)
+    assert m["sortino"] == pytest.approx(0.0085 / math.sqrt(0.000125 / 4) * year)
+    # A beta of 1.4, on a benchmark that averaged 0.35% above T-bills.
+    assert m["beta"] == pytest.approx(1.4)
+    assert m["alpha"] == pytest.approx((0.0085 - 1.4 * 0.0035) * 252)
+    # Volatility is the portfolio's own, not its distance from T-bills.
+    assert m["volatility"] == pytest.approx(math.sqrt(0.001 / 3) * year)
+
+
+def test_metrics_need_a_t_bill_return_for_every_day():
+    idx = pd.bdate_range("2020-01-01", periods=5)
+    equity = pd.Series([100.0, 101.0, 100.0, 102.0, 103.0], index=idx)
+    with pytest.raises(ValueError, match="T-bill"):
+        performance(equity, tbill=tbill_at(idx[2:], 0.001))
 
 
 def alternating_curve(up: float, down: float, days: int = 253, start: str = "2020-01-01"):
@@ -152,8 +277,12 @@ CALM = (0.001, 0.0)  # earns little, barely moves
 WILD = (0.02, -0.016)  # earns more, swings hard
 
 
+def verdict_without_tbills(equity: pd.Series, benchmark: pd.Series) -> dict:
+    return risk_adjusted_verdict(equity, benchmark, tbill=tbill_at(equity.index))
+
+
 def test_verdict_prefers_higher_sharpe_even_with_lower_cagr():
-    v = risk_adjusted_verdict(alternating_curve(*CALM), alternating_curve(*WILD))
+    v = verdict_without_tbills(alternating_curve(*CALM), alternating_curve(*WILD))
     assert v["comparable"] is True
     assert v["better_risk_adjusted"] is True
     assert v["sharpe"] == pytest.approx(alternating_sharpe(*CALM))
@@ -162,7 +291,7 @@ def test_verdict_prefers_higher_sharpe_even_with_lower_cagr():
 
 
 def test_verdict_reports_worse_when_sharpe_is_lower_despite_higher_cagr():
-    v = risk_adjusted_verdict(alternating_curve(*WILD), alternating_curve(*CALM))
+    v = verdict_without_tbills(alternating_curve(*WILD), alternating_curve(*CALM))
     assert v["comparable"] is True
     assert v["better_risk_adjusted"] is False
     assert v["cagr_difference"] > 0
@@ -170,7 +299,7 @@ def test_verdict_reports_worse_when_sharpe_is_lower_despite_higher_cagr():
 
 def test_verdict_is_not_comparable_when_a_sharpe_is_undefined():
     flat = pd.Series(100.0, index=pd.bdate_range("2020-01-01", periods=5))
-    v = risk_adjusted_verdict(alternating_curve(*CALM, days=5), flat)
+    v = verdict_without_tbills(alternating_curve(*CALM, days=5), flat)
     assert v["comparable"] is False
     assert v["better_risk_adjusted"] is None
     assert v["benchmark_sharpe"] is None
@@ -183,8 +312,31 @@ def test_verdict_measures_the_benchmark_over_the_strategys_dates_only():
     later = alternating_curve(*WILD, start=crash.index[-1].strftime("%Y-%m-%d"))
     bench = pd.concat([crash, later.iloc[1:] / 100.0 * crash.iloc[-1]])
     strategy = alternating_curve(*CALM, start=crash.index[-1].strftime("%Y-%m-%d"))
-    v = risk_adjusted_verdict(strategy, bench)
+    v = verdict_without_tbills(strategy, bench)
     assert v["benchmark_sharpe"] == pytest.approx(alternating_sharpe(*WILD))
+
+
+def test_a_t_bill_like_portfolio_is_not_better_than_a_benchmark_that_beat_t_bills():
+    # Barely moves (0.22% a year from T-bills, as the fund BIL does) and earns a little less than
+    # they do, after its fee: the least volatile portfolio there is, against a benchmark earning
+    # five times as much.
+    fund, stocks = alternating_curve(0.00033, 0.00005), alternating_curve(0.011, -0.009)
+    v = risk_adjusted_verdict(fund, stocks, tbill=tbill_at(fund.index, 0.0002))
+    assert v["comparable"] is True
+    assert v["better_risk_adjusted"] is False
+    assert v["sharpe"] < 0 < v["benchmark_sharpe"]
+
+
+def test_a_portfolio_that_only_earns_the_t_bill_rate_has_no_sharpe_to_compare():
+    # Compounding leaves rounding dust between the two; dividing by it would give a huge Sharpe.
+    stocks = alternating_curve(*WILD)
+    tbill = pd.Series(0.0001 + 0.00005 * np.sin(np.arange(len(stocks))), index=stocks.index)
+    cash = 100 * (1 + tbill).cumprod()  # the least a backtest starts with, so the coarsest cents
+    for saved in (cash, cash.round(2)):  # as simulated, and as a report stores it, to the cent
+        v = risk_adjusted_verdict(saved, stocks, tbill=tbill)
+        assert v["comparable"] is False
+        assert v["better_risk_adjusted"] is None
+        assert performance(saved, tbill=tbill)["sortino"] is None
 
 
 @pytest.mark.parametrize("key", sorted(STRATEGIES))
@@ -244,6 +396,9 @@ def test_data_window_is_the_period_with_data_not_the_period_requested():
         def load(self, symbols, start, end):
             return synthetic_bars(symbols, max(start, date(2016, 1, 4)), end)
 
+        def tbill_yields(self, start, end):
+            return tbill_at(pd.DatetimeIndex([start]))
+
     req = BacktestRequest(
         strategy="fixed_weights",
         universe={"symbols": ["SPY"]},
@@ -276,9 +431,13 @@ class TurningStore:
             index=dates,
         )
         self.bars = Bars(open=close.shift(1).bfill(), close=close)
+        self.yields = pd.Series([0.0], index=[dates[0]])
 
     def load(self, symbols, start, end):
         return self.bars.select(symbols)
+
+    def tbill_yields(self, start, end):
+        return self.yields
 
 
 def turning_request(**kwargs) -> BacktestRequest:
@@ -330,6 +489,25 @@ def test_holdout_splits_one_continuous_run_into_in_sample_and_held_out_sections(
     assert holdout["verdict"]["benchmark_sharpe"] == holdout["benchmark"]["summary"]["sharpe"]
 
 
+def test_each_holdout_section_is_measured_against_its_own_t_bill_rates():
+    # T-bills yield nothing until the last in-sample close, then 0.02% a day through the holdout.
+    store = TurningStore()
+    store.yields = pd.Series([0.0, 0.0504], index=pd.to_datetime(["2017-12-01", "2021-12-28"]))
+    report = run_backtest(turning_request(holdout_years=2), store)
+    aaa, spy = store.bars.close["AAA"], store.bars.close["SPY"]
+
+    def sharpe(prices: pd.Series, daily: float) -> float:
+        excess = prices.pct_change().dropna() - daily
+        return excess.mean() / excess.std() * 252**0.5
+
+    in_sample, holdout = report["in_sample"], report["holdout"]
+    before, after = slice("2018-01-01", "2021-12-28"), slice("2021-12-28", "2023-12-29")
+    assert in_sample["verdict"]["sharpe"] == pytest.approx(sharpe(aaa[before], 0.0))
+    assert in_sample["verdict"]["benchmark_sharpe"] == pytest.approx(sharpe(spy[before], 0.0))
+    assert holdout["verdict"]["sharpe"] == pytest.approx(sharpe(aaa[after], 0.0002))
+    assert holdout["verdict"]["benchmark_sharpe"] == pytest.approx(sharpe(spy[after], 0.0002))
+
+
 def test_holdout_needs_a_year_in_sample_in_the_request():
     def request(start, end, holdout_years):
         return BacktestRequest(
@@ -354,6 +532,9 @@ def test_holdout_needs_a_year_in_sample_in_the_data_too():
 
         def load(self, symbols, start, end):
             return synthetic_bars(symbols, max(start, date(2021, 6, 1)), end)
+
+        def tbill_yields(self, start, end):
+            return tbill_at(pd.DatetimeIndex([start]))
 
     req = BacktestRequest(
         strategy="fixed_weights",

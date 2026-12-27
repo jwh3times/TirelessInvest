@@ -5,6 +5,8 @@ Timing model (the part most home-made backtesters get wrong):
   2. Orders execute at the open of day t+1, with slippage and fees.
   3. The portfolio is marked to market at every close.
 So the strategy never trades at a price it has already seen.
+
+Cash held overnight earns that day's T-bill return, credited before the day's trades.
 """
 
 from __future__ import annotations
@@ -19,6 +21,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from .data import Bars
 from .risk import RiskSettings, apply_risk
 from .strategies import Rebalance, Strategy
+from .tbills import on_dates
 
 
 class Costs(BaseModel):
@@ -52,6 +55,7 @@ class SimulationResult:
     total_fees: float = 0.0
     total_slippage: float = 0.0
     traded_notional: float = 0.0
+    total_interest: float = 0.0  # earned on uninvested cash
 
 
 def _period_keys(dates: pd.DatetimeIndex, rebalance: Rebalance) -> np.ndarray | None:
@@ -93,10 +97,13 @@ def simulate(
     start: date,
     starting_cash: float,
     rebalance: Rebalance,
+    tbill: pd.Series,
     risk: RiskSettings | None = None,
     costs: Costs | None = None,
     rebalance_threshold: float = 0.0,
 ) -> SimulationResult:
+    """Run `strategy` from `start` to the last bar. `tbill` is what T-bills returned on each day
+    (`tbills.tbill_returns`), which every day after the first needs."""
     if starting_cash <= 0:
         raise ValueError("starting_cash must be positive")
     risk = risk or RiskSettings()
@@ -120,6 +127,7 @@ def simulate(
         -1,
     )
     decide = decision_days(dates, start_idx, rebalance)
+    interest_rate = on_dates(tbill, dates[start_idx + 1 :]).to_numpy(dtype=float)
 
     n_sym = len(symbols)
     shares = np.zeros(n_sym)
@@ -128,10 +136,15 @@ def simulate(
     equity = np.empty(len(dates) - start_idx)
     exposure = np.empty(len(dates) - start_idx)
     trades: list[Trade] = []
-    total_fees = total_slippage = traded = 0.0
+    total_fees = total_slippage = traded = total_interest = 0.0
 
     for i in range(start_idx, len(dates)):
         day = dates[i].date()
+
+        if i > start_idx:
+            interest = cash * interest_rate[i - start_idx - 1]
+            cash += interest
+            total_interest += interest
 
         if pending is not None:
             px = opens[i]
@@ -217,4 +230,5 @@ def simulate(
         total_fees=total_fees,
         total_slippage=total_slippage,
         traded_notional=traded,
+        total_interest=total_interest,
     )

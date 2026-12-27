@@ -5,6 +5,7 @@ The ranking rules (#134, and the glossary's **Sharpe edge** and **Ranked**):
 
 - runs are ranked by Sharpe edge, highest first;
 - a run on a survivorship-biased preset is never ranked, though it is returned beside the ranking;
+- nor is a run with old scoring (`metrics.SCORING`), whose edge isn't comparable with a new one's;
 - a run on a custom symbol list is ranked, and flagged;
 - a run whose verdict is not comparable (a Sharpe undefined) is not ranked;
 - a run with a holdout ranks on its whole-period Sharpe edge, the one its headline verdict uses.
@@ -23,9 +24,10 @@ CUSTOM_UNIVERSE = "custom"
 """The universe key of a run on a custom symbol list rather than a preset."""
 
 
-def is_ranked(biased: bool, sharpe_edge: float | None) -> bool:
-    """Whether a run takes a place in the ranking: not on a biased preset, and with an edge."""
-    return not biased and sharpe_edge is not None
+def is_ranked(*, biased: bool, old_scoring: bool, sharpe_edge: float | None) -> bool:
+    """Whether a run takes a place in the ranking: not on a biased preset, scored by today's
+    rules, and with an edge."""
+    return not biased and not old_scoring and sharpe_edge is not None
 
 
 @dataclass(frozen=True)
@@ -40,6 +42,7 @@ class SavedRun:
     """A preset's key, or `CUSTOM_UNIVERSE`."""
     biased: bool
     custom: bool
+    old_scoring: bool
     holdout_years: int | None
     verdict: dict[str, Any]
     """The whole-period verdict, as the run's headline shows it."""
@@ -50,20 +53,23 @@ class SavedRun:
 
     @property
     def ranked(self) -> bool:
-        return is_ranked(self.biased, self.sharpe_edge)
+        return is_ranked(
+            biased=self.biased, old_scoring=self.old_scoring, sharpe_edge=self.sharpe_edge
+        )
 
     def ref(self) -> dict[str, Any]:
         """The run's identity, as Top runs and the road name it."""
         return {"id": str(self.id), "name": self.name}
 
     def entry(self) -> dict[str, Any]:
-        """The run as the ranking and the biased list show it."""
+        """The run as the ranking, and the lists beside it, show it."""
         return {
             **self.ref(),
             "strategy": self.strategy,
             "universe": self.universe,
             "biased": self.biased,
             "custom": self.custom,
+            "old_scoring": self.old_scoring,
             "holdout_years": self.holdout_years,
             "sharpe_edge": self.sharpe_edge,
             "created_at": self.created_at,
@@ -83,13 +89,18 @@ def ranking(runs: list[SavedRun]) -> list[SavedRun]:
 
 
 def _best_edge(runs: list[SavedRun]) -> float | None:
-    edges = [r.sharpe_edge for r in runs if r.sharpe_edge is not None]
+    """The best edge scored by today's rules."""
+    edges = [r.sharpe_edge for r in runs if r.sharpe_edge is not None and not r.old_scoring]
     return max(edges) if edges else None
 
 
+def _old_scoring_count(runs: list[SavedRun]) -> int:
+    return sum(1 for r in runs if r.old_scoring)
+
+
 def strategy_figures(runs: list[SavedRun]) -> dict[str, dict[str, Any]]:
-    """For each strategy the caller has run: how many runs, and over its ranked runs alone, the
-    best Sharpe edge and how many beat the benchmark."""
+    """For each strategy the caller has run: how many runs, how many of them have old scoring, and
+    over its ranked runs alone, the best Sharpe edge and how many beat the benchmark."""
     by_strategy: dict[str, list[SavedRun]] = {}
     for run in runs:
         by_strategy.setdefault(run.strategy, []).append(run)
@@ -99,6 +110,7 @@ def strategy_figures(runs: list[SavedRun]) -> dict[str, dict[str, Any]]:
         figures[key] = {
             "runs": len(of_strategy),
             "ranked": len(ranked),
+            "old_scoring": _old_scoring_count(of_strategy),
             "beat_benchmark": sum(1 for r in ranked if r.sharpe_edge > 0),
             "best_sharpe_edge": _best_edge(ranked),
         }
@@ -107,8 +119,8 @@ def strategy_figures(runs: list[SavedRun]) -> dict[str, dict[str, Any]]:
 
 def grid(runs: list[SavedRun]) -> list[dict[str, Any]]:
     """A cell for each strategy and universe the caller has tried, custom lists sharing one
-    column: its runs, and the best Sharpe edge among them. A cell on a biased preset is flagged,
-    and its edge is for showing beside the ranking only."""
+    column: its runs, how many of them have old scoring, and the best Sharpe edge among the rest.
+    A cell on a biased preset is flagged, and its edge is for showing beside the ranking only."""
     cells: dict[tuple[str, str], list[SavedRun]] = {}
     for run in runs:
         cells.setdefault((run.strategy, run.universe), []).append(run)
@@ -118,6 +130,7 @@ def grid(runs: list[SavedRun]) -> list[dict[str, Any]]:
             "universe": universe,
             "biased": of_cell[0].biased,
             "runs": len(of_cell),
+            "old_scoring": _old_scoring_count(of_cell),
             "best_sharpe_edge": _best_edge(of_cell),
         }
         for (strategy, universe), of_cell in sorted(cells.items())
@@ -164,5 +177,10 @@ def feed_item(run: SavedRun, holdout_verdict: dict[str, Any] | None) -> dict[str
 
 def biased(runs: list[SavedRun]) -> list[SavedRun]:
     """The runs on survivorship-biased presets, ordered as the ranking would order them, for
-    showing beside it, never in it."""
-    return sorted((r for r in runs if r.biased), key=_by_edge)
+    showing beside it, never in it. One that also has old scoring is listed with those."""
+    return sorted((r for r in runs if r.biased and not r.old_scoring), key=_by_edge)
+
+
+def old_scoring(runs: list[SavedRun]) -> list[SavedRun]:
+    """The runs with old scoring, biased ones included, ordered and shown the same way."""
+    return sorted((r for r in runs if r.old_scoring), key=_by_edge)

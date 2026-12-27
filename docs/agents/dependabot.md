@@ -6,9 +6,10 @@ and in the scheduled review. These facts apply to this repository only.
 ## Stack
 
 - **API** (`api/`): FastAPI and uvicorn, pydantic and pydantic-settings, a pandas and numpy
-  backtesting engine (`api/src/tirelessinvest/engine/`), an httpx client for Alpaca market data
-  (`market/alpaca.py`), psycopg 3 with `psycopg_pool`, and pyjwt. It is managed with uv
-  (`api/pyproject.toml`, `api/uv.lock`), linted and formatted with ruff, and tested with pytest.
+  backtesting engine (`api/src/tirelessinvest/engine/`), httpx clients for Alpaca market data
+  (`market/alpaca.py`) and US Treasury yields (`market/treasury.py`), psycopg 3 with
+  `psycopg_pool`, and pyjwt. It is managed with uv (`api/pyproject.toml`, `api/uv.lock`), linted and
+  formatted with ruff, and tested with pytest.
 - **Image:** one `api/Dockerfile` (`FROM python:3.15-slim`, with uv copied in from
   `ghcr.io/astral-sh/uv:0.11.32`), which Railway builds and runs as two services, the API and the
   price-sync cron job. The image carries `supabase/migrations/`, and its pre-deploy step applies
@@ -69,7 +70,7 @@ deploys the web app after the API reports the merge commit or a later one that c
   (pyjwt, `fastapi.security`) and `jobs/` (the migration runner, the price sync and its heartbeat
   ping, which uses httpx).
 - `api/tests/`: Starlette's TestClient, and `httpx.MockTransport` in `test_alpaca.py`,
-  `test_heartbeat.py` and `test_sync_prices.py`.
+  `test_treasury.py`, `test_heartbeat.py` and `test_sync_prices.py`.
 - The `[tool.pytest.ini_options]` and `[tool.ruff]` sections of `api/pyproject.toml`.
 - `api/Dockerfile`, which pins two images: the `python` base and the `ghcr.io/astral-sh/uv` image
   it copies uv from.
@@ -90,7 +91,8 @@ deploys the web app after the API reports the merge commit or a later one that c
   starlette bump that deprecates something the code or the tests use fails pytest by design; quote
   the warning that became an error.
 - **httpx is a runtime dependency; httpx2 is a test one.** httpx is the Alpaca client's transport
-  (`market/alpaca.py`, used by the price-sync job), covered by `api/tests/test_alpaca.py`, and
+  (`market/alpaca.py`, used by the price-sync job), covered by `api/tests/test_alpaca.py`, and the
+  Treasury client's (`market/treasury.py`), covered by `api/tests/test_treasury.py`, and it
   sends the price sync's heartbeat pings (`jobs/heartbeat.py`), covered by
   `api/tests/test_heartbeat.py` and `api/tests/test_sync_prices.py`. httpx2,
   in the `dev` dependency group, is what Starlette's TestClient runs on, so an httpx2 bump changes

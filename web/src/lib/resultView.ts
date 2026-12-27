@@ -362,6 +362,8 @@ export function metricRows(report: Report): MetricRow[] {
     comparedRow({ label: "Best month", key: "", ...MONTH }, best, benchBest),
     comparedRow({ label: "Worst month", key: "", ...MONTH }, worst, benchWorst),
     plain("Fees + slippage", money(costs)),
+    // A report saved before cash earned interest has none to show.
+    ...(s.total_interest == null ? [] : [plain("Interest on cash", money(s.total_interest))]),
     plain(
       "Trades · turnover",
       s.trade_count == null ? "–" : `${s.trade_count} · ${num(s.annual_turnover, 1)}×`,

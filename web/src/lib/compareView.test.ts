@@ -32,6 +32,7 @@ function run(config: Partial<RunConfig>, window = { first_date: "2019-01-02", la
     created_at: "2026-11-30T12:00:00Z",
     biased: false,
     custom: false,
+    old_scoring: false,
     ranked: true,
     window,
     summary: null,
@@ -109,12 +110,13 @@ const comparison = (runs: ComparedRun[]): Comparison => ({
 });
 
 describe("compareMetricRows", () => {
-  it("leads with each run's Sharpe edge, toned by its sign, neutral for a biased run", () => {
+  it("leads with each run's Sharpe edge, toned by its sign, neutral for a run never ranked", () => {
     const [edge] = compareMetricRows(
       comparison([
         measured({ sharpe_edge: 0.2 }),
         measured({ sharpe_edge: -0.1 }),
         measured({ sharpe_edge: 0.4, biased: true, ranked: false }),
+        measured({ sharpe_edge: 0.5, old_scoring: true, ranked: false }),
         measured({ sharpe_edge: null, ranked: false }),
       ]),
     );
@@ -123,6 +125,7 @@ describe("compareMetricRows", () => {
       { text: "+0.20", tone: "better" },
       { text: "-0.10", tone: "worse" },
       { text: "+0.40", tone: "neutral" },
+      { text: "+0.50", tone: "neutral" },
       { text: "–", tone: "neutral" },
     ]);
   });

@@ -63,8 +63,10 @@ function startFrom(
     banner: (
       <>
         Started from <Link to={`/backtests/${fromId}`}>{source.data.name || "a saved run"}</Link>,
-        saved {ago(source.data.created_at)}. Run it unchanged to get the same result, or change
-        anything first.
+        saved {ago(source.data.created_at)}
+        {source.data.old_scoring
+          ? " with old scoring. Run it again to rank it: cash now earns the T-bill rate and Sharpe is measured above it, so its figures will differ."
+          : ". Run it unchanged to get the same result, or change anything first."}
       </>
     ),
   };

@@ -1,9 +1,10 @@
-"""Postgres-backed price store with on-demand backfill from Alpaca."""
+"""Postgres-backed store of prices and T-bill yields, with on-demand backfill from Alpaca and the
+US Treasury."""
 
 from __future__ import annotations
 
 import logging
-from datetime import date
+from datetime import date, timedelta
 
 import pandas as pd
 import psycopg
@@ -11,14 +12,25 @@ import psycopg
 from ..db import connection
 from ..engine.data import Bars, PriceCoverage
 from .alpaca import AlpacaClient
+from .treasury import FIRST_YEAR, TreasuryClient
 
 log = logging.getLogger(__name__)
 
+LONGEST_GAP = timedelta(days=10)
+"""More than the Treasury ever goes between two published yields, so fetching from this long before
+a day finds the last one known on it, even on the first trading day of a year."""
+
 
 class PostgresPriceStore:
-    def __init__(self, alpaca: AlpacaClient | None = None, backfill_floor: date | None = None):
+    def __init__(
+        self,
+        alpaca: AlpacaClient | None = None,
+        backfill_floor: date | None = None,
+        treasury: TreasuryClient | None = None,
+    ):
         self.alpaca = alpaca
         self.backfill_floor = backfill_floor or date(2016, 1, 1)
+        self.treasury = treasury
 
     def load(self, symbols: list[str], start: date, end: date) -> Bars:
         if self.alpaca is not None:
@@ -35,6 +47,59 @@ class PostgresPriceStore:
         return Bars.from_long(
             pd.DataFrame(rows, columns=["symbol", "date", "open", "close"]), symbols
         )
+
+    def tbill_yields(self, start: date, end: date) -> pd.Series:
+        """The stored yields from `start` to `end`, beginning with the last one published by
+        `start`. With none stored that early, fetches them first."""
+        yields = self._stored_yields(start, end)
+        if self.treasury is not None and (yields.empty or yields.index[0].date() > start):
+            log.info("fetching T-bill yields to cover %s", start)
+            self._fetch_yields((start - LONGEST_GAP).year)
+            yields = self._stored_yields(start, end)
+        return yields
+
+    def refresh_tbill_yields(self) -> int:
+        """Fetch the latest year's yields again, or every year while the stored ones don't reach
+        back to the first. Returns how many were fetched. Idempotent."""
+        with connection() as conn:
+            stored = conn.execute(
+                "select min(date) as first, max(date) as last from public.tbill_yields"
+            ).fetchone()
+        complete = stored["first"] is not None and stored["first"].year <= FIRST_YEAR
+        return self._fetch_yields(stored["last"].year if complete else FIRST_YEAR)
+
+    def _stored_yields(self, start: date, end: date) -> pd.Series:
+        with connection() as conn:
+            rows = conn.execute(
+                """
+                select date, annual_yield from public.tbill_yields
+                where date <= %(end)s and date >= coalesce(
+                  (select max(date) from public.tbill_yields where date <= %(start)s), %(start)s)
+                order by date
+                """,
+                {"start": start, "end": end},
+            ).fetchall()
+        return pd.Series(
+            [r["annual_yield"] for r in rows],
+            index=pd.DatetimeIndex([r["date"] for r in rows]),
+            dtype=float,
+        )
+
+    def _fetch_yields(self, first_year: int) -> int:
+        """Store every yield from `first_year` on. Nothing is stored unless every year arrives, so
+        the stored yields never have a year missing between them."""
+        assert self.treasury is not None
+        yields = self.treasury.three_month_yields(first_year, date.today().year)
+        with connection() as conn:
+            conn.execute(
+                """
+                insert into public.tbill_yields (date, annual_yield)
+                select * from unnest(%s::date[], %s::double precision[])
+                on conflict (date) do update set annual_yield = excluded.annual_yield
+                """,
+                ([d.date() for d in yields.index], yields.tolist()),
+            )
+        return len(yields)
 
     def first_dates(self, symbols: list[str]) -> dict[str, date | None]:
         """Each symbol's first stored trading day: the first day a run from any start has data

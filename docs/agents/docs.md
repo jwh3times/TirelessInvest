@@ -14,8 +14,8 @@
   operations. Update when `api/Dockerfile`, `api/.python-version`, `.dockerignore`, `supabase/`,
   `.github/workflows/`, `.github/dependabot.yml` or an environment variable changes, or a GitHub
   repository setting (the `main` ruleset, CodeQL setup, merge options) or a Railway service setting
-  (§8.5's table) does, or the price-sync cron schedule that `web/src/lib/statusView.ts` hard-codes
-  (§9).
+  (§8.5's table) does, or a source of market data (`api/src/tirelessinvest/market/`), or the
+  price-sync cron schedule that `web/src/lib/statusView.ts` hard-codes (§9).
 - `CHANGELOG.md`: one dated section per version a merge mints, stamped by the release workflow's
   `scripts/stamp-changelog.mjs` after the merge (`docs/agents/releases.md`). `frozen`: no branch
   writes its sections, except a backfill for a tag that has none (`docs/agents/merging.md`).

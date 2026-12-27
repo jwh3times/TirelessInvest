@@ -30,7 +30,7 @@ class Settings(BaseSettings):
     # "sip" = consolidated prices from all exchanges (official closes). If your plan rejects it,
     # the client falls back to "iex" (one exchange; closes can differ slightly).
     alpaca_feed: Literal["iex", "sip"] = "sip"
-    # Fetch prices for unseen symbols on demand when a backtest needs them.
+    # Fetch prices for unseen symbols, and missing T-bill yields, when a backtest needs them.
     backfill_on_demand: bool = True
     # Earliest date to fetch history from. Alpaca's history starts around 2016.
     backfill_floor: date = date(2016, 1, 1)

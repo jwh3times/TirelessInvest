@@ -74,6 +74,7 @@ const catalog: Catalog = {
 const noRuns: ResearchSummary = {
   ranking: [],
   biased: [],
+  old_scoring: [],
   strategies: {},
   grid: [],
   feed: [],
@@ -103,10 +104,10 @@ describe("the research map", () => {
   const tried: ResearchSummary = {
     ...noRuns,
     grid: [
-      { strategy: "momentum", universe: "sp500", biased: false, runs: 3, best_sharpe_edge: 0.11 },
-      { strategy: "momentum", universe: "multi_asset", biased: false, runs: 1, best_sharpe_edge: -0.3 },
-      { strategy: "momentum", universe: "mega_caps", biased: true, runs: 2, best_sharpe_edge: 0.36 },
-      { strategy: "fixed_weights", universe: "sp500", biased: false, runs: 2, best_sharpe_edge: null },
+      { strategy: "momentum", universe: "sp500", biased: false, runs: 3, old_scoring: 0, best_sharpe_edge: 0.11 },
+      { strategy: "momentum", universe: "multi_asset", biased: false, runs: 1, old_scoring: 0, best_sharpe_edge: -0.3 },
+      { strategy: "momentum", universe: "mega_caps", biased: true, runs: 2, old_scoring: 0, best_sharpe_edge: 0.36 },
+      { strategy: "fixed_weights", universe: "sp500", biased: false, runs: 2, old_scoring: 0, best_sharpe_edge: null },
     ],
   };
   const cellAt = (map: ReturnType<typeof researchMap>, strategy: string, universe: string) =>
@@ -160,10 +161,38 @@ describe("the research map", () => {
 
   it("hides a biased cell's edge behind Not ranked until biased universes are included", () => {
     const hidden = cellAt(researchMap(tried, catalog, everything, false), "momentum", "mega_caps");
-    expect(hidden).toMatchObject({ kind: "hiddenBiased", runs: "2 runs · biased" });
+    expect(hidden).toMatchObject({ kind: "notRanked", runs: "2 runs · biased" });
     expect(JSON.stringify(hidden)).not.toContain("0.36");
     const shown = cellAt(researchMap(tried, catalog, everything, true), "momentum", "mega_caps");
     expect(shown).toMatchObject({ kind: "tried", edge: "+0.36", runs: "2 runs · biased", biased: true });
+  });
+
+  it("says when some or all of a cell's runs have old scoring, which its edge leaves out", () => {
+    const grid = (old_scoring: number, edge: number | null, biased = false): ResearchSummary => ({
+      ...noRuns,
+      grid: [
+        {
+          strategy: "momentum",
+          universe: biased ? "mega_caps" : "sp500",
+          biased,
+          runs: 3,
+          old_scoring,
+          best_sharpe_edge: edge,
+        },
+      ],
+    });
+    const cell = (summary: ResearchSummary, universe = "sp500") =>
+      cellAt(researchMap(summary, catalog, everything, true), "momentum", universe);
+    expect(cell(grid(1, 0.2))).toMatchObject({
+      kind: "tried",
+      edge: "+0.20",
+      runs: "3 runs · 1 old scoring",
+    });
+    expect(cell(grid(3, null))).toEqual({ kind: "notRanked", runs: "3 runs · old scoring" });
+    expect(cell(grid(3, null, true), "mega_caps")).toEqual({
+      kind: "notRanked",
+      runs: "3 runs · old scoring · biased",
+    });
   });
 
   it("never colours a biased cell as a win or a loss, even with biased universes included", () => {
@@ -183,7 +212,7 @@ describe("the research map", () => {
   it("ends with a Custom column, holding custom-list runs and offering + Run on custom lists", () => {
     const custom: ResearchSummary = {
       ...noRuns,
-      grid: [{ strategy: "momentum", universe: "custom", biased: false, runs: 4, best_sharpe_edge: 0.2 }],
+      grid: [{ strategy: "momentum", universe: "custom", biased: false, runs: 4, old_scoring: 0, best_sharpe_edge: 0.2 }],
     };
     const map = researchMap(custom, catalog, everything, false);
     expect(map.columns.map((c) => c.key)).toEqual(["sp500", "multi_asset", "mega_caps", "custom"]);
@@ -208,7 +237,7 @@ describe("the research map", () => {
     expect(without.rows.map((r) => r.strategy)).toEqual(["fixed_weights", "momentum"]);
     const withRuns: ResearchSummary = {
       ...noRuns,
-      grid: [{ strategy: "mean_reversion", universe: "sp500", biased: false, runs: 1, best_sharpe_edge: -0.25 }],
+      grid: [{ strategy: "mean_reversion", universe: "sp500", biased: false, runs: 1, old_scoring: 0, best_sharpe_edge: -0.25 }],
     };
     const map = researchMap(withRuns, catalog, everything, false);
     expect(map.rows.map((r) => r.strategy)).toEqual(["fixed_weights", "momentum", "mean_reversion"]);
@@ -220,7 +249,7 @@ describe("the research map", () => {
   it("offers no + Run anywhere to a user who can't run backtests", () => {
     const withRuns: ResearchSummary = {
       ...noRuns,
-      grid: [{ strategy: "momentum", universe: "sp500", biased: false, runs: 1, best_sharpe_edge: 0.1 }],
+      grid: [{ strategy: "momentum", universe: "sp500", biased: false, runs: 1, old_scoring: 0, best_sharpe_edge: 0.1 }],
     };
     const map = researchMap(withRuns, catalog, { canRun: false, canUseCustomUniverse: true }, false);
     expect(map.rows.map((r) => r.strategy)).toEqual(["momentum"]);
@@ -230,7 +259,7 @@ describe("the research map", () => {
   it("keeps runs on a strategy or universe the catalogue no longer lists, by their keys", () => {
     const retired: ResearchSummary = {
       ...noRuns,
-      grid: [{ strategy: "old_strategy", universe: "old_preset", biased: false, runs: 2, best_sharpe_edge: 0.05 }],
+      grid: [{ strategy: "old_strategy", universe: "old_preset", biased: false, runs: 2, old_scoring: 0, best_sharpe_edge: 0.05 }],
     };
     const map = researchMap(retired, catalog, everything, false);
     expect(map.columns.map((c) => c.key)).toEqual([
@@ -250,8 +279,8 @@ describe("the research map", () => {
     const retired: ResearchSummary = {
       ...noRuns,
       grid: [
-        { strategy: "momentum", universe: "old_preset", biased: false, runs: 1, best_sharpe_edge: 0.1 },
-        { strategy: "fixed_weights", universe: "old_preset", biased: false, runs: 1, best_sharpe_edge: 0.2 },
+        { strategy: "momentum", universe: "old_preset", biased: false, runs: 1, old_scoring: 0, best_sharpe_edge: 0.1 },
+        { strategy: "fixed_weights", universe: "old_preset", biased: false, runs: 1, old_scoring: 0, best_sharpe_edge: 0.2 },
       ],
     };
     const map = researchMap(retired, catalog, everything, false);
@@ -266,9 +295,9 @@ describe("the research map", () => {
     const onMulti: ResearchSummary = {
       ...noRuns,
       grid: [
-        { strategy: "momentum", universe: "multi_asset", biased: false, runs: 1, best_sharpe_edge: 0.1 },
-        { strategy: "fixed_weights", universe: "multi_asset", biased: false, runs: 1, best_sharpe_edge: 0 },
-        { strategy: "momentum", universe: "sp500", biased: false, runs: 5, best_sharpe_edge: 0.2 },
+        { strategy: "momentum", universe: "multi_asset", biased: false, runs: 1, old_scoring: 0, best_sharpe_edge: 0.1 },
+        { strategy: "fixed_weights", universe: "multi_asset", biased: false, runs: 1, old_scoring: 0, best_sharpe_edge: 0 },
+        { strategy: "momentum", universe: "sp500", biased: false, runs: 5, old_scoring: 0, best_sharpe_edge: 0.2 },
       ],
     };
     const multi = researchMap(onMulti, catalog, everything, false);
@@ -281,8 +310,8 @@ describe("the research map", () => {
     const even: ResearchSummary = {
       ...noRuns,
       grid: [
-        { strategy: "momentum", universe: "multi_asset", biased: false, runs: 1, best_sharpe_edge: 0.1 },
-        { strategy: "fixed_weights", universe: "sp500", biased: false, runs: 1, best_sharpe_edge: 0.1 },
+        { strategy: "momentum", universe: "multi_asset", biased: false, runs: 1, old_scoring: 0, best_sharpe_edge: 0.1 },
+        { strategy: "fixed_weights", universe: "sp500", biased: false, runs: 1, old_scoring: 0, best_sharpe_edge: 0.1 },
       ],
     };
     const map = researchMap(even, catalog, everything, false);
@@ -293,9 +322,9 @@ describe("the research map", () => {
     const onBiased: ResearchSummary = {
       ...noRuns,
       grid: [
-        { strategy: "momentum", universe: "mega_caps", biased: true, runs: 1, best_sharpe_edge: 0.3 },
-        { strategy: "fixed_weights", universe: "mega_caps", biased: true, runs: 1, best_sharpe_edge: 0.2 },
-        { strategy: "momentum", universe: "sp500", biased: false, runs: 4, best_sharpe_edge: 0.1 },
+        { strategy: "momentum", universe: "mega_caps", biased: true, runs: 1, old_scoring: 0, best_sharpe_edge: 0.3 },
+        { strategy: "fixed_weights", universe: "mega_caps", biased: true, runs: 1, old_scoring: 0, best_sharpe_edge: 0.2 },
+        { strategy: "momentum", universe: "sp500", biased: false, runs: 4, old_scoring: 0, best_sharpe_edge: 0.1 },
       ],
     };
     const map = researchMap(onBiased, catalog, everything, false);
@@ -314,6 +343,7 @@ const run = (id: string, edge: number | null, more: Partial<RankedRun> = {}): Ra
   universe: "sp500",
   biased: false,
   custom: false,
+  old_scoring: false,
   holdout_years: null,
   sharpe_edge: edge,
   created_at: "2026-12-01T12:00:00Z",
@@ -359,13 +389,13 @@ describe("the leaderboard", () => {
   it("leaves biased runs out, and says how many there are", () => {
     const board = leaderboard(ranked, catalog, false);
     expect(board.rows.map((r) => r.id)).not.toContain("m");
-    expect(board.biasNote).toBe("1 run on a survivorship-biased universe is not ranked.");
+    expect(board.unrankedNote).toBe("1 run on a survivorship-biased universe is not ranked.");
     const two = leaderboard(
       { ...ranked, biased: [...ranked.biased, run("n", 0.1, { biased: true })] },
       catalog,
       false,
     );
-    expect(two.biasNote).toBe("2 runs on survivorship-biased universes are not ranked.");
+    expect(two.unrankedNote).toBe("2 runs on survivorship-biased universes are not ranked.");
   });
 
   it("shows biased runs after the ranking when asked, labelled and never numbered", () => {
@@ -376,16 +406,49 @@ describe("the leaderboard", () => {
       rank: "—",
       edge: "+0.36",
       tone: "neutral",
-      biased: true,
+      unranked: true,
       // The label every list gives a biased run.
       note: "Biased · not ranked",
     });
-    expect(board.rows.filter((r) => r.biased).map((r) => r.rank)).toEqual(["—"]);
-    expect(board.biasNote).toBe("Biased runs shown beside the ranking, never ranked.");
+    expect(board.rows.filter((r) => r.unranked).map((r) => r.rank)).toEqual(["—"]);
+    expect(board.unrankedNote).toBe("Biased runs shown beside the ranking, never ranked.");
+  });
+
+  it("lists old-scoring runs last when asked, labelled, unnumbered and never a win", () => {
+    const old: ResearchSummary = {
+      ...ranked,
+      old_scoring: [
+        run("o", 0.9, { old_scoring: true }),
+        run("p", 0.5, { old_scoring: true, biased: true }),
+      ],
+    };
+    const hidden = leaderboard(old, catalog, false);
+    expect(hidden.rows.map((r) => r.id)).toEqual(["a", "b", "c"]);
+    expect(hidden.unrankedNote).toBe(
+      "2 runs with old scoring are not ranked. 1 run on a survivorship-biased universe is not ranked.",
+    );
+    const shown = leaderboard(old, catalog, true);
+    expect(shown.rows.map((r) => r.id)).toEqual(["a", "b", "c", "m", "o", "p"]);
+    expect(shown.rows[4]).toMatchObject({
+      rank: "—",
+      edge: "+0.90",
+      tone: "neutral",
+      unranked: true,
+      note: "Old scoring",
+    });
+    expect(shown.rows[5].note).toBe("Old scoring · Biased · not ranked");
+    expect(shown.unrankedNote).toBe("Unranked runs shown beside the ranking, never ranked.");
+  });
+
+  it("counts one old-scoring run as one", () => {
+    const one = { ...noRuns, old_scoring: [run("o", 0.9, { old_scoring: true })] };
+    expect(leaderboard(one, catalog, false).unrankedNote).toBe(
+      "1 run with old scoring is not ranked.",
+    );
   });
 
   it("has no bias note when no run is biased", () => {
-    expect(leaderboard({ ...ranked, biased: [] }, catalog, false).biasNote).toBeNull();
+    expect(leaderboard({ ...ranked, biased: [] }, catalog, false).unrankedNote).toBeNull();
   });
 
   it("shows the top five ranked runs and says how many are ranked in all", () => {
@@ -407,7 +470,7 @@ describe("the leaderboard", () => {
   it("shows every biased run when asked, however many", () => {
     const biased = ["1", "2", "3", "4", "5", "6"].map((id) => run(`m${id}`, 0.2, { biased: true }));
     const board = leaderboard({ ...ranked, biased }, catalog, true);
-    expect(board.rows.filter((r) => r.biased)).toHaveLength(6);
+    expect(board.rows.filter((r) => r.unranked)).toHaveLength(6);
   });
 });
 
@@ -498,14 +561,14 @@ describe("the activity feed", () => {
       {
         id: "a",
         name: "Run a",
-        badge: { kind: "better", text: "Better risk-adjusted" },
+        badges: [{ kind: "better", text: "Better risk-adjusted" }],
         holdout: "2-year holdout: worse risk-adjusted",
         when: "2h ago",
       },
       {
         id: "b",
         name: "Momentum rotation",
-        badge: { kind: "worse", text: "Worse risk-adjusted" },
+        badges: [{ kind: "worse", text: "Worse risk-adjusted" }],
         holdout: null,
         when: "3d ago",
       },
@@ -518,8 +581,18 @@ describe("the activity feed", () => {
       feed: [item("m", verdict(true), { biased: true, holdout_years: 1 }, verdict(true))],
     };
     const [m] = activity(summary, catalog, now);
-    expect(m.badge).toEqual({ kind: "biased", text: "Biased · not ranked" });
+    expect(m.badges).toEqual([{ kind: "biased", text: "Biased · not ranked" }]);
     expect(m.holdout).toBe("1-year holdout");
+  });
+
+  it("never badges a run with old scoring better or worse, nor its holdout", () => {
+    const summary = {
+      ...noRuns,
+      feed: [item("o", verdict(true), { old_scoring: true, holdout_years: 2 }, verdict(false))],
+    };
+    const [o] = activity(summary, catalog, now);
+    expect(o.badges).toEqual([{ kind: "old_scoring", text: "Old scoring" }]);
+    expect(o.holdout).toBe("2-year holdout");
   });
 
   it("says when a run or its holdout couldn't be compared", () => {
@@ -528,7 +601,7 @@ describe("the activity feed", () => {
       feed: [item("n", verdict(null), { holdout_years: 3 }, verdict(null))],
     };
     const [n] = activity(summary, catalog, now);
-    expect(n.badge.kind).toBe("not_comparable");
+    expect(n.badges.map((b) => b.kind)).toEqual(["not_comparable"]);
     expect(n.holdout).toBe("3-year holdout: not comparable");
   });
 

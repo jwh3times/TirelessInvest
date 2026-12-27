@@ -53,7 +53,7 @@ RISK_PRESETS: dict[int, tuple[str, RiskSettings]] = {
 DEFAULT_RISK_LEVEL = 5
 
 # The original five-level dial, frozen. Backtests saved on it were rewritten to these explicit
-# settings plus a `legacy_risk_level` marker, so they re-run unchanged (the migration
+# settings plus a `legacy_risk_level` marker, so they re-run at the same risk (the migration
 # supabase/migrations/20261113000000_legacy_risk_levels.sql). Never edit these values.
 LEGACY_RISK_PRESETS: dict[int, tuple[str, RiskSettings]] = {
     1: (

@@ -8,6 +8,7 @@ import { Link } from "react-router-dom";
 import { Segmented } from "../components/Charts";
 import { TopRunsChart, TopRunsLegend, TopRunsTable } from "../components/CompareCharts";
 import { RoadSteps } from "../components/RoadSteps";
+import { OldScoringNote } from "../components/RunBadges";
 import { useIsPhone } from "../components/useIsPhone";
 import { api } from "../lib/api";
 import { useAuth } from "../lib/auth";
@@ -72,7 +73,8 @@ function StatusStrip({ catalog, phone }: { catalog: Catalog; phone: boolean }) {
 }
 
 /** Whether runs on survivorship-biased universes are shown beside the ranking. One switch serves
- *  the leaderboard and the map; it starts off on every visit. */
+ *  the leaderboard, where it also shows runs with old scoring, and the map; it starts off on every
+ *  visit. */
 interface BiasToggle {
   showBiased: boolean;
   onToggle: () => void;
@@ -94,18 +96,18 @@ function Leaderboard({ summary, catalog, showBiased, onToggle, phone }: BiasTogg
       </div>
       {board.rows.length === 0 ? (
         <p className="sec small overview-empty">
-          No ranked run yet. Runs on survivorship-biased universes, and runs whose Sharpe can't be
-          computed, are never ranked.
+          No ranked run yet. Runs on survivorship-biased universes, runs with old scoring, and runs
+          whose Sharpe can't be computed, are never ranked.
         </p>
       ) : (
         <ol className="leaders">
           {board.rows.map((r) => (
             <li key={r.id}>
-              <Link to={`/backtests/${r.id}`} className={r.biased ? "leader biased" : "leader"}>
-                <span className="mono muted" aria-hidden={r.biased || undefined}>{r.rank}</span>
+              <Link to={`/backtests/${r.id}`} className={r.unranked ? "leader biased" : "leader"}>
+                <span className="mono muted" aria-hidden={r.unranked || undefined}>{r.rank}</span>
                 <span className="leader-name">
                   <strong>{r.name}</strong>
-                  <span className={r.biased ? "small biased-note" : "small sec"}>{r.note}</span>
+                  <span className={r.unranked ? "small biased-note" : "small sec"}>{r.note}</span>
                 </span>
                 <span className={`mono leader-edge ${TONE_CLASS[r.tone]}`}>
                   {r.edge}
@@ -116,24 +118,25 @@ function Leaderboard({ summary, catalog, showBiased, onToggle, phone }: BiasTogg
           ))}
         </ol>
       )}
-      {(board.biasNote || board.countNote) && (
+      {(board.unrankedNote || board.countNote) && (
         <div className="overview-foot small sec">
           {board.countNote && (
             <span>
               {board.countNote} <Link to="/lab/history">All runs in History</Link>
             </span>
           )}
-          {board.biasNote && (
+          {board.unrankedNote && (
             <>
-              <span>{board.biasNote}</span>
+              <span>{board.unrankedNote}</span>
               <button type="button" className="link" aria-pressed={showBiased} onClick={onToggle}>
                 {showBiased ? "Hide" : "Show"}
-                <span className="sr-only"> biased runs</span>
+                <span className="sr-only"> unranked runs</span>
               </button>
             </>
           )}
         </div>
       )}
+      <OldScoringNote runs={summary.old_scoring} />
     </section>
   );
 }
@@ -162,7 +165,7 @@ function MapCellView({ cell, strategy, universe }: {
           <span className="map-sub">{cell.runs}</span>
         </div>
       );
-    case "hiddenBiased":
+    case "notRanked":
       return (
         <div className="map-cell hatched">
           <span className="strong">Not ranked</span>
@@ -299,8 +302,8 @@ function PhoneMap({ map, showBiased, onToggle }: BiasToggle & { map: ResearchMap
                     {cell.edge}
                     <span className="sr-only">, {cell.runs}</span>
                   </span>
-                ) : cell.kind === "hiddenBiased" ? (
-                  <span className="sec">Not ranked</span>
+                ) : cell.kind === "notRanked" ? (
+                  <span className="sec">Not ranked · {cell.runs}</span>
                 ) : cell.kind === "untriedRunnable" ? (
                   <Link to={cell.link} aria-label={`Run ${r.label} on ${column.label}`}>+ Run</Link>
                 ) : (
@@ -397,11 +400,11 @@ function Activity({ summary, catalog }: { summary: ResearchSummary; catalog: Cat
       <ul className="activity">
         {rows.map((r) => (
           <li key={r.id}>
-            <span className={`activity-dot ${r.badge.kind}`} aria-hidden="true" />
+            <span className={`activity-dot ${r.badges[0].kind}`} aria-hidden="true" />
             <span className="activity-text">
               <Link to={`/backtests/${r.id}`}>{r.name}</Link>
               <span className="small sec">
-                {r.badge.text}
+                {r.badges.map((b) => b.text).join(" · ")}
                 {r.holdout && ` · ${r.holdout}`}
               </span>
             </span>

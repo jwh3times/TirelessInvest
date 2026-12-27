@@ -9,17 +9,24 @@ words the project uses for itself; how anything is built belongs in the other do
 
 **Sharpe edge**:
 A backtest's Sharpe ratio minus its benchmark's, both measured over the backtest's own data window
-for the whole period. A backtest is better risk-adjusted exactly when its Sharpe edge is above zero.
-Compare re-measures each backtest over only the dates all of its backtests share, so a Sharpe edge
-there is over those dates and can differ from the backtest's own.
+for the whole period, on the return above T-bills. A backtest is better risk-adjusted exactly when
+its Sharpe edge is above zero. Compare re-measures each backtest over only the dates all of its
+backtests share, so a Sharpe edge there is over those dates and can differ from the backtest's own.
 _Avoid_: Sharpe vs SPY, Sharpe delta, alpha, best vs SPY
 
 **Ranked**:
 Placed in an ordering of backtests by Sharpe edge. A backtest on a survivorship-biased universe is
-never ranked; it may be shown beside the ranking, labelled as biased. A backtest on a custom symbol
-list is ranked, labelled as custom. A backtest with no Sharpe edge, because a Sharpe ratio is
-undefined, is not ranked either.
+never ranked; it may be shown beside the ranking, labelled as biased. Nor is one with old scoring,
+labelled as such. A backtest on a custom symbol list is ranked, labelled as custom. A backtest with
+no Sharpe edge, because a Sharpe ratio is undefined, is not ranked either.
 _Avoid_: scored, leaderboard position
+
+**Old scoring**:
+How a backtest was measured before uninvested cash earned the T-bill rate and the Sharpe ratio
+counted only the return above it. A backtest with old scoring keeps its figures and its own verdict,
+but its Sharpe edge isn't comparable with a newer one's, so it is never ranked and never counted as
+better or worse. Running it again gives a new backtest that can be ranked.
+_Avoid_: legacy run, outdated, cash at 0%
 
 ### People
 

@@ -26,12 +26,21 @@ with simply buying and holding an index fund under the same costs.
     trades at a price it has already seen. A test enforces this.
   - Fees, slippage, fractional shares, cash, and forced sale when a symbol's data ends
     (delisting).
+  - Uninvested cash earns the **T-bill rate**, the US Treasury's 3-month yield, on every trading
+    day after the first, at the last yield published by the trading day before. The benchmark's
+    cash does too. The report states the interest earned beside the fees and slippage.
   - Metrics: CAGR, volatility, Sharpe, Sortino, max drawdown and its duration, Calmar, beta,
-    alpha, correlation, turnover, costs, monthly returns.
+    alpha, correlation, turnover, costs, interest on cash, monthly returns. Sharpe, Sortino and
+    alpha measure the return **above T-bills**, so holding cash earns no credit for being calm.
   - A **verdict** on every report: the strategy is better risk-adjusted when its Sharpe ratio
     beats the benchmark's over the same dates and costs, with the CAGR difference as context
-    ([PRD §6.4](docs/PRD.md#64-running-a-backtest)). With no volatility a Sharpe ratio is
-    undefined, and the report says no comparison is possible.
+    ([PRD §6.4](docs/PRD.md#64-running-a-backtest)). A portfolio that does exactly as T-bills
+    do, such as one all in cash, has no Sharpe ratio, and the report says no comparison is
+    possible.
+  - Backtests saved before cash earned interest have [old scoring](GLOSSARY.md): they keep their
+    figures and their own verdict, are labelled "Old scoring" wherever they appear, and are never
+    ranked or counted as better or worse. Running one again, with **Duplicate & edit**, uses
+    today's rules.
   - A **data window** on every report: the first and last dates the backtest had prices for,
     which can start later than the requested date. Beside the verdict, with the run's other
     warnings, the results page says "Tested only from … to …: this period has no long bear
@@ -58,7 +67,7 @@ with simply buying and holding an index fund under the same costs.
   any one symbol's share, levels 1–9 scale exposure down to a volatility target, levels 1–2 also
   keep a cash floor, and level 10 is unconstrained. It never adds leverage, and it is not a loss
   limit. Backtests saved on the earlier 1–5 dial keep that dial's settings, so re-running one
-  reproduces its result, and show as "old 1–5 scale".
+  takes the same risk, and show as "old 1–5 scale".
 - **Universes:** S&P 500 ETF; large/mid/small-cap ETFs; multi-asset; sectors; and a
   deliberately labelled *survivorship-biased* list of today's mega caps.
 - **New backtest:** at `/lab`, the Lab's first tab. Above the form, "Start from a template or a
@@ -79,7 +88,8 @@ with simply buying and holding an index fund under the same costs.
 - **Saved runs:** every finished backtest is saved to the user's History (`/lab/history`) and
   opens on its own result page (`/backtests/:id`). **Duplicate & edit**, on the result page or in
   History's ⋯ menu, opens New backtest at `/lab?from=<id>` with that run's whole configuration,
-  so running it unchanged sends the same request, old 1–5 dial settings included. A link can also
+  so running it unchanged sends the same request, old 1–5 dial settings included. History's Better
+  and Worse filters leave out survivorship-biased runs and runs with old scoring. A link can also
   preselect a strategy and a universe (`/lab?strategy=<key>&universe=<preset key or custom>`); a
   value the catalogue doesn't know, or the user can't use, falls back to the default with a note.
   History's ticks survive a filter change, and its Delete takes only the ticked runs on screen.
@@ -89,11 +99,13 @@ with simply buying and holding an index fund under the same costs.
   rescales them to $10,000 and measures them again, so a run's figures and
   [Sharpe edge](GLOSSARY.md) there can differ from its own result page's. Runs that share fewer
   than two dates are listed with their own windows and no figures. Ranked runs come first by
-  Sharpe edge, then runs with none; survivorship-biased runs come last, labelled. Growth and
-  drawdown are overlaid with the benchmark dashed (table view available), the metrics sit side
-  by side, and settings that differ are marked. Runs on different benchmarks can't be compared.
-  Runs arrive from History's ticks (or the command palette's compare action while History is
-  open) or ⋯ menu, or a result page's **Add to compare**, which, like
+  Sharpe edge, then runs with none; survivorship-biased runs come after them, and runs with old
+  scoring last, both labelled. Every run is scored by today's rules here, though an old one's cash
+  still earned nothing; the benchmark comes from a run with today's scoring when there is one.
+  Growth and drawdown are overlaid with the benchmark dashed (table view available), the metrics
+  sit side by side, and settings that differ are marked. Runs on different benchmarks can't be
+  compared. Runs arrive from History's ticks (or the command palette's compare action while
+  History is open) or ⋯ menu, or a result page's **Add to compare**, which, like
   Compare's **+ Add from History**, opens History with those runs ticked.
 - **Overview:** the landing page at `/`, and the first tab both in the desktop header (Overview,
   Research, Lab, Compare, Portfolios, and Admin for the admin) and in the phone's bottom bar
@@ -117,30 +129,32 @@ with simply buying and holding an index fund under the same costs.
   custom lists in one column; an untried combination the user can run offers **+ Run**, which
   opens New backtest with that strategy and universe selected. One switch, off on every visit,
   adds survivorship-biased runs after the leaderboard's, unnumbered and labelled "Biased · not
-  ranked", and shows the biased universes' edges on the map; neither is ever coloured as a win or
-  a loss. Below them sit the risk dial's volatility target by level with the default level marked
-  (table view available), the newest runs with their verdicts, and the road to paper trading for
-  the top-ranked run: beat SPY risk-adjusted, a holdout that agrees, the 2000–02 and 2008–09
-  history gate, then Phase 2. A user with no runs sees a "Run your first backtest" panel beside the
-  risk dial instead. On a phone it shows Top runs first, then the leaderboard, the map one
-  universe at a time and a compact road.
+  ranked", then runs with old scoring, labelled "Old scoring", and shows the biased universes'
+  edges on the map; none is ever coloured as a win or a loss. A map cell says how many of its runs
+  have old scoring, and its edge is the best of the rest. Below them sit the risk dial's
+  volatility target by level with the default level marked (table view available), the newest runs
+  with their verdicts, and the road to paper trading for the top-ranked run: beat SPY
+  risk-adjusted, a holdout that agrees, the 2000–02 and 2008–09 history gate, then Phase 2. A user
+  with no runs sees a "Run your first backtest" panel beside the risk dial instead. On a phone it
+  shows Top runs first, then the leaderboard, the map one universe at a time and a compact road.
 - **Research:** at `/research`, the tab after Overview in the desktop header and the phone's
   bottom bar. Its Strategies, Universes and Risk dial tabs come from the live catalogue
   (`GET /catalog`, which also names the dial's default level, the one New backtest starts on), and
   the open tab is kept in the address (`?tab=universes`, `?tab=risk`). Each strategy card lists
   its parameters' defaults and the user's record with it: their runs, the best Sharpe edge and
-  how many ranked runs beat SPY. A strategy the user can't run, because a flag keeps it from them
-  or they lack `backtest:run`, says "Not enabled for you"; the others link to New backtest with
-  that strategy selected. The record comes from `GET /backtests/summary`, which reads all of the
-  caller's own runs and [ranks](GLOSSARY.md) them by each run's own whole-period Sharpe edge (a
-  holdout run's included), not Compare's shared dates. It also returns the survivorship-biased
-  runs beside the ranking, a strategy-by-universe grid with custom lists in one column, the five
-  newest runs with their verdicts, the two top-ranked runs, and the top-ranked run's Sharpe edge
-  and holdout. Each universe card lists its symbols and, under them, those that start trading
-  late, with their first trading days from the catalogue ("Starts later: XLRE (…), XLC (…)"): a
-  first day more than a week after the universe's earliest, by New backtest's pre-run check rule,
-  so a run from that earliest day would warn about each. A symbol whose first day is unknown is
-  left out, so under synthetic prices no card shows the line.
+  how many ranked runs beat SPY, with how many of the runs have old scoring. A strategy the user
+  can't run, because a flag keeps it from them or they lack `backtest:run`, says "Not enabled for
+  you"; the others link to New backtest with that strategy selected. The record comes from
+  `GET /backtests/summary`, which reads all of the caller's own runs and [ranks](GLOSSARY.md) them
+  by each run's own whole-period Sharpe edge (a holdout run's included), not Compare's shared
+  dates. It also returns the survivorship-biased runs and those with old scoring beside the
+  ranking, a strategy-by-universe grid with custom lists in one column, the five newest runs with
+  their verdicts, the two top-ranked runs, and the top-ranked run's Sharpe edge and holdout. Each
+  universe card lists its symbols and, under them, those that start trading late, with their first
+  trading days from the catalogue ("Starts later: XLRE (…), XLC (…)"): a first day more than a week
+  after the universe's earliest, by New backtest's pre-run check rule, so a run from that earliest
+  day would warn about each. A symbol whose first day is unknown is left out, so under synthetic
+  prices no card shows the line.
 - **Paper portfolios:** a placeholder at `/portfolios`, since paper portfolios are Phase 2
   ([PRD §7](docs/PRD.md#7-phase-2-autonomous-paper-portfolios-draft)) and nothing about them is
   built. It is a greyed Portfolios tab with a "Phase 2" pill after Compare in the desktop header,
@@ -153,8 +167,9 @@ with simply buying and holding an index fund under the same costs.
 - **How it works:** at `/how-it-works`, linked from the footer and, on a phone, from "How the
   simulation works" on the More page; it has no tab. A static page setting out the simulation's
   rules in plain words, with a contents row: decisions on closes filled at the next day's open,
-  costs and the smallest trade made, the benchmark and the risk-adjusted verdict, the data window
-  and its warnings, the risk dial (linking to Research's Risk dial tab) and the holdout. It follows
+  costs and the smallest trade made, the T-bill rate cash earns, the benchmark and the
+  risk-adjusted verdict, with what old scoring means, the data window and its warnings, the risk
+  dial (linking to Research's Risk dial tab) and the holdout. It follows
   [PRD §6.4](docs/PRD.md#64-running-a-backtest) and [§6.7](docs/PRD.md#67-the-risk-dial-built),
   and being static it is kept in step with the engine by hand.
 - **Accounts and roles:** Supabase Auth, invite-only. The owner invites people from Supabase,
@@ -204,7 +219,8 @@ with simply buying and holding an index fund under the same costs.
 Cloudflare Pages (React)  ──JWT──▶  Railway: api (FastAPI)  ──▶  Supabase Postgres
         │                                   ▲                          ▲
         └──── Supabase Auth (sign-in) ──────┘                          │
-                                     Railway: price-sync (cron) ──▶ Alpaca market data
+                                     Railway: price-sync (cron) ──▶ Alpaca market data,
+                                                                    US Treasury yields
 ```
 
 - The browser uses Supabase **only to sign in**. All data goes through the API, which checks
@@ -216,9 +232,13 @@ Cloudflare Pages (React)  ──JWT──▶  Railway: api (FastAPI)  ──▶ 
   `user_metadata`, which users can edit themselves. There is a test for this too.
 - `price-sync` re-downloads each tracked symbol's **full** adjusted history every weekday.
   Adjusted prices change backwards after every dividend or split, so appending only new
-  days would corrupt the series. Each run reports to a Healthchecks.io heartbeat check, which
-  emails the owner when a run fails or doesn't report on time.
-- The API also backfills unseen symbols on demand when a backtest asks for them.
+  days would corrupt the series. It then updates the Treasury's daily 3-month yields. If only
+  that part fails, the prices are kept, backtests go on with the last yield known, and the run
+  counts as failed. Each run reports to a Healthchecks.io heartbeat check, which emails the owner
+  when a run fails or doesn't report on time.
+- The API also backfills unseen symbols, and yields for a period it has none for, on demand when a
+  backtest or a comparison asks for them. With no yield to be had it refuses rather than assume
+  cash earned 0%.
 - Every merge to `main` is a release with its own `vX.Y.Z` version. Railway applies pending
   database migrations before the new API takes traffic, and the web app deploys only once the
   API reports the merge commit or a later one that contains it. The web app's footer shows the
