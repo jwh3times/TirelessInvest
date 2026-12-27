@@ -4,7 +4,7 @@
 |---|---|
 | **Status** | Phase 1 built and in the repo. Phases 2–4 are drafts. |
 | **Owner** | Repository owner (sole admin) |
-| **Last updated** | 2026-11-10 |
+| **Last updated** | 2026-12-27 |
 | **Companion doc** | [INFRASTRUCTURE.md](INFRASTRUCTURE.md) |
 
 Every requirement below carries one of these labels, so it's clear what is settled:
@@ -115,8 +115,13 @@ one needs no code change to the admin UI.
 
 | Permission | Default for new users | Grants |
 |---|---|---|
-| `backtest:run` | Yes | Run backtests on preset universes |
-| `backtest:custom_universe` | No | Run backtests on custom symbol lists |
+| `backtest:run` | Yes | Run backtests on any preset, or on a mix drawn entirely from presets without survivorship bias |
+| `backtest:custom_universe` | No | In addition to `backtest:run`, use a custom symbol list or include other symbols in a mix |
+
+For a mix, the check applies to each symbol (§6.6). For example, a user with the default
+permission can run the **Today's mega caps** preset, but needs the extra permission to put a
+stock found only in that preset into a mix. The form explains which symbol needs permission
+before the run. The API enforces the same rule.
 
 Removing all of a user's permissions effectively suspends them. **Built.**
 
@@ -144,16 +149,26 @@ Seeded flags:
 |---|---|
 | Strategy | One of the built-in strategies (§6.5); flag-gated ones need their flag on |
 | Strategy parameters | Per strategy; the form is generated from each strategy's parameter schema |
-| Universe | A preset (§6.6), or a custom list of 1–50 symbols (needs `backtest:custom_universe`) |
+| Universe | Exactly one of a preset, a custom list of 1–50 symbols or a mix (§6.6). Permissions depend on the choice (§6.2) |
 | Start / end date | End after start; end not in the future; range at most 30 years. UI default start: 2016-06-01 |
 | Simulated deposit | $100 – $100,000,000. Default $10,000 |
-| Risk level | 1–10, default 5 (Moderate) (§6.7). Explicit settings can override the preset |
+| Risk level | 1–10, default 5 (Moderate). Choosing Mix starts at 10 (§6.7). Explicit settings can override the preset |
 | Holdout | Optional: hold out the last N whole years (1 or more) before the end date, reported separately from the in-sample period; at least a year must remain in-sample, or the request is refused; the form offers 1–3 years, and a duplicated run keeps its own length. **Decided** (Q7) and built (#26) |
-| Rebalance schedule | never / daily / weekly / monthly / quarterly. Defaults to the strategy's own |
+| Rebalance schedule | never / daily / weekly / monthly / quarterly. Defaults to the strategy's own unless the user chooses Mix |
 | Costs | Fee 0 bps and slippage 5 bps by default, adjustable |
 | Rebalance threshold | Skip trades smaller than 0.5% of equity, to avoid pointless churn |
 | Benchmark | Default `SPY` |
 | Name | Optional label |
+
+**Choosing Mix** (#281). With Fixed allocation, choosing Mix sets quarterly rebalancing and
+risk level 10 so the risk dial leaves the target percentages intact. The form sets a two-year
+holdout if that leaves at least a year in-sample. Otherwise it keeps the current holdout.
+Templates and Duplicate & edit keep their own settings.
+
+Leaving Mix restores the earlier settings except those the user changed while editing the mix.
+Strategies that choose their own weights disable Mix and explain why. Switching to one brings
+back the previous preset or custom list, tells the user and keeps the mix rows. If the previous
+schedule was the strategy default and the user left it alone, the new strategy's default applies.
 
 **Simulation rules** (the core of goal G4):
 
@@ -213,20 +228,36 @@ research.
 
 | Strategy | Behavior | Default rebalance | Key parameters |
 |---|---|---|---|
-| **Buy and hold / fixed allocation** | Hold a fixed mix, or equal weight if none is given | never | `weights` (e.g. SPY:0.6, TLT:0.4) |
+| **Buy and hold / fixed allocation** | Use the mix's target percentages. On a preset or custom list, use the supplied weights or equal weights by default | never (quarterly when the user chooses Mix) | `weights` (e.g. SPY:0.6, TLT:0.4) for presets and custom lists only |
 | **Momentum rotation** | Hold the top N symbols by trailing return; optionally go to cash if even the leaders are falling | monthly | lookback 252d, skip 21d, top N 3, absolute filter on |
 | **Trend following** | Hold a symbol only while its price is above its moving average | monthly | SMA 200d, concentrate off |
 | **Short-term mean reversion** | Buy the worst recent decliners within a long-term uptrend. Flag-gated | weekly | lookback 5d, trend SMA 200d, hold 3 |
 
 **Research.** The Research page explains each strategy, universe and risk level from the live
 catalogue. Beside each strategy it shows the user's own record: their runs, the best Sharpe edge,
-and how many ranked runs beat SPY. Runs are ranked by Sharpe edge over each run's whole period:
+and how many ranked runs beat SPY. Runs are ranked by Sharpe edge over each run's whole period.
 
-- a run on a survivorship-biased universe is shown, but never ranked;
-- a run on a custom symbol list is ranked, and flagged;
-- a run with no Sharpe edge isn't ranked.
+- A run on a survivorship-biased universe is shown, but never ranked.
+- A run with no Sharpe edge isn't ranked.
+- Runs on custom symbol lists and mixes are eligible for ranking. Only custom lists get the
+  custom label. Research links to the strategy's highest-ranked mix by its name or weights.
 
 ### 6.6 Universes (Built)
+
+**Mixes** (#281). On desktop and phone, the user adds or removes rows to set a target percentage
+for each of 1–50 distinct symbols. The form shows the running total and remaining cash. It flags
+invalid or repeated symbols, percentages at or below zero and totals above 100% before the run.
+For example, 60% QQQ and 30% GLD leave 10% in cash earning the T-bill rate.
+
+Only Fixed allocation accepts a mix. The API rejects a request that supplies both a mix and
+`weights`. Each run keeps its own copy of the symbols and fractions in the order entered.
+An unnamed mix appears by its weights, such as `QQQ 60 / GLD 30`. For more than three holdings,
+the label shows the first three and a count of the rest. Compare checks all holdings even when
+the labels match.
+History can filter to Mixes. Overview groups them in one column and offers **+ Run** only
+for strategies that accept a mix.
+
+**Presets**
 
 | Preset | Symbols | Note |
 |---|---|---|
@@ -318,9 +349,10 @@ If that exceeds the target, all positions are scaled down proportionally.
   history gate (§7, P11) stops a strategy reaching paper trading until it has been tested
   through both.
 - **Daily bars only.** No intraday data, so no day trading.
-- **Overfitting isn't detected.** Nothing stops a user from tuning parameters until the past
-  looks good. The optional holdout (§6.4) shows when a strategy only shines on the period it was
-  tuned on.
+- **Overfitting isn't detected.** Tuning parameters or picking symbols and weights with hindsight
+  can flatter a backtest. The mix editor warns about picking past winners. A holdout (§6.4) lets
+  the user compare performance on later dates with the period used to choose the mix. If those
+  later results also influenced the choice, the holdout is no longer an independent check.
 - **No rate limiting** on the backtest endpoint.
 
 ---
