@@ -11,6 +11,7 @@ import { TONE_CLASS } from "../lib/resultView";
 import { OLD_SCORING_HINT } from "../lib/runLabel";
 import type {
   Catalog,
+  RankedRun,
   ResearchSummary,
   StrategyFigures,
   StrategyInfo,
@@ -23,8 +24,9 @@ const TABS = [
   { key: "risk", label: "Risk dial" },
 ] as const;
 
-function StrategyCard({ strategy, figures, pending, canRun }: {
+function StrategyCard({ strategy, figures, bestMix, pending, canRun }: {
   strategy: StrategyInfo;
+  bestMix?: RankedRun;
   /** Absent when the user hasn't run the strategy. */
   figures: StrategyFigures | undefined;
   /** The summary hasn't loaded, so there are no figures to show yet. */
@@ -65,6 +67,7 @@ function StrategyCard({ strategy, figures, pending, canRun }: {
         </div>
       </dl>
       <span className="small muted">Ranked runs only: never a survivorship-biased universe</span>
+      {bestMix && <Link to={`/backtests/${bestMix.id}`}>Best ranked mix · {bestMix.mix_label}</Link>}
       {!pending && record.oldScoring && (
         <span className="small sec">{record.oldScoring} {OLD_SCORING_HINT}</span>
       )}
@@ -211,6 +214,7 @@ export function ResearchPage() {
             <div className="research-grid">
               {catalog.data!.strategies.map((s) => (
                 <StrategyCard key={s.key} strategy={s} figures={summary.data?.strategies[s.key]}
+                  bestMix={summary.data?.ranking.find((r) => r.strategy === s.key && r.mix_label)}
                   pending={!summary.data} canRun={canRun} />
               ))}
             </div>

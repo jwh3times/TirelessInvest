@@ -39,6 +39,7 @@ def catalog(
                 "label": cls.label,
                 "description": cls.description,
                 "default_rebalance": cls.default_rebalance,
+                "supports_mix": cls.supports_mix,
                 "params_schema": cls.params_model.model_json_schema(),
                 "available": cls.feature_flag is None or flags.get(cls.feature_flag, False),
             }

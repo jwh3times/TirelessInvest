@@ -29,6 +29,7 @@ class FixedWeightsParams(StrategyParams):
 
 class FixedWeights(Strategy):
     key = "fixed_weights"
+    supports_mix = True
     label = "Buy and hold / fixed allocation"
     description = (
         "Hold a fixed mix (e.g. 100% SPY, or 60/40 stocks/bonds). With rebalancing set to "

@@ -15,6 +15,31 @@ interface Rule {
 
 const RULES: Rule[] = [
   {
+    id: "mixes",
+    short: "Mixes",
+    title: "Choose how much to hold in each symbol",
+    body: (
+      <>
+        <p>
+          In <Link to="/lab?strategy=fixed_weights&universe=mix">Fixed allocation</Link>, choose
+          Mix and enter a positive percentage for each of up to 50 different symbols. With 60% in
+          QQQ and 30% in GLD, the other 10% stays in cash and earns the T-bill rate. The total
+          cannot exceed 100%. Symbols outside the unbiased presets need custom symbol permission.
+        </p>
+        <p>
+          A mix starts at risk level 10 so the dial leaves your percentages alone. Prices move
+          those shares over time. Quarterly rebalancing brings them back toward your targets.
+          You can change the schedule, lower the risk level or adjust the two-year holdout,
+          which needs at least a year of earlier data.
+        </p>
+        <p>
+          Picking past winners can flatter a backtest. Each result keeps its own copy of the mix.
+          Filter History by Mixes to find it again, or use Duplicate &amp; edit to try a change.
+        </p>
+      </>
+    ),
+  },
+  {
     id: "fills",
     short: "Decisions and fills",
     title: "Decisions on closing prices, filled at the next day's open",

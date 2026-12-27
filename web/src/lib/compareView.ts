@@ -78,6 +78,7 @@ function strategyText(c: RunConfig, catalog: Catalog | undefined): string {
 }
 
 function universeText(c: RunConfig, catalog: Catalog | undefined): string {
+  if (c.mix_label) return c.mix_label;
   const preset = c.universe.preset;
   if (preset == null) return `Custom: ${c.symbols.join(" ")}`;
   return catalog?.universes.find((u) => u.key === preset)?.label ?? preset;
@@ -102,9 +103,15 @@ export function settingRows(runs: ComparedRun[], catalog: Catalog | undefined): 
     const values = runs.map(value);
     return { label, values, differs: new Set(values).size > 1 };
   };
+  const universe = row("Universe", (r) => universeText(r.config, catalog));
+  // Two short labels can hide different holdings, even under the same saved name.
+  const mixes = runs.map(({ config }) =>
+    JSON.stringify(config.universe.mix?.holdings.map(({ symbol, fraction }) => [symbol, fraction])),
+  );
+  universe.differs ||= new Set(mixes).size > 1;
   return [
     row("Strategy", (r) => strategyText(r.config, catalog)),
-    row("Universe", (r) => universeText(r.config, catalog)),
+    universe,
     row("Risk", (r) => riskText(r.config, catalog)),
     row("Costs", (r) => costsText(r.config)),
     row("Rebalance", (r) => REBALANCE[r.config.rebalance] ?? r.config.rebalance),

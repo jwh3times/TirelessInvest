@@ -29,6 +29,7 @@ export interface StrategyInfo {
   default_rebalance: Rebalance;
   params_schema: { properties?: Record<string, JsonSchemaProp> };
   available: boolean;
+  supports_mix?: boolean;
 }
 
 export interface UniverseInfo {
@@ -74,11 +75,16 @@ export interface TemplateInfo {
   };
 }
 
+export interface Mix {
+  holdings: { symbol: string; fraction: number }[];
+  name?: string | null;
+}
+
 export interface BacktestRequest {
   name?: string | null;
   strategy: string;
   params: Record<string, unknown>;
-  universe: { preset: string } | { symbols: string[] };
+  universe: { preset: string } | { symbols: string[] } | { mix: Mix };
   start_date: string;
   end_date: string;
   starting_cash: number;
@@ -97,10 +103,11 @@ export interface BacktestRequest {
 }
 
 /** A run's configuration as its report saves it: the request the API ran, with the rebalance and
- *  risk settings it resolved and the universe's symbols. The universe keeps both keys, one null. */
+ *  risk settings it resolved and the universe's symbols. */
 export interface RunConfig
   extends Omit<BacktestRequest, "name" | "universe" | "rebalance" | "risk"> {
-  universe: { preset?: string | null; symbols?: string[] | null };
+  universe: { preset?: string | null; symbols?: string[] | null; mix?: Mix | null };
+  mix_label?: string;
   rebalance: Rebalance;
   risk: RiskSettings;
   symbols: string[];
@@ -197,7 +204,8 @@ export interface BacktestListItem {
   strategy: string;
   created_at: string;
   duration_ms: number;
-  universe: { preset?: string; symbols?: string[] };
+  universe: RunConfig["universe"];
+  mix_label?: string;
   start_date: string;
   end_date: string;
   starting_cash: string;
@@ -273,8 +281,9 @@ export interface RunRef {
 
 /** A run in the summary's ranking, or beside it when biased or with old scoring. */
 export interface RankedRun extends RunRef {
+  mix_label?: string;
   strategy: string;
-  /** A preset's key, or "custom". */
+  /** A preset's key, "custom" or "mix". */
   universe: string;
   biased: boolean;
   custom: boolean;

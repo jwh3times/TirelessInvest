@@ -16,12 +16,60 @@ export const ALL_DATA_START = "2016-06-01";
 const DEFAULT_PRESET = "multi_asset";
 const DEFAULT_SYMBOLS = "AAPL, MSFT, NVDA";
 
+export interface MixRow {
+  symbol: string;
+  percent: string;
+  /** Duplicate & edit must keep a saved fraction even if its displayed percentage rounds. */
+  originalFraction?: number;
+}
+
+export const validMixSymbol = (symbol: string) => /^[A-Z][A-Z0-9.-]{0,9}$/.test(symbol);
+const percentText = (fraction: number) => String(Number((fraction * 100).toPrecision(15)));
+
+/** Check the entered percentages before converting them to fractions for the API. */
+export function inspectMix(rows: MixRow[], catalog: Catalog, canUseCustom: boolean) {
+  const allowed = new Set(catalog.universes.filter((u) => !u.survivorship_biased).flatMap((u) => u.symbols));
+  const seen = new Set<string>();
+  let sum = 0;
+  let correction = 0;
+  let error = rows.length && rows.length <= 50 ? null : "A mix needs 1 to 50 holdings.";
+  const holdings = rows.map((row, i) => {
+    const symbol = row.symbol.trim().toUpperCase();
+    const percent = Number(row.percent);
+    const fraction = row.originalFraction != null && row.percent === percentText(row.originalFraction)
+      ? row.originalFraction
+      : percent / 100;
+    if (!validMixSymbol(symbol)) error ??= `Row ${i + 1} needs a valid symbol.`;
+    else if (seen.has(symbol)) error ??= `${symbol} is already in this mix.`;
+    else if (!Number.isFinite(fraction) || fraction <= 0) error ??= `Enter a percentage above zero for ${symbol}.`;
+    else if (!canUseCustom && !allowed.has(symbol)) error ??= `${symbol} needs custom symbol permission. Choose a symbol from an unbiased preset.`;
+    seen.add(symbol);
+    if (Number.isFinite(fraction)) {
+      // Compensated summation keeps a fully invested mix from drifting over 100%.
+      const adjusted = fraction - correction;
+      const next = sum + adjusted;
+      correction = (next - sum) - adjusted;
+      sum = next;
+    }
+    return { symbol, fraction };
+  });
+  const total = Number((sum * 100).toPrecision(15));
+  if (sum > 1) error ??= "The mix totals more than 100%. Reduce a percentage.";
+  return { total, cash: Math.max(0, Number((100 - total).toPrecision(12))), holdings, error };
+}
+
 /** The form's values, as its inputs hold them. */
 export interface LabForm {
   strategy: string;
   /** Parameter inputs by key, as typed; a blank or missing one means the strategy's default. */
   params: Record<string, string | boolean>;
-  universeMode: "preset" | "custom";
+  universeMode: "preset" | "custom" | "mix";
+  mixRows: MixRow[];
+  mixName?: string;
+  mixNotice?: string;
+  beforeMix?: Partial<Pick<LabForm, "riskLevel" | "pinnedRisk" | "rebalance" | "holdoutYears">> & {
+    universeMode: "custom" | "preset";
+  };
   preset: string;
   customSymbols: string;
   startDate: string;
@@ -64,6 +112,7 @@ export function defaultForm({ catalog, today }: PrefillContext): LabForm {
     strategy: strategy.key,
     params: {},
     universeMode: "preset",
+    mixRows: [{ symbol: "", percent: "" }],
     preset,
     customSymbols: DEFAULT_SYMBOLS,
     startDate: ALL_DATA_START,
@@ -79,6 +128,56 @@ export function defaultForm({ catalog, today }: PrefillContext): LabForm {
     name: "",
     rebalanceThreshold: null,
   };
+}
+
+/** Only a deliberate switch to Mix applies its defaults. Editing a default cancels its restore. */
+export function editForm(form: LabForm, patch: Partial<LabForm>, catalog: Catalog): LabForm {
+  const next = { ...form, ...patch };
+  if (patch.mixRows) delete next.mixName;
+  const strategy = catalog.strategies.find((s) => s.key === next.strategy)!;
+  if (patch.strategy && patch.strategy !== form.strategy) {
+    next.params = {};
+    if (form.universeMode !== "mix") next.rebalance = strategy.default_rebalance;
+  }
+  if (patch.universeMode || patch.strategy) delete next.mixNotice;
+  if (next.universeMode === "mix" && !strategy.supports_mix) {
+    next.universeMode = form.beforeMix?.universeMode ?? "preset";
+    const fallback = next.universeMode === "custom" ? "custom symbols" : "your preset";
+    next.mixNotice = `${strategy.label} chooses its own weights. Switched to ${fallback} and kept your mix rows.`;
+  }
+  if (form.universeMode !== "mix" && next.universeMode === "mix") {
+    const { riskLevel, pinnedRisk, rebalance, holdoutYears, universeMode } = form;
+    next.beforeMix = { riskLevel, pinnedRisk, rebalance, holdoutYears, universeMode };
+    next.riskLevel = 10;
+    next.pinnedRisk = null;
+    next.rebalance = "quarterly";
+    // The API counts back two calendar years and requires a full year before that.
+    const cutoff = new Date(`${form.endDate}T00:00:00Z`);
+    if (Number.isFinite(cutoff.getTime())) {
+      const month = cutoff.getUTCMonth();
+      cutoff.setUTCFullYear(cutoff.getUTCFullYear() - 3);
+      if (cutoff.getUTCMonth() !== month) cutoff.setUTCDate(0);
+      if (form.startDate && form.startDate <= cutoff.toISOString().slice(0, 10)) next.holdoutYears = 2;
+    }
+  } else if (form.beforeMix) {
+    const restore = { ...form.beforeMix };
+    if (next.strategy !== form.strategy && restore.rebalance ===
+        catalog.strategies.find((s) => s.key === form.strategy)?.default_rebalance) {
+      restore.rebalance = strategy.default_rebalance;
+    }
+    if ("riskLevel" in patch) {
+      delete restore.riskLevel;
+      delete restore.pinnedRisk;
+    }
+    if ("rebalance" in patch) delete restore.rebalance;
+    if ("holdoutYears" in patch) delete restore.holdoutYears;
+    if (next.universeMode === "mix") next.beforeMix = restore;
+    else {
+      Object.assign(next, restore, { universeMode: next.universeMode });
+      delete next.beforeMix;
+    }
+  }
+  return next;
 }
 
 /** The form's starting values, and a note for each value that had to fall back. */
@@ -150,6 +249,7 @@ export function prefillFromQuery(query: URLSearchParams, ctx: PrefillContext): P
   const strategy = query.get("strategy");
   if (strategy) applyStrategy(form, strategy, ctx, notes);
   const universe = query.get("universe");
+  if (universe === "mix") return { form: editForm(form, { universeMode: "mix" }, ctx.catalog), notes };
   if (universe) applyUniverse(form, universe === CUSTOM ? CUSTOM : { preset: universe }, ctx, notes);
   return { form, notes };
 }
@@ -243,8 +343,18 @@ function prefillFromConfig(config: FormConfig, ctx: PrefillContext): Prefill {
     form.params = paramInputs(strategy, config.params ?? {});
     form.rebalance = config.rebalance;
   }
-  const { preset, symbols } = config.universe;
-  applyUniverse(form, preset != null ? { preset } : { symbols: symbols ?? [] }, ctx, notes);
+  const { preset, symbols, mix } = config.universe;
+  if (mix) {
+    form.mixRows = mix.holdings.map(({ symbol, fraction }) => ({
+      symbol, percent: percentText(fraction), originalFraction: fraction,
+    }));
+    if (mix.name) form.mixName = mix.name;
+    const { error } = inspectMix(form.mixRows, ctx.catalog, ctx.canUseCustomUniverse);
+    if (error) notes.push(`${error} The form starts on a preset instead.`);
+    else form.universeMode = "mix";
+  } else {
+    applyUniverse(form, preset != null ? { preset } : { symbols: symbols ?? [] }, ctx, notes);
+  }
   form.startDate = config.start_date;
   form.endDate = config.end_date;
   form.cash = String(config.starting_cash);
@@ -277,10 +387,20 @@ export const benchmarkSymbol = (form: LabForm) => form.benchmark.trim().toUpperC
 
 /** The request the form's values make. Throws an Error with a message for the user when a value
  *  can't be read, such as malformed weights. */
-export function toRequest(form: LabForm, catalog: Catalog): BacktestRequest {
+export function toRequest(form: LabForm, catalog: Catalog, canUseCustom = false): BacktestRequest {
   const strategy = catalog.strategies.find((s) => s.key === form.strategy)!;
+  let universe: BacktestRequest["universe"];
+  if (form.universeMode === "mix") {
+    if (!strategy.supports_mix) throw new Error("This strategy cannot use a mix.");
+    const { holdings, error } = inspectMix(form.mixRows, catalog, canUseCustom);
+    if (error) throw new Error(error);
+    universe = { mix: { holdings, ...(form.mixName ? { name: form.mixName } : {}) } };
+  } else if (form.universeMode === "custom") {
+    universe = { symbols: form.customSymbols.split(/[\s,]+/).filter(Boolean) };
+  } else universe = { preset: form.preset };
   const params: Record<string, unknown> = {};
   for (const [key, prop] of paramProps(strategy)) {
+    if (form.universeMode === "mix" && key === "weights") continue;
     const raw = form.params[key];
     if (raw === undefined || raw === "") continue;
     const type = baseType(prop);
@@ -294,10 +414,7 @@ export function toRequest(form: LabForm, catalog: Catalog): BacktestRequest {
     name: form.name.trim() || null,
     strategy: form.strategy,
     params,
-    universe:
-      form.universeMode === "preset"
-        ? { preset: form.preset }
-        : { symbols: form.customSymbols.split(/[\s,]+/).filter(Boolean) },
+    universe,
     start_date: form.startDate,
     end_date: form.endDate,
     starting_cash: Number(form.cash),

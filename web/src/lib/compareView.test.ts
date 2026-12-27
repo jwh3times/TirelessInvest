@@ -59,6 +59,21 @@ function run(config: Partial<RunConfig>, window = { first_date: "2019-01-02", la
 }
 
 describe("settingRows", () => {
+  it("marks different mix holdings even when their short labels match", () => {
+    const label = "SPY 40 / QQQ 30 / GLD 20 +1";
+    const withFourth = (symbol: string) => run({
+      strategy: "fixed_weights", params: {}, mix_label: label, symbols: ["SPY", "QQQ", "GLD", symbol],
+      universe: { mix: { holdings: [
+        { symbol: "SPY", fraction: 0.4 }, { symbol: "QQQ", fraction: 0.3 },
+        { symbol: "GLD", fraction: 0.2 }, { symbol, fraction: 0.1 },
+      ] } },
+    });
+    const universe = (other: string) =>
+      settingRows([withFourth("TLT"), withFourth(other)], catalog).find((r) => r.label === "Universe");
+    expect(universe("IEF")).toMatchObject({ values: [label, label], differs: true });
+    expect(universe("TLT")?.differs).toBe(false);
+  });
+
   it("names each run's strategy, universe, risk and costs, and marks the ones that differ", () => {
     const rows = settingRows(
       [run({}), run({ strategy: "sma_trend", params: {}, risk_level: 7 })],

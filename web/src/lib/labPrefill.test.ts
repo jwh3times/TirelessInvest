@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   defaultForm,
+  editForm,
   holdoutChoices,
+  inspectMix,
   prefillFromQuery,
   prefillFromRun,
   prefillFromTemplate,
@@ -22,6 +24,7 @@ const catalog: Catalog = {
   strategies: [
     {
       key: "fixed_weights",
+      supports_mix: true,
       label: "Fixed allocation",
       description: "Hold a fixed mix.",
       default_rebalance: "never",
@@ -153,6 +156,56 @@ const catalog: Catalog = {
 };
 
 const ctx = { catalog, canUseCustomUniverse: true, today: "2026-12-01" };
+
+it("turns mix percentages into ordered fractions and refuses invalid or restricted rows", () => {
+  const rows = [{ symbol: " xlk ", percent: "55.5" }, { symbol: "GLD", percent: "40" }];
+  const form = { ...defaultForm(ctx), universeMode: "mix" as const, mixRows: rows };
+  expect(inspectMix(rows, catalog, false)).toMatchObject({ total: 95.5, cash: 4.5, error: null });
+  expect(toRequest(form, catalog, false).universe).toEqual({
+    mix: { holdings: [{ symbol: "XLK", fraction: 0.555 }, { symbol: "GLD", fraction: 0.4 }] },
+  });
+  for (const [symbol, percent, error] of [
+    ["GLD", "45", "100%"], ["XLK", "1", "already"], ["?", "1", "symbol"],
+    ["GLD", "0", "above zero"], ["GLD", "-2", "above zero"], ["AAPL", "1", "permission"],
+    ["XYZ", "1", "permission"],
+  ]) {
+    const changed = { ...form, mixRows: [rows[0], { symbol, percent }] };
+    expect(() => toRequest(changed, catalog, false)).toThrow(error);
+  }
+  expect(toRequest({ ...form, params: { weights: "SPY:1" } }, catalog).params).toEqual({});
+  expect(() => toRequest({ ...form, strategy: "momentum" }, catalog)).toThrow("mix");
+});
+
+it("accepts a fully invested mix of 50 two-percent rows and catches a small excess", () => {
+  const rows = Array.from({ length: 50 }, (_, i) => ({ symbol: `X${i}`, percent: "2" }));
+  expect(inspectMix(rows, catalog, true)).toMatchObject({ total: 100, cash: 0, error: null });
+  rows[0].percent = "2.00000000000003";
+  expect(inspectMix(rows, catalog, true).error).toContain("100%");
+});
+
+it("uses the new strategy's schedule when switching away from an untouched mix", () => {
+  const mix = editForm(defaultForm(ctx), { universeMode: "mix" }, catalog);
+  expect(editForm(mix, { strategy: "momentum" }, catalog).rebalance).toBe("monthly");
+});
+
+it("restores only untouched mix defaults and keeps rows on a strategy switch", () => {
+  const previous = { ...defaultForm(ctx), universeMode: "custom" as const, holdoutYears: 1 };
+  const mix = editForm(previous, { universeMode: "mix" }, catalog);
+  expect(mix).toMatchObject({ riskLevel: 10, rebalance: "quarterly", holdoutYears: 2 });
+  expect(editForm(mix, { universeMode: "preset" }, catalog)).toMatchObject({
+    riskLevel: 5, rebalance: "never", holdoutYears: 1,
+  });
+  const mixRows = [{ symbol: "GLD", percent: "80" }];
+  const edited = editForm(mix, { mixRows, riskLevel: 7, rebalance: "weekly", holdoutYears: 3 }, catalog);
+  expect(editForm(edited, { strategy: "momentum" }, catalog)).toMatchObject({
+    universeMode: "custom", riskLevel: 7, rebalance: "weekly", holdoutYears: 3, mixRows,
+    mixNotice: expect.stringContaining("custom"),
+  });
+  const short = { ...previous, startDate: "2023-12-02" };
+  expect(editForm(short, { universeMode: "mix" }, catalog).holdoutYears).toBe(1);
+  const link = prefillFromQuery(new URLSearchParams("strategy=fixed_weights&universe=mix"), ctx);
+  expect(link.form).toMatchObject({ universeMode: "mix", riskLevel: 10, holdoutYears: 2 });
+});
 
 describe("the form's defaults", () => {
   it("start on the first strategy you can run, multi-asset, all data to today, at risk 5", () => {
@@ -286,6 +339,30 @@ const saved = (over: Partial<RunConfig> = {}): RunConfig => ({
 });
 
 describe("prefilling from a past run (Duplicate & edit)", () => {
+  it("duplicates a mix of seven equal holdings without rounding past 100%", () => {
+    const holdings = ["SPY", "TLT", "GLD", "XLK", "XLB", "XLC", "MSFT"]
+      .map((symbol) => ({ symbol, fraction: 1 / 7 }));
+    const config = saved({ strategy: "fixed_weights", params: {}, universe: { mix: { holdings } } });
+    const { form } = prefillFromRun(config, ctx);
+    expect(toRequest(form, catalog, true).universe).toEqual({ mix: { holdings } });
+  });
+
+  it("duplicates a mix in order with its own settings and drops the name on edit", () => {
+    const mix = { name: "Mine", holdings: [{ symbol: "TLT", fraction: 0.29 }, { symbol: "SPY", fraction: 0.51 }] };
+    const config = saved({ strategy: "fixed_weights", params: {}, universe: { mix }, holdout_years: null });
+    const { form } = prefillFromRun(config, ctx);
+    expect(form.mixRows).toMatchObject([{ symbol: "TLT", percent: "29" }, { symbol: "SPY", percent: "51" }]);
+    const changed = editForm(form, { mixRows: [{ ...form.mixRows[0], percent: "30" }] }, catalog);
+    expect(toRequest(changed, catalog).universe).toEqual({
+      mix: { holdings: [{ symbol: "TLT", fraction: 0.3 }] },
+    });
+    expect(toRequest(form, catalog)).toMatchObject({
+      universe: { mix }, risk_level: 7, rebalance: "weekly", holdout_years: null,
+    });
+    const edited = editForm(form, { mixRows: [form.mixRows[0]] }, catalog);
+    expect(toRequest(edited, catalog).universe).toEqual({ mix: { holdings: [mix.holdings[0]] } });
+  });
+
   const rerun = (config: RunConfig) =>
     toRequest(prefillFromRun(config, ctx).form, catalog);
 

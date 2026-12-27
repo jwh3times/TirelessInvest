@@ -9,6 +9,7 @@ import {
   type ReactNode,
   useEffect,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react";
@@ -19,14 +20,18 @@ import {
   ALL_DATA_START,
   baseType,
   benchmarkSymbol,
+  editForm,
   holdoutChoices,
+  inspectMix,
   type LabForm,
+  type MixRow,
   paramProps,
   toRequest,
+  validMixSymbol,
 } from "../lib/labPrefill";
 import { IS_MAC } from "../lib/platform";
 import { customSymbolList, preRunCheck } from "../lib/preRunCheck";
-import { labelRun, neverRanked, OLD_SCORING_HINT, sharpeEdge } from "../lib/runLabel";
+import { labelRun, neverRanked, OLD_SCORING_HINT, runTitle, sharpeEdge } from "../lib/runLabel";
 import type {
   BacktestPage,
   BacktestRequest,
@@ -100,7 +105,10 @@ export function BacktestForm(props: Props) {
   const formRef = useRef<HTMLFormElement>(null);
   const formId = useId();
   const isPhone = useIsPhone();
-  const set = (patch: Partial<LabForm>) => setForm((f) => ({ ...f, ...patch }));
+  const set = (patch: Partial<LabForm>) => {
+    setFormError(null);
+    setForm((f) => editForm(f, patch, catalog));
+  };
 
   const strategy = catalog.strategies.find((s) => s.key === form.strategy)!;
   const universe = catalog.universes.find((u) => u.key === form.preset);
@@ -109,9 +117,12 @@ export function BacktestForm(props: Props) {
   const dial = dialHeading(form, level?.label ?? "");
   const riskName = dial.number === "–" ? dial.label : `${dial.number} · ${dial.label}`;
   const benchmark = benchmarkSymbol(form);
-  const universeName =
+  const mixing = form.universeMode === "mix";
+  const mix = mixing ? inspectMix(form.mixRows, catalog, canUseCustomUniverse) : null;
+  const universeName = mixing ? "your mix" :
     form.universeMode === "custom" ? "your own symbols" : (universe?.label ?? form.preset);
-  const customList = form.universeMode === "custom" ? customSymbolList(form) : [];
+  const customList = form.universeMode === "custom" ? customSymbolList(form) :
+    mix?.holdings.map((h) => h.symbol).filter(validMixSymbol) ?? [];
   const lookup = useFirstDates(customList, canUseCustomUniverse);
   const checks = preRunCheck(form, catalog, today, lookup);
   const warnings = checks.filter((c) => !c.ok);
@@ -139,7 +150,7 @@ export function BacktestForm(props: Props) {
 
   const pickStrategy = (s: StrategyInfo) => {
     if (!s.available || s.key === form.strategy) return;
-    set({ strategy: s.key, params: {}, rebalance: s.default_rebalance });
+    set({ strategy: s.key });
   };
   const pickRisk = (riskLevel: number) => set({ riskLevel, pinnedRisk: null });
 
@@ -147,7 +158,7 @@ export function BacktestForm(props: Props) {
     e.preventDefault();
     setFormError(null);
     try {
-      onSubmit(toRequest(form, catalog));
+      onSubmit(toRequest(form, catalog, canUseCustomUniverse));
     } catch (err) {
       setFormError((err as Error).message);
     }
@@ -161,7 +172,7 @@ export function BacktestForm(props: Props) {
     }
   }
 
-  const params = paramProps(strategy).length > 0 && (
+  const params = !mixing && paramProps(strategy).length > 0 && (
     <StrategyParams strategy={strategy} values={form.params}
       onChange={(params) => set({ params })} />
   );
@@ -175,15 +186,23 @@ export function BacktestForm(props: Props) {
       </span>
     </label>
   );
+  const mixHint = !strategy.supports_mix && (
+    <p className="small sec">This strategy chooses its own weights. Select Fixed allocation to use a mix.</p>
+  );
+  const mixEditor = mix && (
+    <MixEditor rows={form.mixRows} onChange={(mixRows) => set({ mixRows })} mix={mix} />
+  );
+  const mixNotice = form.mixNotice && <p role="status" className="warning small">{form.mixNotice}</p>;
   const runButton = (
     <button type="submit" form={formId} className="run-button"
-      disabled={busy || !strategy.available} aria-keyshortcuts="Meta+Enter Control+Enter">
+      disabled={busy || !strategy.available || !!mix?.error} aria-keyshortcuts="Meta+Enter Control+Enter">
       {busy ? "Running…" : "Run backtest"}
       {/* A phone has no keyboard to press it on, and its board shows none. */}
       {!busy && !isPhone && <span className="mono shortcut" aria-hidden="true">{RUN_SHORTCUT}</span>}
     </button>
   );
-  const errors = (formError || error) && <p className="error" role="alert">{formError ?? error}</p>;
+  const message = mix?.error ?? formError ?? error;
+  const errors = message && <p className="error" role="alert">{message}</p>;
 
   if (isPhone) {
     const periodChoices = [
@@ -210,7 +229,7 @@ export function BacktestForm(props: Props) {
             }
           </Section>
           <Section n={2} title="What to invest in"
-            value={form.universeMode === "custom" ? "Custom symbols" : (universe?.label ?? form.preset)}>
+            value={mix ? `Mix · ${mix.total}%` : form.universeMode === "custom" ? "Custom symbols" : (universe?.label ?? form.preset)}>
             {(close) => (
               <>
                 {catalog.universes.map((u) => (
@@ -227,6 +246,10 @@ export function BacktestForm(props: Props) {
                     Custom symbols
                   </Option>
                 )}
+                <Option pressed={mixing} disabled={!strategy.supports_mix} note="set percentages"
+                  onClick={() => set({ universeMode: "mix" })}>Mix</Option>
+                {mixHint}
+                {mixEditor}
                 {form.universeMode === "custom" && customSymbols}
               </>
             )}
@@ -267,6 +290,7 @@ export function BacktestForm(props: Props) {
           </Section>
         </div>
 
+        {mixNotice}
         <div className="card risk-compact">
           <div className="spread">
             <label htmlFor={`${formId}-risk`} className="tile-label">Risk level</label>
@@ -345,14 +369,18 @@ export function BacktestForm(props: Props) {
 
         <fieldset className="card lab-panel">
           <legend><Step n={2} />What to invest in</legend>
-          {canUseCustomUniverse && (
-            <div className="chips universe-mode" role="group" aria-label="Universe type">
-              <button type="button" className="chip-toggle" aria-pressed={form.universeMode === "preset"}
-                onClick={() => set({ universeMode: "preset" })}>Preset</button>
+          <div className="chips universe-mode" role="group" aria-label="Universe type">
+            <button type="button" className="chip-toggle" aria-pressed={form.universeMode === "preset"}
+              onClick={() => set({ universeMode: "preset" })}>Preset</button>
+            {canUseCustomUniverse && (
               <button type="button" className="chip-toggle" aria-pressed={form.universeMode === "custom"}
                 onClick={() => set({ universeMode: "custom" })}>Custom symbols</button>
-            </div>
-          )}
+            )}
+            <button type="button" className="chip-toggle" aria-pressed={mixing}
+              disabled={!strategy.supports_mix} onClick={() => set({ universeMode: "mix" })}>Mix</button>
+          </div>
+          {mixNotice || mixHint}
+          {mixEditor}
           {form.universeMode === "preset" ? (
             <div className="option-cards universes">
               {catalog.universes.map((u) => (
@@ -367,9 +395,7 @@ export function BacktestForm(props: Props) {
                 </button>
               ))}
             </div>
-          ) : (
-            customSymbols
-          )}
+          ) : form.universeMode === "custom" && customSymbols}
         </fieldset>
 
         <fieldset className="card lab-panel">
@@ -600,7 +626,7 @@ function LastTime({ strategy }: { strategy: StrategyInfo }) {
       {run ? (
         <Link to={`/backtests/${run.id}`} className="last-run">
           <span className="run-name">
-            <strong>{run.name || strategy.label}</strong>
+            <strong>{runTitle(run.name, run.mix_label, strategy.label)}</strong>
             <span className="small sec">
               {ago(run.created_at)} · risk {riskLevelLabel(run.risk_level, run.legacy_risk_level)}
             </span>
@@ -611,6 +637,54 @@ function LastTime({ strategy }: { strategy: StrategyInfo }) {
         <span className="small sec">You haven't run {strategy.label} yet.</span>
       )}
       {run?.old_scoring && <span className="small sec">{OLD_SCORING_HINT}</span>}
+    </div>
+  );
+}
+
+function MixEditor({ rows, onChange, mix }: {
+  rows: MixRow[];
+  onChange: (rows: MixRow[]) => void;
+  mix: ReturnType<typeof inspectMix>;
+}) {
+  const group = useRef<HTMLDivElement>(null);
+  const focusRow = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    if (focusRow.current == null) return;
+    group.current?.querySelectorAll("input")[focusRow.current * 2]?.focus();
+    focusRow.current = null;
+  }, [rows.length]);
+  const edit = (index: number, patch: Partial<MixRow>) =>
+    onChange(rows.map((row, i) => i === index ? { ...row, ...patch } : row));
+  return (
+    <div className="mix-editor" ref={group}>
+      <p className="small sec">Set a percentage for each symbol. Any money left in cash earns the T-bill rate.</p>
+      {rows.map((row, i) => (
+        <div className="mix-row" key={i} role="group" aria-label={`Holding ${i + 1}`}>
+          <label>Symbol <span className="sr-only">{i + 1}</span>
+            <input className="mono" autoComplete="off" spellCheck={false} value={row.symbol}
+              placeholder="e.g. SPY" onChange={(e) => edit(i, { symbol: e.target.value })} />
+          </label>
+          <label>Share (%) <span className="sr-only">{i + 1}</span>
+            <input className="mono" type="number" inputMode="decimal" step="any" value={row.percent}
+              onChange={(e) => edit(i, { percent: e.target.value })} />
+          </label>
+          <button type="button" className="chip-toggle" aria-label={`Remove holding ${i + 1}`}
+            disabled={rows.length === 1} onClick={() => {
+              focusRow.current = Math.min(i, rows.length - 2);
+              onChange(rows.filter((_, j) => j !== i));
+            }}>Remove</button>
+        </div>
+      ))}
+      <div className="spread mix-summary">
+        <button type="button" className="chip-toggle" disabled={rows.length >= 50}
+          onClick={() => {
+            focusRow.current = rows.length;
+            onChange([...rows, { symbol: "", percent: "" }]);
+          }}>+ Add holding</button>
+        <output className="mono small" aria-live="polite">Total {mix.total}% · Cash {mix.cash}%</output>
+      </div>
+      {mix.error && <p className="error small">{mix.error}</p>}
+      <p className="hint">Picking symbols you know did well can make the result look better than it would have at the time.</p>
     </div>
   );
 }

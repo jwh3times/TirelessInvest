@@ -1133,6 +1133,93 @@ def test_invalid_backtest_is_422(client, db):
     assert client.post("/backtests", json=bad, headers=auth(token)).status_code == 422
 
 
+def mix_request(*pairs, **changes):
+    holdings = [{"symbol": symbol, "fraction": fraction} for symbol, fraction in pairs]
+    return {
+        **BACKTEST,
+        "strategy": "fixed_weights",
+        "universe": {"mix": {"holdings": holdings}},
+        **changes,
+    }
+
+
+@pytest.mark.parametrize(
+    ("request_body", "problem"),
+    [
+        (mix_request(), "1 to 50"),
+        (mix_request(*[(f"S{i}", 0.01) for i in range(51)]), "1 to 50"),
+        (mix_request(("SPY", 0.7), ("GLD", 0.31)), "100%"),
+        (mix_request(("SPY", 0.1), (" spy ", 0.1)), "repeated symbol SPY"),
+        (mix_request(("A!", 1)), "invalid symbol"),
+        (mix_request(("GLD", 0)), "above zero"),
+        (mix_request(("GLD", -0.5)), "above zero"),
+        (mix_request(("SPY", 1), strategy="momentum"), "cannot use a mix"),
+        (mix_request(("SPY", 1), params={"weights": {"SPY": 1}}), "weights"),
+        (
+            mix_request(universe={"preset": "us_index", **mix_request(("SPY", 1))["universe"]}),
+            "exactly one",
+        ),
+    ],
+)
+def test_mix_refusals_name_the_problem(client, db, request_body, problem):
+    _, token = make_user(db)
+    response = client.post("/backtests", json=request_body, headers=auth(token))
+    assert response.status_code == 422
+    assert problem in response.json()["detail"][0]["msg"]
+
+
+def test_mix_snapshots_labels_ranking_and_filters(client, db):
+    _, token = make_user(db)
+    headers = auth(token)
+    body = mix_request((" qqq ", 0.6), ("GLD", 0.4))
+    first = client.post("/backtests", headers=headers, json=body).json()
+    body["universe"]["mix"]["holdings"][0]["fraction"] = 0.555
+    body["universe"]["mix"]["name"] = "My mix"
+    second = client.post("/backtests", headers=headers, json=body).json()
+    long = mix_request(("GLD", 0.255), ("SPY", 0.2), ("QQQ", 0.2), ("TLT", 0.2))
+    third = client.post("/backtests", headers=headers, json=long).json()
+    client.post("/backtests", headers=headers, json=BACKTEST).raise_for_status()
+    saved = client.get(f"/backtests/{first['id']}", headers=headers).json()["report"]["config"]
+    assert saved["universe"]["mix"]["holdings"] == [
+        {"symbol": "QQQ", "fraction": 0.6},
+        {"symbol": "GLD", "fraction": 0.4},
+    ]
+    labels = {
+        first["id"]: "QQQ 60 / GLD 40",
+        second["id"]: "My mix",
+        third["id"]: "GLD 25.5 / SPY 20 / QQQ 20 +1",
+    }
+    assert saved["mix_label"] == labels[first["id"]]
+    history = client.get("/backtests?universe=mix", headers=headers).json()
+    assert history["total"] == 3
+    assert {r["id"]: r["mix_label"] for r in history["items"]} == labels
+    assert client.get("/backtests?universe=custom", headers=headers).json()["total"] == 0
+    research = summary(client, token)
+    ranked = [r for r in research["ranking"] if r["universe"] == "mix"]
+    assert {r["id"]: r["mix_label"] for r in ranked if not r["custom"]} == labels
+    assert [c["runs"] for c in research["grid"] if c["universe"] == "mix"] == [3]
+    compared = compare(client, token, *labels).json()["runs"]
+    assert {r["id"]: r["config"]["mix_label"] for r in compared if r["ranked"]} == labels
+
+
+def test_mix_catalogue_and_permissions_exclude_biased_presets(client, db):
+    user_id, token = make_user(db)
+    _, admin = make_user(db, admin=True)
+    catalog = client.get("/catalog", headers=auth(token)).json()
+    assert [s["key"] for s in catalog["strategies"] if s["supports_mix"]] == ["fixed_weights"]
+    bodies = [mix_request(("QQQ", 0.5), (symbol, 0.5)) for symbol in ("XLK", "AAPL", "XYZ")]
+    for allowed, expected in [(False, [201, 403, 403]), (True, [201, 201, 201])]:
+        if allowed:
+            client.put(
+                f"/admin/users/{user_id}/permissions",
+                headers=auth(admin),
+                json={"permissions": ["backtest:run", "backtest:custom_universe"]},
+            ).raise_for_status()
+        assert [
+            client.post("/backtests", headers=auth(token), json=body).status_code for body in bodies
+        ] == expected
+
+
 def test_custom_universe_needs_permission_granted_by_admin(client, db):
     user_id, token = make_user(db)
     _, admin = make_user(db, admin=True)

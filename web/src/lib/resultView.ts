@@ -304,10 +304,10 @@ export function configPills(report: Report, catalog: Catalog | undefined): strin
   const preset = "preset" in c.universe ? c.universe.preset : null;
   const shown = c.symbols.slice(0, c.symbols.length > 5 ? 4 : 5);
   const more = c.symbols.length - shown.length;
-  const universe =
+  const universe = c.mix_label ?? (
     preset == null
       ? `Custom: ${shown.join(" ")}${more ? ` +${more}` : ""}`
-      : `${catalog?.universes.find((u) => u.key === preset)?.label ?? preset} · ${c.symbols.length}`;
+      : `${catalog?.universes.find((u) => u.key === preset)?.label ?? preset} · ${c.symbols.length}`);
   const costs = (c.costs?.fee_bps ?? 0) + (c.costs?.slippage_bps ?? 0);
   return [
     strategy?.label ?? c.strategy,

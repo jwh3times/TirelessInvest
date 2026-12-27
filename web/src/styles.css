@@ -359,6 +359,15 @@ button.ghost.danger-text { color: var(--negTx); background: var(--pnl); }
 .universe-mode .chip-toggle[aria-pressed="true"] { background: var(--btn); border-color: var(--btn);
   color: var(--onAcc); }
 .start-chips { align-items: center; }
+.mix-editor { display: grid; gap: 12px; min-width: 0; }
+.mix-editor p { margin: 0; overflow-wrap: anywhere; }
+.mix-row { display: grid; align-items: end; gap: 8px;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) auto; }
+.mix-row label, .mix-row input { min-width: 0; width: 100%; }
+.mix-row input, .mix-editor button { min-height: 44px; }
+.mix-summary { flex-wrap: wrap; gap: 8px; }
+.mix-summary output { overflow-wrap: anywhere; }
+.accordion-panel .mix-editor { margin-top: 12px; }
 .risk-head label { font-size: 14px; }
 .risk-number { font-size: 22px; font-weight: 600; color: var(--accTx); }
 /* Its columns, one per dial level, are set inline from the catalogue. */

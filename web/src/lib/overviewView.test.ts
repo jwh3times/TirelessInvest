@@ -85,6 +85,26 @@ const noRuns: ResearchSummary = {
 const everything = { canRun: true, canUseCustomUniverse: true };
 
 describe("the research map", () => {
+  it("shows one Mixes column and only links eligible strategies to the mix form", () => {
+    const capable = { ...catalog, strategies: [
+      { ...catalog.strategies[0], supports_mix: true }, catalog.strategies[1],
+    ] };
+    const map = researchMap(noRuns, capable, { ...everything, canUseCustomUniverse: false }, false);
+    expect(map.columns.filter((c) => c.key === "mix").map((c) => c.label)).toEqual(["Mixes"]);
+    expect(cellAt(map, "momentum", "mix")).toEqual({ kind: "untried" });
+    expect(cellAt(map, "fixed_weights", "mix")).toEqual({
+      kind: "untriedRunnable", link: "/lab?strategy=fixed_weights&universe=mix",
+    });
+    const mix = run("a", 0.2, { strategy: "fixed_weights", universe: "mix", mix_label: "QQQ 60 / GLD 40" });
+    const summary = { ...noRuns, ranking: [mix], grid: [
+      { strategy: mix.strategy, universe: "mix", biased: false, runs: 2, old_scoring: 0, best_sharpe_edge: 0.2 },
+    ] };
+    const tried = researchMap(summary, capable, everything, false);
+    expect(tried.columns.filter((c) => c.key === "mix")).toHaveLength(1);
+    expect(cellAt(tried, "fixed_weights", "mix")).toMatchObject({ kind: "tried", runs: "2 runs" });
+    expect(leaderboard(summary, capable, false).rows[0].note).toContain("QQQ 60 / GLD 40");
+  });
+
   it("offers + Run on an empty cell, opening New backtest with its strategy and universe", () => {
     const map = researchMap(noRuns, catalog, everything, false);
     const momentum = map.rows.find((r) => r.strategy === "momentum")!;

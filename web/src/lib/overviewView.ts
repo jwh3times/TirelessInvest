@@ -5,7 +5,7 @@ import { compareLink } from "./compareUrl";
 import { ago, pct, signedNum } from "./format";
 import { newBacktestLink } from "./labPrefill";
 import type { Tone } from "./resultView";
-import { labelRun, neverRanked, noteLabels, type RunLabels } from "./runLabel";
+import { labelRun, neverRanked, noteLabels, type RunLabels, runName, runTitle } from "./runLabel";
 import type {
   Catalog,
   Comparison,
@@ -27,7 +27,7 @@ function catalogNames(catalog: Catalog) {
       key === CUSTOM
         ? "Custom universe"
         : (catalog.universes.find((u) => u.key === key)?.label ?? key),
-    run: (run: Pick<RankedRun, "name" | "strategy">) => run.name || strategy(run.strategy),
+    run: (run: RankedRun) => runTitle(run.name, run.mix_label, strategy(run.strategy)),
   };
 }
 
@@ -85,10 +85,12 @@ export function leaderboard(
   const row = (run: RankedRun, rank: string): LeaderRow => ({
     id: run.id,
     rank,
-    name: names.run(run),
+    name: runName(run, names),
     note: neverRanked(run)
       ? noteLabels(run)!
-      : `${names.strategy(run.strategy)} · ${names.universe(run.universe)}`,
+      : run.mix_label && !run.name
+        ? names.strategy(run.strategy)
+        : `${names.strategy(run.strategy)} · ${run.mix_label ?? names.universe(run.universe)}`,
     edge: signedNum(run.sharpe_edge),
     tone: neverRanked(run) ? "neutral" : toneOf(run.sharpe_edge),
     unranked: neverRanked(run),
@@ -200,9 +202,13 @@ export function researchMap(
     biased: u.survivorship_biased,
   }));
   for (const cell of summary.grid) {
-    if (cell.universe === CUSTOM || presets.has(cell.universe)) continue;
+    if (cell.universe === CUSTOM || cell.universe === "mix" || presets.has(cell.universe)) continue;
     if (columns.some((c) => c.key === cell.universe)) continue;
     columns.push({ key: cell.universe, label: cell.universe, biased: cell.biased });
+  }
+  const mixStrategies = new Set(catalog.strategies.filter((s) => s.supports_mix).map((s) => s.key));
+  if (mixStrategies.size || summary.grid.some((cell) => cell.universe === "mix")) {
+    columns.push({ key: "mix", label: "Mixes", biased: false });
   }
   columns.push({ key: CUSTOM, label: "Custom", biased: false });
 
@@ -216,8 +222,10 @@ export function researchMap(
     if (!strategies.some((s) => s.key === key)) strategies.push({ key, label: key, runnable: false });
   }
 
-  const canRunOn = (universe: string) =>
-    universe === CUSTOM ? access.canUseCustomUniverse : presets.has(universe);
+  function canRunOn(strategy: string, universe: string) {
+    if (universe === "mix") return mixStrategies.has(strategy);
+    return universe === CUSTOM ? access.canUseCustomUniverse : presets.has(universe);
+  }
   const rows = strategies
     .filter((s) => s.runnable || tried.has(s.key))
     .map((s) => ({
@@ -226,7 +234,7 @@ export function researchMap(
       cells: columns.map((c): MapCell => {
         const cell = summary.grid.find((g) => g.strategy === s.key && g.universe === c.key);
         if (cell) return triedCell(cell, showBiased);
-        return s.runnable && canRunOn(c.key)
+        return s.runnable && canRunOn(s.key, c.key)
           ? { kind: "untriedRunnable", link: newBacktestLink(s.key, c.key) }
           : { kind: "untried" };
       }),

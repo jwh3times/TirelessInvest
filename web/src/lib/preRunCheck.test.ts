@@ -52,6 +52,12 @@ const catalog: Catalog = {
 };
 
 const TODAY = "2026-12-02";
+
+it("checks mix start dates from presets and the custom lookup without using the previous preset", () => {
+  const mixRows = [{ symbol: "XLC", percent: "50" }, { symbol: "NEWCO", percent: "35" }];
+  const warnings = texts({ universeMode: "mix", mixRows, startDate: "2017-01-01" }, { NEWCO: "2020-01-02" });
+  expect(warnings.join(" ")).toContain("XLC (2018-06-19), NEWCO (2020-01-02)");
+});
 const form = (patch: Partial<LabForm>): LabForm => ({
   ...defaultForm({ catalog, canUseCustomUniverse: true, today: TODAY }),
   ...patch,

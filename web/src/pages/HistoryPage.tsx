@@ -17,7 +17,7 @@ import {
   parseCompareIds,
 } from "../lib/compareUrl";
 import { ago, dateTime, money, num, pct, signedNum, signedPct } from "../lib/format";
-import { labelRun, neverRanked, sharpeEdge } from "../lib/runLabel";
+import { labelRun, neverRanked, runName, sharpeEdge } from "../lib/runLabel";
 import { usePublishTickedRuns } from "../lib/tickedRuns";
 import type { BacktestListItem, BacktestPage, Catalog, HistoryFilters } from "../lib/types";
 
@@ -220,6 +220,7 @@ export function HistoryPage() {
               <option key={u.key} value={u.key}>{u.label}</option>
             ))}
             <option value="custom">Custom symbol lists</option>
+            <option value="mix">Mixes</option>
           </select>
         </label>
         </div>
@@ -343,10 +344,6 @@ interface RowProps {
   onCompare: () => void;
 }
 
-function runName(run: BacktestListItem, names: Names) {
-  return run.name || names.strategy(run.strategy);
-}
-
 function HistoryRow({ run, names, selected, onToggle, busy, onDelete, onCompare }: RowProps) {
   const s = run.summary;
   const edge = sharpeEdge(run.verdict);
@@ -363,7 +360,7 @@ function HistoryRow({ run, names, selected, onToggle, busy, onDelete, onCompare 
         </div>
       </td>
       <td className="wrap">
-        <span className="mono small">{names.universe(run)}</span>
+        <span className="mono small">{!run.name && run.mix_label ? "Mix" : names.universe(run)}</span>
         <UniverseNote run={run} />
       </td>
       <td className="mono small muted">{run.start_date.slice(0, 7)} → {run.end_date.slice(0, 7)}</td>
@@ -393,8 +390,8 @@ function HistoryCard({ run, names, busy, selected, onToggle, onDelete, onCompare
   const edge = sharpeEdge(run.verdict);
   const name = runName(run, names);
   const { customLabel } = labelRun(run);
-  const meta = [names.strategy(run.strategy), customLabel ?? names.universe(run),
-    `risk ${run.legacy_risk_level != null ? names.risk(run) : run.risk_level}`];
+  const meta = [names.strategy(run.strategy), !run.name && run.mix_label ? null : customLabel ?? names.universe(run),
+    `risk ${run.legacy_risk_level != null ? names.risk(run) : run.risk_level}`].filter(Boolean);
   return (
     <article className={`history-card card${selected ? " selected" : ""}`}>
       {selected && (

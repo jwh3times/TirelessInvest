@@ -20,7 +20,7 @@ import {
 } from "../lib/compareUrl";
 import { compareMetricRows, rankLabels, settingRows } from "../lib/compareView";
 import { TONE_CLASS } from "../lib/resultView";
-import { noteLabels } from "../lib/runLabel";
+import { noteLabels, runTitle } from "../lib/runLabel";
 import type { BacktestRecord, Catalog, Comparison, ComparedRun } from "../lib/types";
 
 const strategyName = (key: string, catalog: Catalog | undefined) =>
@@ -227,7 +227,7 @@ function RunIdChips({ ids, catalog, onRemove }: {
       <ul className="pills" aria-label="Runs compared">
         {runs.map(({ data, error }, i) => {
           const name = data
-            ? data.name || strategyName(data.report.config.strategy, catalog)
+            ? runTitle(data.name, data.report.config.mix_label, strategyName(data.report.config.strategy, catalog))
             : `Run ${i + 1}`;
           const gone = error instanceof ApiError && error.status === 404;
           const note = error ? (gone ? "Not found" : "Couldn't load") : data && recordLabels(data, catalog);
@@ -281,7 +281,9 @@ export function ComparePage() {
     );
 
   const data = comparison.data;
-  const names = data?.runs.map((r) => r.name || strategyName(r.strategy, catalog.data)) ?? [];
+  const names = data?.runs.map((r) =>
+    runTitle(r.name, r.config.mix_label, strategyName(r.strategy, catalog.data)),
+  ) ?? [];
   const chips = data ? (
     <ul className="pills" aria-label="Runs compared">
       {data.runs.map((r, i) => (

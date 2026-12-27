@@ -44,10 +44,13 @@ Reserved for this repository and unused: preview 4673, Postgres 5932 and 5934, p
   pnpm can't ask before purging it. `npx -y pnpm@10 install --frozen-lockfile
   --config.confirm-modules-purge=false` reinstalls. `node_modules` is regenerable; the never-remove
   list in `docs/agents/workspace.md` holds it only because it is slow to rebuild.
-- **Docker Desktop may not be running when a session starts.** `docker` then fails with `failed to
-  connect to the docker API at npipe:////./pipe/dockerDesktopLinuxEngine`. Start
-  `C:\Program Files\Docker\Docker\Docker Desktop.exe` and wait until `docker info` succeeds (about
-  30 seconds). The throwaway test Postgres below and the local Supabase stack both need it.
+- **Docker Desktop may not be running, or not answering, when a session starts.** Probe it from Git
+  Bash with `timeout 12 docker info` before any other `docker` command. If it isn't running, that
+  fails with `failed to connect to the docker API at npipe:////./pipe/dockerDesktopLinuxEngine`:
+  start `C:\Program Files\Docker\Docker\Docker Desktop.exe` and repeat the probe until it succeeds
+  (about 30 seconds). Exit code 124 means Docker Desktop is unresponsive, and any `docker` command
+  without a timeout hangs instead of failing. The throwaway test Postgres below and the local
+  Supabase stack both need it.
 
 ## Tests
 
