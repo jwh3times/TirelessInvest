@@ -270,12 +270,13 @@ one column and offers **+ Run** only for strategies that accept a mix.
 **Saved mixes** (#283). In New backtest on desktop and phone, **Save mix** stores the rows
 under a name. Names must be 1–60 characters after trimming leading and trailing whitespace.
 Each name must be unique within the account, ignoring case. If a name is taken, the error
-identifies it. Only the owner can access a saved mix. Even the admin gets a 404 for another
-user's mix.
+identifies it. Only the user who saved a mix can access it. Even the admin gets a 404 for
+another user's mix.
 
 After editing a saved mix, **Save changes** updates it and **Save as new** keeps both
-versions under different names. The form refuses to overwrite a newer edit from another
-tab. Users can also rename a saved mix or choose **Delete mix** and confirm deletion.
+versions under different names. If the mix has changed since the form last fetched it,
+**Save changes** reports a conflict. Users can also rename a saved mix or choose
+**Delete mix** and confirm deletion.
 
 **Presets**
 
