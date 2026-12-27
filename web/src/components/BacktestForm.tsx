@@ -105,6 +105,7 @@ export function BacktestForm(props: Props) {
   const { catalog, initial, today, canUseCustomUniverse, busy, error, onSubmit } = props;
   const [form, setForm] = useState(initial);
   const [formError, setFormError] = useState<string | null>(null);
+  const [checkingMix, setCheckingMix] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
   const formId = useId();
   const isPhone = useIsPhone();
@@ -126,7 +127,7 @@ export function BacktestForm(props: Props) {
   const saved = library.list.data ?? [];
   const matched = mix && matchingMix(form, mix.holdings, saved);
   const target = matched ?? saved.find((m) => m.id === form.mixId);
-  const saving = library.write.isPending;
+  const saving = library.write.isPending || checkingMix;
   const universeName = mixing ? matched?.name ?? "your mix" :
     form.universeMode === "custom" ? "your own symbols" : (universe?.label ?? form.preset);
   const customList = form.universeMode === "custom" ? customSymbolList(form) :
@@ -162,14 +163,24 @@ export function BacktestForm(props: Props) {
   };
   const pickRisk = (riskLevel: number) => set({ riskLevel, pinnedRisk: null });
 
-  function submit(e: FormEvent) {
+  async function submit(e: FormEvent) {
     e.preventDefault();
-    if (saving) return;
+    if (saving || busy) return;
     setFormError(null);
     try {
-      onSubmit(toRequest(form, catalog, canUseCustomUniverse, saved));
+      // A different tab may have changed or deleted this selection.
+      let current = saved;
+      if (mixing && form.mixName) {
+        setCheckingMix(true);
+        const latest = await library.list.refetch();
+        if (!latest.isSuccess) throw new Error("Couldn't verify the saved mix. Retry or choose Unsaved mix.");
+        current = latest.data;
+      }
+      onSubmit(toRequest(form, catalog, canUseCustomUniverse, current));
     } catch (err) {
       setFormError((err as Error).message);
+    } finally {
+      setCheckingMix(false);
     }
   }
 
@@ -200,7 +211,7 @@ export function BacktestForm(props: Props) {
   );
   const mixEditor = mix && (
     <>
-      <SavedMixes library={library} editor={{
+      <SavedMixes library={library} checking={checkingMix} editor={{
         target: target?.unavailable_reason ? undefined : target,
         edited: !matched,
         holdings: mix.holdings,

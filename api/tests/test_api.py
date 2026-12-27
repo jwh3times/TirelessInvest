@@ -1225,7 +1225,20 @@ def test_saved_mix_round_trip_preserves_order_and_supports_rename(client, db):
     assert updated["created_at"] == mix["created_at"]
     assert updated["updated_at"] > mix["updated_at"]
     assert updated["name"] == "New balance" and updated["holdings"] == changed["holdings"]
+    # Renaming in a stale tab must not replace a newer set of holdings.
+    stale = client.put(
+        path, headers=headers, params={"updated_at": mix["updated_at"]}, json=saved_mix("Old")
+    )
+    assert stale.status_code == 409 and "changed" in stale.json()["detail"]
     assert client.get(path, headers=headers).json() == updated
+    renamed = client.put(
+        path,
+        headers=headers,
+        params={"updated_at": updated["updated_at"]},
+        json={**changed, "name": "Renamed"},
+    )
+    assert renamed.status_code == 200 and renamed.json()["name"] == "Renamed"
+    assert renamed.json()["holdings"] == changed["holdings"]
     assert client.delete(path, headers=headers).status_code == 204
     assert client.get("/mixes", headers=headers).json() == []
 

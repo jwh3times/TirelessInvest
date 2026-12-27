@@ -1,6 +1,7 @@
 """The caller's saved mixes. Backtests receive a copy, never a reference."""
 
 from contextlib import contextmanager
+from datetime import datetime
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -13,6 +14,7 @@ from ..db import connection
 from ..engine.backtest import Mix
 
 router = APIRouter(prefix="/mixes", tags=["mixes"])
+MIX_COLUMNS = "id, name, holdings, created_at, updated_at"
 
 
 class NamedMix(Mix):
@@ -43,8 +45,8 @@ def _found(row: dict | None) -> dict:
 def list_mixes(user: CurrentUser = Depends(current_user)) -> list[dict]:
     with connection() as conn:
         rows = conn.execute(
-            """
-            select id, name, holdings, created_at, updated_at
+            f"""
+            select {MIX_COLUMNS}
             from public.mixes where user_id = %s order by lower(name)
             """,
             (user.id,),
@@ -61,8 +63,8 @@ def get_mix(mix_id: UUID, user: CurrentUser = Depends(current_user)) -> dict:
     with connection() as conn:
         return _found(
             conn.execute(
-                """
-                select id, name, holdings, created_at, updated_at
+                f"""
+                select {MIX_COLUMNS}
                 from public.mixes where user_id = %s and id = %s
                 """,
                 (user.id, mix_id),
@@ -74,27 +76,34 @@ def get_mix(mix_id: UUID, user: CurrentUser = Depends(current_user)) -> dict:
 def create_mix(body: NamedMix, user: CurrentUser = Depends(current_user)) -> dict:
     with _saving(body, user) as conn:
         return conn.execute(
-            """
+            f"""
             insert into public.mixes (user_id, name, holdings) values (%s, %s, %s)
-            returning id, name, holdings, created_at, updated_at
+            returning {MIX_COLUMNS}
             """,
             (user.id, body.name, Jsonb(body.model_dump()["holdings"])),
         ).fetchone()
 
 
 @router.put("/{mix_id}")
-def update_mix(mix_id: UUID, body: NamedMix, user: CurrentUser = Depends(current_user)) -> dict:
+def update_mix(
+    mix_id: UUID,
+    body: NamedMix,
+    updated_at: datetime | None = None,
+    user: CurrentUser = Depends(current_user),
+) -> dict:
     with _saving(body, user, mix_id) as conn:
-        return _found(
-            conn.execute(
-                """
-                update public.mixes set name = %s, holdings = %s, updated_at = now()
-                where user_id = %s and id = %s
-                returning id, name, holdings, created_at, updated_at
-                """,
-                (body.name, Jsonb(body.model_dump()["holdings"]), user.id, mix_id),
-            ).fetchone()
-        )
+        row = conn.execute(
+            f"""
+            update public.mixes set name = %s, holdings = %s, updated_at = now()
+            where user_id = %s and id = %s and updated_at = coalesce(%s, updated_at)
+            returning {MIX_COLUMNS}
+            """,
+            (body.name, Jsonb(body.model_dump()["holdings"]), user.id, mix_id, updated_at),
+        ).fetchone()
+    if row is None:
+        get_mix(mix_id, user)  # Preserve the same 404 for missing and other users' mixes.
+        raise HTTPException(409, "This mix changed. Select it again before saving.")
+    return row
 
 
 @router.delete("/{mix_id}", status_code=status.HTTP_204_NO_CONTENT)

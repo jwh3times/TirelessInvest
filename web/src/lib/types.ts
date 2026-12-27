@@ -83,6 +83,7 @@ export interface Mix {
 export interface SavedMix extends Mix {
   id: string;
   name: string;
+  updated_at: string;
   unavailable_reason?: string;
 }
 

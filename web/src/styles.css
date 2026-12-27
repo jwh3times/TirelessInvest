@@ -258,6 +258,9 @@ button.ghost.danger-text { color: var(--negTx); background: var(--pnl); }
 .history-table .table td.wrap { white-space: normal; min-width: 150px; }
 .history-table tr.selected td { background: color-mix(in srgb, var(--acc) 6%, transparent); }
 .run-name { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+/* Saved mix names can be a single 60-character word. */
+.run-name, .history-card, .research-card > a, .about, .legend span { overflow-wrap: anywhere; }
+.legend span > svg { flex: none; }
 .run-name a { color: var(--tx); font-weight: 600; text-decoration: none; }
 .run-name a:hover { text-decoration: underline; }
 .universe-note { font-size: 11px; font-weight: 600; color: var(--mut); }

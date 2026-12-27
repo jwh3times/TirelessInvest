@@ -4,8 +4,11 @@ import { api, send } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import type { Mix, SavedMix } from "../lib/types";
 
-type Write = { method: "DELETE"; id: string }
-  | { method: "POST" | "PUT"; id?: string; body: Mix };
+type NamedMix = Pick<SavedMix, "name" | "holdings">;
+type Write =
+  | { method: "DELETE"; id: string }
+  | { method: "POST"; body: NamedMix }
+  | { method: "PUT"; id: string; updatedAt: string; body: NamedMix };
 
 export function useSavedMixes(enabled = true) {
   const { me } = useAuth();
@@ -15,12 +18,19 @@ export function useSavedMixes(enabled = true) {
     queryKey, enabled: enabled && !!me, queryFn: () => api<SavedMix[]>("/mixes"),
   });
   const write = useMutation({
-    mutationFn: (op: Write) => op.method === "DELETE"
-      ? send<void>(`/mixes/${op.id}`, "DELETE").then(() => null)
-      : send<SavedMix>(op.id ? `/mixes/${op.id}` : "/mixes", op.method, op.body),
+    mutationFn: async (op: Write) => {
+      if (op.method === "DELETE") {
+        await send<void>(`/mixes/${op.id}`, op.method);
+        return null;
+      }
+      const path = op.method === "POST" ? "/mixes"
+        : `/mixes/${op.id}?${new URLSearchParams({ updated_at: op.updatedAt })}`;
+      return send<SavedMix>(path, op.method, op.body);
+    },
+    onError: () => { client.invalidateQueries({ queryKey }); },
     onSuccess: (saved, op) => {
       client.setQueryData<SavedMix[]>(queryKey, (all = []) => {
-        const others = all.filter((m) => m.id !== op.id);
+        const others = op.method === "POST" ? all : all.filter((m) => m.id !== op.id);
         return saved ? [...others, saved] : others;
       });
       client.invalidateQueries({ queryKey });
@@ -40,9 +50,10 @@ interface Editor {
 }
 
 /** Without run permission the list and confirmed deletion still work. */
-export function SavedMixes({ library: { list, write }, editor }: {
+export function SavedMixes({ library: { list, write }, editor, checking }: {
   library: Library;
   editor?: Editor;
+  checking?: boolean;
 }) {
   const [action, setAction] = useState<"create" | "rename" | null>(null);
   const [name, setName] = useState("");
@@ -82,7 +93,7 @@ export function SavedMixes({ library: { list, write }, editor }: {
     const body = { name: title, holdings: editor.holdings };
     setNotice("");
     write.mutate(target && action !== "create"
-      ? { method: "PUT", id: target.id, body }
+      ? { method: "PUT", id: target.id, updatedAt: target.updated_at, body }
       : { method: "POST", body }, {
       onSuccess: (saved) => {
         if (!saved) return;
@@ -94,7 +105,7 @@ export function SavedMixes({ library: { list, write }, editor }: {
   }
 
   return (
-    <fieldset className="saved-mixes" disabled={write.isPending}>
+    <fieldset className="saved-mixes" disabled={write.isPending || checking}>
       {list.isLoading && <p role="status">Loading saved mixes…</p>}
       {list.error && <p role="alert" className="error">Couldn't load saved mixes.{" "}
         <button type="button" className="link" onClick={() => list.refetch()}>Retry</button>
@@ -116,8 +127,9 @@ export function SavedMixes({ library: { list, write }, editor }: {
       {editor && (action ? (
         <>
           <label>Mix name
-            <input ref={nameInput} autoFocus value={name} maxLength={60} onChange={(e) => setName(e.target.value)}
+            <input ref={nameInput} autoFocus value={name} onChange={(e) => setName(e.target.value)}
               onKeyDown={(e) => {
+                if (e.metaKey || e.ctrlKey || e.nativeEvent.isComposing) return;
                 if (e.key === "Enter" || e.key === "Escape") {
                   e.preventDefault();
                   e.stopPropagation();

@@ -94,7 +94,8 @@ with simply buying and holding an index fund under the same costs.
   Saving requires the same permissions as running. If you lose access, the mix stays listed
   with the reason and you can still delete it after confirming. The API lists and creates
   mixes at `GET /mixes` and `POST /mixes`. Use `GET`, `PUT` or `DELETE` on `/mixes/{id}`
-  to read, replace or delete one.
+  to read, replace or delete one. The form passes the mix's `updated_at` as a query parameter
+  on replacement so a stale tab can't silently overwrite a newer edit.
 - **New backtest:** at `/lab`, the Lab's first tab. Above the form, "Start from a template or a
   past run" opens either the templates or History. The four templates (60/40 SPY + TLT, Trend 200d
   on multi-asset, Momentum top 3 on US sectors, Buy and hold SPY) come from `GET /catalog`, each a

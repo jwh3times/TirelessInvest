@@ -160,7 +160,7 @@ const ctx = { catalog, canUseCustomUniverse: true, today: "2026-12-01" };
 
 it("uses a saved mix name only for the unchanged selection and never sends its id", () => {
   const holdings = [{ symbol: "GLD", fraction: 0.4 }, { symbol: "SPY", fraction: 0.5 }];
-  const mix = { id: "a", name: "Balance", holdings };
+  const mix = { id: "a", name: "Balance", holdings, updated_at: "2026-12-27T10:00:00Z" };
   const start = editForm(defaultForm(ctx), { universeMode: "mix" }, catalog);
   const picked = pickSavedMix({ ...start, riskLevel: 7 }, mix);
   expect(picked.riskLevel).toBe(7);
@@ -177,6 +177,8 @@ it("uses a saved mix name only for the unchanged selection and never sends its i
   expect(toRequest(picked, catalog, false, []).universe).toEqual({ mix: { holdings } });
   const replaced = { ...mix, holdings: [...holdings].reverse() };
   expect(toRequest(picked, catalog, false, [replaced]).universe).toEqual({ mix: { holdings } });
+  const recreated = { ...mix, id: "b" };
+  expect(toRequest(picked, catalog, false, [recreated]).universe).toEqual({ mix: { holdings } });
 });
 
 it("turns mix percentages into ordered fractions and refuses invalid or restricted rows", () => {
@@ -378,12 +380,13 @@ describe("prefilling from a past run (Duplicate & edit)", () => {
     expect(toRequest(changed, catalog).universe).toEqual({
       mix: { holdings: [{ symbol: "TLT", fraction: 0.3 }] },
     });
-    expect(toRequest(form, catalog, false, [{ id: "mine", ...mix }])).toMatchObject({
+    const original = { id: "mine", updated_at: "2026-12-27T10:00:00Z", ...mix };
+    expect(toRequest(form, catalog, false, [original])).toMatchObject({
       universe: { mix }, risk_level: 7, rebalance: "weekly", holdout_years: null,
     });
     // The saved version was renamed or replaced since the run. Keep the historical rows.
     for (const current of [{ ...mix, name: "New" }, { ...mix, holdings: [mix.holdings[0]] }]) {
-      expect(toRequest(form, catalog, false, [{ id: "mine", ...current }]).universe)
+      expect(toRequest(form, catalog, false, [{ ...original, ...current }]).universe)
         .toEqual({ mix: { holdings: mix.holdings } });
     }
     const edited = editForm(form, { mixRows: [form.mixRows[0]] }, catalog);
