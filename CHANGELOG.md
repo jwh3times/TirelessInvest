@@ -18,6 +18,12 @@ version with no section of its own (0.7.4, 0.7.5 and 0.7.10): its changes are in
 
 No unreleased changes.
 
+## [0.12.3] - 2026-12-28
+
+### Changed
+
+- build(deps): Bump the `npm-minor-and-patch` group in `/web` with 2 updates (#297)
+
 ## [0.12.2] - 2026-12-27
 
 ### Changed
