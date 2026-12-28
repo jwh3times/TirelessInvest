@@ -104,7 +104,7 @@ S&P 500 index fund.
 | A4 | There is no UI or API to grant admin. A command-line tool makes the first admin and refuses a second unless `--force` is passed. | Built |
 | A5 | New users automatically receive the default permissions. | Built |
 | A6 | Users can delete their own backtests. | Built |
-| A7 | Users can delete their own account, self-serve, in the MVP. Deletion is immediate and permanent behind a typed confirmation, and removes everything the user owns: backtests, permissions, flag overrides, and later their paper portfolios. Admin audit-log entries about them are kept with their identity removed. The admin account can't be deleted through the app. | Built (#25), from the Account page; paper portfolios come with Phase 2 |
+| A7 | Users can delete their own account from the Account page by typing their email address to confirm. This immediately and permanently removes their backtests, private saved mixes, permissions and flag overrides. Admin audit-log entries about them are kept with their identity removed. The admin account can't be deleted through the app. | Built (#25, #283). Deletion will also remove paper portfolios in Phase 2. |
 | A8 | Public sign-up is closed. The owner invites users through Supabase's built-in invitation, after reviewing the accounts that already exist. Before the first invitation, the owner gives Alpaca the 30 days' written notice its terms require (§10). | Built (#24); the Alpaca notice is still owed before the first invitation |
 | A9 | An Account page shows the signed-in user's email, when the account was created, their permissions, how many backtests they have saved and how their password was set. It also holds the theme choice (§6.9) and self-serve deletion (A7). | Built (#139) |
 
@@ -118,12 +118,15 @@ one needs no code change to the admin UI.
 | `backtest:run` | Yes | Run backtests on any preset, or on a mix drawn entirely from presets without survivorship bias |
 | `backtest:custom_universe` | No | In addition to `backtest:run`, use a custom symbol list or include other symbols in a mix |
 
-For a mix, the check applies to each symbol (§6.6). For example, a user with the default
-permission can run the **Today's mega caps** preset, but needs the extra permission to put a
-stock found only in that preset into a mix. The form explains which symbol needs permission
-before the run. The API enforces the same rule.
+Saving, updating or renaming a mix requires the same permissions as running it. The check
+applies to each symbol (§6.6). For example, a user with the default permission can run the
+**Today's mega caps** preset, but needs the extra permission to put a stock found only in
+that preset into a mix. The form explains which symbol needs permission before saving or
+running. The API enforces the same rule.
 
-Removing all of a user's permissions effectively suspends them. **Built.**
+Removing all of a user's permissions suspends them. Users can still list and delete their
+own saved mixes, even when suspended. If a user loses permission to run backtests or use
+custom symbols, each affected mix stays listed with the reason. **Built (#283).**
 
 ### 6.3 Feature flags
 
@@ -158,12 +161,17 @@ Seeded flags:
 | Costs | Fee 0 bps and slippage 5 bps by default, adjustable |
 | Rebalance threshold | Skip trades smaller than 0.5% of equity, to avoid pointless churn |
 | Benchmark | Default `SPY` |
-| Name | Optional label |
+| Name | Optional label for the run, separate from the mix name |
 
 **Choosing Mix** (#281). With Fixed allocation, choosing Mix sets quarterly rebalancing and
 risk level 10 so the risk dial leaves the target percentages intact. The form sets a two-year
 holdout if that leaves at least a year in-sample. Otherwise it keeps the current holdout.
 Templates and Duplicate & edit keep their own settings.
+
+Choosing a mix from **Saved mixes** fills in the symbols and percentages in their saved
+order, leaving the other backtest settings alone. The form uses the saved name only while
+the rows match. Editing a row makes the mix unsaved again. Any backtest run with unsaved
+edits shows the weights instead of the mix name (§6.6).
 
 Leaving Mix restores the earlier settings except those the user changed while editing the mix.
 Strategies that choose their own weights disable Mix and explain why. Switching to one brings
@@ -214,9 +222,13 @@ schedule was the strategy default and the user left it alone, the new strategy's
   - data beginning later than requested;
   - not enough history for the lookback window.
 - Every run is saved to the user's history and has a permalink, which Copy link copies. A
-  finished run opens on that page. Duplicate & edit, from the result page or History, opens the
-  form with the run's whole configuration, so running it unchanged reproduces the result; a link
-  can also preselect a strategy and a universe.
+  finished run opens on that page. A link can also preselect a strategy and a universe.
+- **Duplicate & edit**, available from the result page or History, opens New backtest with
+  the original settings and holdings. Changing, renaming or deleting a saved mix leaves
+  the original result, mix name and ordered holdings intact. A repeat run uses the mix name
+  only if a saved mix still matches both the original name and the holdings. If the user
+  can still run backtests but can no longer use a symbol, the form explains why and starts
+  on a preset.
 - Compare puts two to four saved runs side by side, measured again over only the dates they all
   share. It overlays their growth and drawdown against their benchmark, and lists their metrics
   and settings in tables. Runs on different benchmarks can't be compared.
@@ -250,12 +262,21 @@ invalid or repeated symbols, percentages at or below zero and totals above 100% 
 For example, 60% QQQ and 30% GLD leave 10% in cash earning the T-bill rate.
 
 Only Fixed allocation accepts a mix. The API rejects a request that supplies both a mix and
-`weights`. Each run keeps its own copy of the symbols and fractions in the order entered.
-An unnamed mix appears by its weights, such as `QQQ 60 / GLD 30`. For more than three holdings,
-the label shows the first three and a count of the rest. Compare checks all holdings even when
-the labels match.
-History can filter to Mixes. Overview groups them in one column and offers **+ Run** only
-for strategies that accept a mix.
+`weights`. An unnamed mix appears by its weights, such as `QQQ 60 / GLD 30`. For more than
+three holdings, the label shows the first three and a count of the rest. Compare checks all
+holdings even when the labels match. History can filter to Mixes. Overview groups them in
+one column and offers **+ Run** only for strategies that accept a mix.
+
+**Saved mixes** (#283). In New backtest on desktop and phone, **Save mix** stores the rows
+under a name. Names must be 1–60 characters after trimming leading and trailing whitespace.
+Each name must be unique within the account, ignoring case. If a name is taken, the error
+identifies it. Only the user who saved a mix can access it. Even the admin gets a 404 for
+another user's mix.
+
+After editing a saved mix, **Save changes** updates it and **Save as new** keeps both
+versions under different names. If the mix has changed since the form last fetched it,
+**Save changes** reports a conflict. Users can also rename a saved mix or choose
+**Delete mix** and confirm deletion.
 
 **Presets**
 
