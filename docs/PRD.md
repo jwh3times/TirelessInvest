@@ -4,7 +4,7 @@
 |---|---|
 | **Status** | Phase 1 built and in the repo. Phases 2–4 are drafts. |
 | **Owner** | Repository owner (sole admin) |
-| **Last updated** | 2026-12-27 |
+| **Last updated** | 2026-12-29 |
 | **Companion doc** | [INFRASTRUCTURE.md](INFRASTRUCTURE.md) |
 
 Every requirement below carries one of these labels, so it's clear what is settled:
@@ -221,6 +221,12 @@ schedule was the strategy default and the user left it alone, the new strategy's
   - symbols that start trading after the start date;
   - data beginning later than requested;
   - not enough history for the lookback window.
+- History, Overview, Compare and the result page show **Leveraged** (#284) alongside
+  any verdict and other warnings when a run includes a fund on the list in §6.6. Research
+  also shows it on the link to a strategy's highest-ranked mix (§6.5). Each time the API
+  reads a run, it checks the original symbols saved for that preset, custom list or mix.
+  Adding a fund to the list can label earlier runs. Changing a preset or editing a saved
+  mix cannot. The label leaves rankings and verdicts unchanged.
 - Every run is saved to the user's history and has a permalink, which Copy link copies. A
   finished run opens on that page. A link can also preselect a strategy and a universe.
 - **Duplicate & edit**, available from the result page or History, opens New backtest with
@@ -277,6 +283,15 @@ After editing a saved mix, **Save changes** updates it and **Save as new** keeps
 versions under different names. If the mix has changed since the form last fetched it,
 **Save changes** reports a conflict. Users can also rename a saved mix or choose
 **Delete mix** and confirm deletion.
+
+**Leveraged funds** (#284). The mix editor shows **Leveraged** beside the total as soon
+as a row contains a listed symbol, regardless of case. **Saved mixes** shows the same
+label beside the mix name.
+
+Maintainers check each fund against its issuer's description before adding it to the list.
+The list covers funds targeting 2×, 3×, −2× or −3× the daily move of an index, sector,
+commodity, bond or single stock. It excludes plain −1× inverse funds and can miss a
+leveraged fund. An unlisted fund runs normally without the label.
 
 **Presets**
 
