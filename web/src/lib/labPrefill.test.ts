@@ -493,6 +493,26 @@ describe("prefilling from a past run (Duplicate & edit)", () => {
     });
   });
 
+  it("keeps an all-cash run from submitting a preset when no positive weights remain", () => {
+    const { form, notes } = prefillFromRun(saved({
+      strategy: "fixed_weights", params: { weights: { SPY: 0 } },
+      universe: { preset: "us_index" }, symbols: ["SPY"],
+    }), ctx);
+    expect(form.universeMode).toBe("mix");
+    expect(notes[0]).toContain("100% cash");
+    expect(() => toRequest(form, catalog)).toThrow("valid symbol");
+  });
+
+  it("normalizes the small rounding excess allowed in old weights", () => {
+    const config = saved({
+      strategy: "fixed_weights", params: { weights: { SPY: 0.5000000001, TLT: 0.5000000001 } },
+      universe: { preset: "multi_asset" }, symbols: ["SPY", "TLT", "GLD"],
+    });
+    expect(rerun(config).universe).toEqual({
+      mix: { holdings: [{ symbol: "SPY", fraction: 0.5 }, { symbol: "TLT", fraction: 0.5 }] },
+    });
+  });
+
   it("falls back with a note for restricted old weights and sends no weights", () => {
     const config = saved({
       strategy: "fixed_weights", universe: { preset: "mega_caps_today" },

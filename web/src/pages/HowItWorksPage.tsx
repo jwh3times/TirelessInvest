@@ -50,8 +50,9 @@ const RULES: Rule[] = [
           Picking past winners can flatter a backtest. Each result keeps the name and holdings
           it ran with, even if you change, rename or delete the saved mix. Filter History by Mixes
           to find the result, or use Duplicate &amp; edit to start from its copy.
-          Older fixed allocations with specific percentages open as unsaved mixes with the
-          original risk, rebalancing and holdout settings.
+          Older runs with specific percentages open as unsaved mixes with the original risk,
+          rebalancing and holdout settings. If a run held only cash, you need to choose a
+          holding before you can run a mix.
         </p>
       </>
     ),

@@ -387,7 +387,11 @@ function prefillFromConfig(config: FormConfig, ctx: PrefillContext): Prefill {
   }
   const { preset, symbols } = config.universe;
   const mix = config.universe.mix ?? legacyMix(config.params?.weights);
-  if (mix) {
+  if (mix?.holdings.length === 0) {
+    // The old API allowed all cash. Leave the default blank row so Run stays disabled.
+    form.universeMode = "mix";
+    notes.push("This run held 100% cash. A mix needs a positive holding. Choose what to invest in before running again.");
+  } else if (mix) {
     form.mixRows = rowsFor(mix);
     if (mix.name) form.mixName = mix.name;
     const { error } = inspectMix(form.mixRows, ctx.catalog, ctx.canUseCustomUniverse);
@@ -415,6 +419,11 @@ function legacyMix(weights: unknown): Mix | null {
   const holdings = Object.entries(weights)
     .map(([symbol, weight]) => ({ symbol: symbol.toUpperCase(), fraction: Number(weight) }))
     .filter(({ fraction }) => fraction > 0);
+  // FixedWeightsParams tolerated a small excess. Match apply_risk's normalization.
+  const total = holdings.reduce((sum, h) => sum + h.fraction, 0);
+  if (total > 1) {
+    for (const holding of holdings) holding.fraction /= total;
+  }
   return { holdings };
 }
 

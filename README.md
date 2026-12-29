@@ -76,8 +76,9 @@ with simply buying and holding an index fund under the same costs.
   For example, 60% QQQ and 30% GLD leave 10% in cash earning the T-bill rate. The total cannot
   exceed 100%. Choosing Mix sets risk level 10, quarterly rebalancing and a two-year holdout
   when the period allows it. Fixed allocation gives every symbol in a preset or custom list
-  an equal share. Duplicate & edit opens older allocations with specific percentages as
-  unsaved mixes and keeps the original settings.
+  an equal share. Duplicate & edit opens older runs with specific percentages as unsaved
+  mixes and keeps the original settings. An all-cash run opens with a blank row because
+  a mix needs at least one holding.
   Below level 10 the form previews each holding and the cash left after the per-symbol cap
   and cash floor. At level 5, 60% QQQ and 30% GLD become 40% QQQ, 30% GLD and 30% cash.
   The volatility target can reduce holdings further as market conditions change. Switching to a
