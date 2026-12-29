@@ -5,7 +5,7 @@ import { compareLink } from "./compareUrl";
 import { ago, pct, signedNum } from "./format";
 import { newBacktestLink } from "./labPrefill";
 import type { Tone } from "./resultView";
-import { labelRun, neverRanked, noteLabels, type RunLabels, runName, runTitle } from "./runLabel";
+import { labelRun, neverRanked, noteLabels, type RunLabels, runName, runTitle, withLeverage } from "./runLabel";
 import type {
   Catalog,
   Comparison,
@@ -48,7 +48,7 @@ export interface LeaderRow {
 
 export interface Leaderboard {
   rows: LeaderRow[];
-  /** How many runs are ranked in all, when there are more than are listed; null otherwise. */
+  /** Total ranked runs and the luck warning, absent for an empty ranking. */
   countNote: string | null;
   /** What the toggle hides or shows; null when every run can be ranked, so there is no toggle. */
   unrankedNote: string | null;
@@ -88,9 +88,12 @@ export function leaderboard(
     name: runName(run, names),
     note: neverRanked(run)
       ? noteLabels(run)!
-      : run.mix_label && !run.name
-        ? names.strategy(run.strategy)
-        : `${names.strategy(run.strategy)} · ${run.mix_label ?? names.universe(run.universe)}`,
+      : withLeverage(
+          run.mix_label && !run.name
+            ? names.strategy(run.strategy)
+            : `${names.strategy(run.strategy)} · ${run.mix_label ?? names.universe(run.universe)}`,
+          run.leveraged,
+        ),
     edge: signedNum(run.sharpe_edge),
     tone: neverRanked(run) ? "neutral" : toneOf(run.sharpe_edge),
     unranked: neverRanked(run),
@@ -104,8 +107,9 @@ export function leaderboard(
   return {
     rows: [...ranked, ...unranked],
     countNote:
-      summary.ranking.length > LEADERBOARD_SIZE
-        ? `Top ${LEADERBOARD_SIZE} of ${summary.ranking.length} ranked runs.`
+      summary.ranking.length > 0
+        ? `Top pick from ${summary.ranking.length} ranked run${summary.ranking.length === 1 ? "" : "s"}. ` +
+          "The more you try, the more likely the top result is down to luck."
         : null,
     unrankedNote: unrankedNote(summary.biased.length, summary.old_scoring.length, showUnranked),
   };
@@ -373,9 +377,12 @@ export function roadToPaperTrading(summary: ResearchSummary): Road {
     done: beats,
     detail: !road
       ? "No ranked run yet"
-      : beats
-        ? `${name || "Your top-ranked run"} · Sharpe edge ${signedNum(road.sharpe_edge)}`
-        : `Your top-ranked run${name ? `, ${name},` : ""} trails SPY (${signedNum(road.sharpe_edge)})`,
+      : withLeverage(
+          beats
+            ? `${name || "Your top-ranked run"} · Sharpe edge ${signedNum(road.sharpe_edge)}`
+            : `Your top-ranked run${name ? `, ${name},` : ""} trails SPY (${signedNum(road.sharpe_edge)})`,
+          summary.ranking[0]?.leveraged,
+        ),
   };
   const steps: RoadStep[] = [
     first,
@@ -412,7 +419,7 @@ export function topRuns(summary: ResearchSummary, catalog: Catalog): TopRuns | n
   const top = new Set(summary.top_runs.map((r) => r.id));
   const runs = summary.ranking
     .filter((r) => top.has(r.id))
-    .map((r) => ({ id: r.id, name: names.run(r) }));
+    .map((r) => ({ id: r.id, name: withLeverage(names.run(r), r.leveraged) }));
   if (runs.length === 0) return null;
   return { runs, compareLink: compareLink(runs.map((r) => r.id)) };
 }

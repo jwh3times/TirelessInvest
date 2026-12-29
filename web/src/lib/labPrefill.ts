@@ -34,8 +34,11 @@ function rowsFor(mix: Mix): MixRow[] {
   }));
 }
 
-export function pickSavedMix(form: LabForm, mix: SavedMix): LabForm {
-  return { ...form, mixRows: rowsFor(mix), mixId: mix.id, mixName: mix.name };
+export function pickSavedMix(form: LabForm, mix: SavedMix, action: "select" | "save" = "select"): LabForm {
+  return {
+    ...form, mixRows: rowsFor(mix), mixId: mix.id, mixName: mix.name,
+    core: action === "save" ? form.core : [],
+  };
 }
 
 /** A historical copy can outlive its original. Never look up the run's weights by id. */
@@ -46,6 +49,11 @@ export function matchingMix(form: LabForm, holdings: Mix["holdings"], saved: Sav
     mix.holdings.every((h, i) =>
       h.symbol === holdings[i].symbol && h.fraction === holdings[i].fraction),
   );
+}
+
+/** Both saved mixes and the editor's normalized holdings use catalogue symbols. */
+export function isLeveraged(holdings: Mix["holdings"], leveragedSymbols: string[] = []) {
+  return holdings.some(({ symbol }) => leveragedSymbols.includes(symbol));
 }
 
 /** Check the entered percentages before converting them to fractions for the API. */
@@ -77,7 +85,31 @@ export function inspectMix(rows: MixRow[], catalog: Catalog, canUseCustom: boole
   });
   const total = Number((sum * 100).toPrecision(15));
   if (sum > 1) error ??= "The mix totals more than 100%. Reduce a percentage.";
-  return { total, cash: Math.max(0, Number((100 - total).toPrecision(12))), holdings, error };
+  const leveraged = isLeveraged(holdings, catalog.leveraged_funds);
+  return { total, cash: Math.max(0, Number((100 - total).toPrecision(12))), holdings, error, leveraged };
+}
+
+const previewPercent = new Intl.NumberFormat("en-US", { style: "percent", maximumFractionDigits: 4 });
+
+/** Mirror apply_risk's cap and cash buffer. Volatility needs prices on the decision day. */
+export function riskDial(form: LabForm, catalog: Catalog, mix: ReturnType<typeof inspectMix> | null) {
+  const level = catalog.risk_levels.find((r) => r.level === form.riskLevel);
+  const settings = form.pinnedRisk?.settings ?? level?.settings;
+  if (!settings || !mix || mix.error || (!form.pinnedRisk && form.riskLevel === 10)) {
+    return { level, settings, preview: null };
+  }
+
+  let invested = 0;
+  const holdings = mix.holdings.map(({ symbol, fraction }) => {
+    const capped = Math.min(fraction, settings.max_position_weight);
+    const after = capped * (1 - settings.cash_buffer);
+    invested += after;
+    return { symbol, before: previewPercent.format(fraction), after: previewPercent.format(after) };
+  });
+  const cash = previewPercent.format(Math.max(0, 1 - invested));
+  const note = settings.target_volatility == null ? null
+    : "The volatility target may reduce these holdings further, depending on market conditions that day.";
+  return { level, settings, preview: { holdings, cash, note } };
 }
 
 /** The form's values, as its inputs hold them. */
@@ -87,6 +119,7 @@ export interface LabForm {
   params: Record<string, string | boolean>;
   universeMode: "preset" | "custom" | "mix";
   mixRows: MixRow[];
+  core: string[];
   /** Keep the update target on edit, but drop the name from new requests. */
   mixId?: string;
   mixName?: string;
@@ -137,6 +170,7 @@ export function defaultForm({ catalog, today }: PrefillContext): LabForm {
     params: {},
     universeMode: "preset",
     mixRows: [{ symbol: "", percent: "" }],
+    core: [],
     preset,
     customSymbols: DEFAULT_SYMBOLS,
     startDate: ALL_DATA_START,
@@ -154,14 +188,32 @@ export function defaultForm({ catalog, today }: PrefillContext): LabForm {
   };
 }
 
+export const isTrendMix = (form: LabForm) =>
+  form.strategy === "sma_trend" && form.universeMode === "mix";
+
+export function coreNote(form: LabForm) {
+  return isTrendMix(form) && !form.core.length
+    ? "Keeping a core tested better in our historical runs."
+    : null;
+}
+
+const mixSchedule = (strategy: StrategyInfo) =>
+  strategy.key === "fixed_weights" ? "quarterly" : strategy.default_rebalance;
+
 /** Only a deliberate switch to Mix applies its defaults. Editing a default cancels its restore. */
 export function editForm(form: LabForm, patch: Partial<LabForm>, catalog: Catalog): LabForm {
   const next = { ...form, ...patch };
-  if (patch.mixRows) delete next.mixName;
+  if (patch.mixRows) {
+    delete next.mixName;
+    const symbols = new Set(next.mixRows.map((row) => row.symbol.trim().toUpperCase()));
+    next.core = next.core.filter((symbol) => symbols.has(symbol));
+  }
   const strategy = catalog.strategies.find((s) => s.key === next.strategy)!;
   if (patch.strategy && patch.strategy !== form.strategy) {
     next.params = {};
+    next.core = [];
     if (form.universeMode !== "mix") next.rebalance = strategy.default_rebalance;
+    else if (strategy.supports_mix) next.rebalance = mixSchedule(strategy);
   }
   if (patch.universeMode || patch.strategy) delete next.mixNotice;
   if (next.universeMode === "mix" && !strategy.supports_mix) {
@@ -174,7 +226,7 @@ export function editForm(form: LabForm, patch: Partial<LabForm>, catalog: Catalo
     next.beforeMix = { riskLevel, pinnedRisk, rebalance, holdoutYears, universeMode };
     next.riskLevel = 10;
     next.pinnedRisk = null;
-    next.rebalance = "quarterly";
+    next.rebalance = mixSchedule(strategy);
     // The API counts back two calendar years and requires a full year before that.
     const cutoff = new Date(`${form.endDate}T00:00:00Z`);
     if (Number.isFinite(cutoff.getTime())) {
@@ -284,24 +336,20 @@ export function baseType(prop: JsonSchemaProp): string | undefined {
   return prop.anyOf?.find((p) => p.type !== "null")?.type;
 }
 
-/** A strategy's parameter schema, as `[key, property]` pairs in the catalogue's order. */
-export function paramProps(strategy: StrategyInfo): [string, JsonSchemaProp][] {
-  return Object.entries(strategy.params_schema.properties ?? {});
+/** Editable parameters in catalogue order. Older requests alone use the weights parameter. */
+export function paramProps(strategy: StrategyInfo, mixing = false): [string, JsonSchemaProp][] {
+  return Object.entries(strategy.params_schema.properties ?? {}).filter(([key]) =>
+    key !== "weights" && key !== "core" && !(mixing && key === "concentrate"));
 }
 
 /** A run's saved parameter values as the inputs hold them. Keys the strategy doesn't have, and
  *  values left at the default (null), are dropped. */
 function paramInputs(strategy: StrategyInfo, saved: Record<string, unknown>) {
   const out: Record<string, string | boolean> = {};
-  for (const [key, prop] of paramProps(strategy)) {
+  for (const [key] of paramProps(strategy)) {
     const value = saved[key];
     if (value == null) continue;
-    if (baseType(prop) === "object") {
-      out[key] = Object.entries(value as Record<string, number>)
-        .map(([symbol, weight]) => `${symbol}:${weight}`)
-        .join(", ");
-    } else if (typeof value === "boolean") out[key] = value;
-    else out[key] = String(value);
+    out[key] = typeof value === "boolean" ? value : String(value);
   }
   return out;
 }
@@ -367,13 +415,19 @@ function prefillFromConfig(config: FormConfig, ctx: PrefillContext): Prefill {
     form.params = paramInputs(strategy, config.params ?? {});
     form.rebalance = config.rebalance;
   }
-  const { preset, symbols, mix } = config.universe;
-  if (mix) {
+  const { preset, symbols } = config.universe;
+  const mix = config.universe.mix ?? legacyMix(config.params?.weights);
+  if (mix?.holdings.length === 0) {
+    // The old API allowed all cash. Leave the default blank row so Run stays disabled.
+    form.universeMode = "mix";
+    notes.push("This run held 100% cash. A mix needs a positive holding. Choose what to invest in before running again.");
+  } else if (mix) {
     form.mixRows = rowsFor(mix);
     if (mix.name) form.mixName = mix.name;
     const { error } = inspectMix(form.mixRows, ctx.catalog, ctx.canUseCustomUniverse);
     if (error) notes.push(`${error} The form starts on a preset instead.`);
     else form.universeMode = "mix";
+    if (isTrendMix(form) && Array.isArray(config.params?.core)) form.core = config.params.core;
   } else {
     applyUniverse(form, preset != null ? { preset } : { symbols: symbols ?? [] }, ctx, notes);
   }
@@ -390,25 +444,24 @@ function prefillFromConfig(config: FormConfig, ctx: PrefillContext): Prefill {
   return { form, notes };
 }
 
-function parseWeights(text: string): Record<string, number> | null {
-  const trimmed = text.trim();
-  if (!trimmed) return null;
-  const out: Record<string, number> = {};
-  for (const part of trimmed.split(",")) {
-    const [sym, w] = part.split(":").map((s) => s.trim());
-    if (!sym || w === undefined || Number.isNaN(Number(w))) {
-      throw new Error(`Weights must look like "SPY:0.6, TLT:0.4" (got "${part.trim()}")`);
-    }
-    out[sym.toUpperCase()] = Number(w) > 1 ? Number(w) / 100 : Number(w);
+/** Older Fixed allocation runs keep fractions in the strategy parameters. */
+function legacyMix(weights: unknown): Mix | null {
+  if (!weights || typeof weights !== "object") return null;
+  const holdings = Object.entries(weights)
+    .map(([symbol, weight]) => ({ symbol: symbol.toUpperCase(), fraction: Number(weight) }))
+    .filter(({ fraction }) => fraction > 0);
+  // FixedWeightsParams tolerated a small excess. Match apply_risk's normalization.
+  const total = holdings.reduce((sum, h) => sum + h.fraction, 0);
+  if (total > 1) {
+    for (const holding of holdings) holding.fraction /= total;
   }
-  return out;
+  return { holdings };
 }
 
 /** The benchmark the run is measured against: the typed symbol, or SPY when it is blank. */
 export const benchmarkSymbol = (form: LabForm) => form.benchmark.trim().toUpperCase() || "SPY";
 
-/** The request the form's values make. Throws an Error with a message for the user when a value
- *  can't be read, such as malformed weights. */
+/** The request the form's values make. Invalid mixes raise an error for the user. */
 export function toRequest(
   form: LabForm, catalog: Catalog, canUseCustom = false, saved: SavedMix[] = [],
 ): BacktestRequest {
@@ -424,16 +477,11 @@ export function toRequest(
     universe = { symbols: form.customSymbols.split(/[\s,]+/).filter(Boolean) };
   } else universe = { preset: form.preset };
   const params: Record<string, unknown> = {};
-  for (const [key, prop] of paramProps(strategy)) {
-    if (form.universeMode === "mix" && key === "weights") continue;
+  if (isTrendMix(form) && form.core.length) params.core = form.core;
+  for (const [key, prop] of paramProps(strategy, form.universeMode === "mix")) {
     const raw = form.params[key];
     if (raw === undefined || raw === "") continue;
-    const type = baseType(prop);
-    if (type === "object") {
-      const weights = parseWeights(String(raw));
-      if (weights) params[key] = weights;
-    } else if (type === "boolean") params[key] = raw;
-    else params[key] = Number(raw);
+    params[key] = baseType(prop) === "boolean" ? raw : Number(raw);
   }
   return {
     name: form.name.trim() || null,

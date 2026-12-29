@@ -40,6 +40,15 @@ const run = (
 });
 
 describe("a run's badge", () => {
+  it("adds Leveraged alongside the verdict or exclusion and the custom label", () => {
+    const ranked = { ...run(better, { custom: true }), leveraged: true };
+    const old = { ...ranked, old_scoring: true };
+    expect(neverRanked(ranked)).toBe(false);
+    expect(labelRun(ranked).badges.map((b) => b.text)).toEqual(["Better risk-adjusted", "Leveraged"]);
+    expect(labelRun(old).badges.map((b) => b.text)).toEqual(["Old scoring", "Leveraged"]);
+    expect(noteLabels(old)).toBe("Old scoring · Custom universe · Leveraged");
+  });
+
   it.each([
     ["better", better, "Better risk-adjusted"],
     ["worse", worse, "Worse risk-adjusted"],

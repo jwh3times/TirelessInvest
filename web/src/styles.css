@@ -272,7 +272,7 @@ button.ghost.danger-text { color: var(--negTx); background: var(--pnl); }
   color: var(--tx2); }
 .verdict-badge.better { background: color-mix(in srgb, var(--acc) 14%, transparent); color: var(--accTx); }
 .verdict-badge.worse { background: color-mix(in srgb, var(--negFill) 14%, transparent); color: var(--negTx); }
-.verdict-badge.biased, .verdict-badge.old_scoring { background: var(--warnBg); color: var(--bmTx); }
+.verdict-badge.biased, .verdict-badge.old_scoring, .verdict-badge.leveraged { background: var(--warnBg); color: var(--bmTx); }
 .run-badges { display: inline-flex; flex-wrap: wrap; gap: 6px; }
 .table td.num .run-badges { justify-content: flex-end; }
 .old-scoring-note { margin: 0; }
@@ -386,6 +386,9 @@ button.ghost.danger-text { color: var(--negTx); background: var(--pnl); }
 .risk-table { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 0; }
 .risk-table div { background: var(--pnl2); border-radius: 10px; padding: 12px; }
 .risk-table dd { margin: 0; font-size: 18px; font-weight: 600; }
+.mix-preview { display: grid; gap: 8px; padding: 12px; background: var(--pnl2); border-radius: 10px; }
+.mix-preview .spread { flex-wrap: wrap; }
+.mix-preview ul { display: flex; flex-wrap: wrap; gap: 4px 20px; margin: 0; padding: 0; list-style: none; }
 .risk-note, .lab-panel p { margin: 0; }
 .risk-note strong { color: var(--tx); }
 .card.advanced { padding: 0 20px; }

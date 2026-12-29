@@ -94,6 +94,7 @@ class Momentum(Strategy):
 
 
 class SmaTrendParams(StrategyParams):
+    core: list[str] = Field(default_factory=list, description="Mix symbols always held.")
     sma_days: int = Field(200, ge=10, le=400, description="Moving-average length.")
     concentrate: bool = Field(
         False,
@@ -103,14 +104,19 @@ class SmaTrendParams(StrategyParams):
 
 
 class SmaTrend(Strategy):
+    supports_mix = True
     key = "sma_trend"
     label = "Trend following (moving average)"
     description = (
-        "Hold a symbol only while its price is above its moving average. Designed to sidestep "
-        "long bear markets at the cost of whipsaws in choppy ones."
+        "Hold each symbol while its price is above its moving average. With a mix, you can "
+        "keep a core invested and leave each other share in cash when below trend."
     )
     params_model = SmaTrendParams
     default_rebalance = "monthly"
+
+    def __init__(self, params: SmaTrendParams, *, mix: dict[str, float] | None = None) -> None:
+        super().__init__(params)
+        self.mix = mix
 
     def warmup_days(self) -> int:
         return self.params.sma_days  # type: ignore[attr-defined]
@@ -118,6 +124,18 @@ class SmaTrend(Strategy):
     def target_weights(self, close: pd.DataFrame) -> pd.Series:
         p: SmaTrendParams = self.params  # type: ignore[assignment]
         universe = tradable_symbols(close, 0)
+        if self.mix is not None:
+            # Only a complete window qualifies. Unused slots stay in cash.
+            average = close.iloc[-p.sma_days :].mean(skipna=False)
+            rising = close.iloc[-1] > average
+            return pd.Series(
+                {
+                    s: self.mix[s]
+                    for s in universe
+                    if s in p.core or (len(close) >= p.sma_days and rising[s])
+                },
+                dtype=float,
+            )
         symbols = tradable_symbols(close, p.sma_days)
         if not universe:
             return pd.Series(dtype=float)

@@ -25,12 +25,42 @@ const RULES: Rule[] = [
           Mix and enter a positive percentage for each of up to 50 different symbols. With 60% in
           QQQ and 30% in GLD, the other 10% stays in cash and earns the T-bill rate. The total
           cannot exceed 100%. Symbols outside the unbiased presets need custom symbol permission.
+          With a preset or custom list, Fixed allocation gives each symbol an equal share.
+        </p>
+        <p>
+          Try a quarterly mix of 60% SPY and 40% TLT, 60% QQQ and 40% gold (GLD), or
+          80% SPY and 20% gold. Each starts at level 10 with two years held out. We chose
+          them with hindsight, and our prices start in a period that suited them. Overview
+          counts all ranked runs because the more ideas you try, the more likely luck
+          explains the winner.
+        </p>
+        <p>
+          <strong>Leveraged</strong> means a mix or backtest includes a fund on our list that
+          targets two or three times the daily move of an index, sector, commodity, bond or
+          single stock, in either direction. That can amplify losses as well as gains. A fund
+          targeting the opposite move at 1× gets no label. Our list can miss a fund. When we
+          add one, earlier runs get the label too. Their rankings and verdicts stay the same.
         </p>
         <p>
           A mix starts at risk level 10 so the dial leaves your percentages alone. Prices move
-          those shares over time. Quarterly rebalancing brings them back toward your targets.
+          those shares over time. Fixed allocation brings them back toward your targets quarterly.
           You can change the schedule, lower the risk level or adjust the two-year holdout,
           which needs at least a year of earlier data.
+        </p>
+        <p>
+          With <Link to="/lab?strategy=sma_trend&universe=mix">Trend following</Link>, tick
+          the core you want to keep for this run. At each monthly check, each other symbol
+          gets its share only if it closes above its own moving average. Otherwise, including
+          when prices are missing, its share stays in cash earning the T-bill rate. The starter
+          always holds 40% gold and checks QQQ monthly for the other 60% using 200 days.
+          We chose it with hindsight to limit drops.
+        </p>
+        <p>
+          Below level 10, the preview shows how much stays in each symbol and in cash. At level
+          5, the 40% cap cuts QQQ from 60% to 40%. GLD stays at 30%, leaving 30% in cash.
+          Levels 1 and 2 also reduce each capped amount by 10% and 5% respectively to keep a
+          cash floor. The volatility target can reduce holdings further depending on market
+          conditions that day.
         </p>
         <p>
           Choose Save mix and give it a name of up to 60 characters. Only you can see it.
@@ -42,6 +72,9 @@ const RULES: Rule[] = [
           Picking past winners can flatter a backtest. Each result keeps the name and holdings
           it ran with, even if you change, rename or delete the saved mix. Filter History by Mixes
           to find the result, or use Duplicate &amp; edit to start from its copy.
+          Older runs with specific percentages open as unsaved mixes with the original risk,
+          rebalancing and holdout settings. If a run held only cash, you need to choose a
+          holding before you can run a mix.
         </p>
       </>
     ),

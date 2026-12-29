@@ -6,11 +6,17 @@ STRATEGIES: dict[str, type[Strategy]] = {
 }
 
 
-def build_strategy(key: str, params: dict | None = None) -> Strategy:
+def build_strategy(
+    key: str, params: dict | None = None, *, mix: dict[str, float] | None = None
+) -> Strategy:
     try:
         cls = STRATEGIES[key]
     except KeyError as exc:
         raise ValueError(f"unknown strategy '{key}'") from exc
+    if cls is SmaTrend:
+        return SmaTrend(cls.params_model.model_validate(params or {}), mix=mix)
+    if mix is not None:
+        params = {**(params or {}), "weights": mix}
     return cls(cls.params_model.model_validate(params or {}))
 
 

@@ -18,6 +18,88 @@ version with no section of its own (0.7.4, 0.7.5 and 0.7.10): its changes are in
 
 No unreleased changes.
 
+## [0.16.3] - 2026-12-29
+
+### Changed
+
+- build(deps): Bump `@fontsource/ibm-plex-sans` from `5.3.1` to `6.0.0` in `/web` (#305)
+
+## [0.16.2] - 2026-12-29
+
+### Changed
+
+- build(deps): Bump `@tanstack/react-query` from `5.108.9` to `5.108.10` in `/web` in the npm-minor-and-patch group (#304)
+
+## [0.16.1] - 2026-12-29
+
+### Changed
+
+- The product requirements now explain how Trend following uses a mix, which symbols
+  stay invested and when the rest of the mix earns the T-bill rate in cash.
+
+## [0.16.0] - 2026-12-29
+
+### Added
+
+- Trend following now accepts a mix. Choose a core to hold through market swings. Each
+  other symbol keeps its share only when it closes above its own moving average. Otherwise
+  that share earns the T-bill rate in cash.
+- Results show the core for each backtest. Duplicate & edit restores it so you can test
+  a different core with the same saved mix.
+- A new template holds 40% in gold (GLD) and checks QQQ against its 200-day moving
+  average each month for the other 60%.
+
+## [0.15.0] - 2026-12-29
+
+### Added
+
+- New backtest offers two quarterly starter mixes with gold (GLD), one with 60% QQQ and
+  one with 80% SPY. The descriptions explain how hindsight influenced the choices.
+- Overview shows how many ranked runs the top pick came from and explains why trying
+  more ideas makes a lucky winner more likely.
+
+### Changed
+
+- The 60% SPY and 40% TLT template now opens as an editable mix with the same settings
+  and backtest results.
+
+## [0.14.2] - 2026-12-29
+
+### Changed
+
+- Take the latest shared skills and scripts from `jwh3times/skills` (#301)
+
+## [0.14.1] - 2026-12-29
+
+### Changed
+
+- The product requirements now explain when mixes and backtests show **Leveraged**, why
+  earlier runs can gain the label, and how the fund list can miss a leveraged fund.
+
+## [0.14.0] - 2026-12-29
+
+### Added
+
+- **Leveraged** appears as you build a mix and in Saved mixes when a symbol matches the
+  app's list of leveraged funds. History, Overview, Research, Compare and results show the
+  same warning for backtests, including those on custom symbol lists. Earlier runs pick up
+  the label as the list grows. Rankings and verdicts stay the same.
+
+## [0.13.0] - 2026-12-29
+
+### Added
+
+- New backtest previews how the risk dial changes each holding in a mix and how much stays
+  in cash. The preview applies the per-symbol cap and cash floor. Market conditions can
+  reduce holdings further when the dial targets volatility.
+
+### Changed
+
+- Choose Mix to set percentages in Fixed allocation. Presets and custom lists give each
+  symbol an equal share. Weighted templates and older runs opened with Duplicate & edit
+  become unsaved mixes with their original settings. If a run held only cash, the form
+  asks you to choose a holding before running again.
+
 ## [0.12.7] - 2026-12-29
 
 ### Changed
