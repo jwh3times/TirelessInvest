@@ -49,8 +49,8 @@ export function matchingMix(form: LabForm, holdings: Mix["holdings"], saved: Sav
 }
 
 /** Both saved mixes and the editor's normalized holdings use catalogue symbols. */
-export function isLeveraged(holdings: Mix["holdings"], funds: string[] = []) {
-  return holdings.some(({ symbol }) => funds.includes(symbol));
+export function isLeveraged(holdings: Mix["holdings"], leveragedSymbols: string[] = []) {
+  return holdings.some(({ symbol }) => leveragedSymbols.includes(symbol));
 }
 
 /** Check the entered percentages before converting them to fractions for the API. */

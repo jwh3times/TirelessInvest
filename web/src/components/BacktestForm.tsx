@@ -44,7 +44,7 @@ import type {
   StrategyInfo,
   UniverseInfo,
 } from "../lib/types";
-import { Badge } from "./RunBadges";
+import { LeverageBadge } from "./RunBadges";
 import { SavedMixes, useSavedMixes } from "./SavedMixes";
 import { useIsPhone } from "./useIsPhone";
 
@@ -229,7 +229,7 @@ export function BacktestForm(props: Props) {
   );
   const mixEditor = mix && (
     <>
-      <SavedMixes library={library} funds={catalog.leveraged_funds} checking={checkingMix} editor={{
+      <SavedMixes library={library} leveragedSymbols={catalog.leveraged_funds} checking={checkingMix} editor={{
         target: target?.unavailable_reason ? undefined : target,
         edited: !matched,
         holdings: mix.holdings,
@@ -672,7 +672,7 @@ function LastTime({ strategy }: { strategy: StrategyInfo }) {
       ? <span className="small muted">{labelRun(run).badges.map((b) => b.text).join(" · ")}</span>
       : <span className="run-badges">
           <span className={`mono strong ${edge > 0 ? "edge-up" : "edge-down"}`}>{signedNum(edge)} Sharpe edge</span>
-          {run.leveraged && <Badge kind="leveraged" />}
+          <LeverageBadge leveraged={run.leveraged} />
         </span>;
   }
   return (
@@ -737,7 +737,7 @@ function MixEditor({ rows, onChange, mix }: {
             onChange([...rows, { symbol: "", percent: "" }]);
           }}>+ Add holding</button>
         <output className="mono small" aria-live="polite">
-          Total {mix.total}% · Cash {mix.cash}% {mix.leveraged && <Badge kind="leveraged" />}
+          Total {mix.total}% · Cash {mix.cash}% <LeverageBadge leveraged={mix.leveraged} />
         </output>
       </div>
       {mix.error && <p className="error small">{mix.error}</p>}

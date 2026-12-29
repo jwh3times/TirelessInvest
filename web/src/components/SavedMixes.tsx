@@ -52,9 +52,9 @@ interface Editor {
 }
 
 /** Without run permission the list and confirmed deletion still work. */
-export function SavedMixes({ library: { list, write }, editor, checking, funds }: {
+export function SavedMixes({ library: { list, write }, editor, checking, leveragedSymbols }: {
   library: Library;
-  funds?: string[];
+  leveragedSymbols?: string[];
   editor?: Editor;
   checking?: boolean;
 }) {
@@ -64,7 +64,7 @@ export function SavedMixes({ library: { list, write }, editor, checking, funds }
   const [notice, setNotice] = useState("");
   const mixes = list.data ?? [];
   const available = mixes.filter((m) => !m.unavailable_reason);
-  const label = (m: SavedMix) => withLeverage(m.name, isLeveraged(m.holdings, funds));
+  const label = (m: SavedMix) => withLeverage(m.name, isLeveraged(m.holdings, leveragedSymbols));
   const target = editor?.target;
   const canSave = editor?.valid && (action !== "rename" || (target && !editor.edited));
 
@@ -183,7 +183,7 @@ export function SavedMixes({ library: { list, write }, editor, checking, funds }
   );
 }
 
-export function SavedMixesOnly({ funds }: { funds?: string[] }) {
+export function SavedMixesOnly({ leveragedSymbols }: { leveragedSymbols?: string[] }) {
   const library = useSavedMixes();
-  return <SavedMixes library={library} funds={funds} />;
+  return <SavedMixes library={library} leveragedSymbols={leveragedSymbols} />;
 }

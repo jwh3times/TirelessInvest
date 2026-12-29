@@ -22,12 +22,12 @@ const risk = (max: number, vol: number | null, cash = 0): RiskSettings => ({
 });
 
 it("flags a leveraged mix as soon as a symbol matches the catalogue in any case", () => {
-  const funds = { ...catalog, leveraged_funds: ["SSO"] };
+  const catalogWithLeverage = { ...catalog, leveraged_funds: ["SSO"] };
   const rows = [{ symbol: "SPY", percent: "60" }, { symbol: " sSo ", percent: "" }];
-  expect(inspectMix(rows, funds, true).leveraged).toBe(true);
+  expect(inspectMix(rows, catalogWithLeverage, true).leveraged).toBe(true);
   expect(inspectMix(rows, catalog, true).leveraged).toBe(false);
   rows[1].symbol = "SSOL";
-  expect(inspectMix(rows, funds, true).leveraged).toBe(false);
+  expect(inspectMix(rows, catalogWithLeverage, true).leveraged).toBe(false);
 });
 
 // The catalogue as the API serves it, trimmed to what the form reads.

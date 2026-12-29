@@ -2,7 +2,7 @@
 // A run on a survivorship-biased universe, or with old scoring, is never ranked, so no list may
 // show it as better or worse: its badges say why instead. Its result page still shows the verdict,
 // beside the warning.
-import type { BacktestListItem, Verdict } from "./types";
+import type { BacktestListItem, RunFlags, Verdict } from "./types";
 
 /** A single line needs room for the weights even when the run has a name. */
 export const runTitle = (name: string | null, mixLabel: string | undefined, strategy: string) =>
@@ -27,7 +27,7 @@ export interface RunLabels {
 
 /** A list item always has a verdict; a compared run has none when the runs share fewer than two
  *  dates, and is then not comparable. */
-export type Labelled = Pick<BacktestListItem, "biased" | "custom" | "old_scoring" | "leveraged"> & {
+export type Labelled = RunFlags & {
   verdict: Verdict | null;
 };
 
@@ -54,7 +54,7 @@ export function withLeverage(text: string, leveraged?: boolean): string {
   return leveraged ? `${text} · ${BADGE_TEXT.leveraged}` : text;
 }
 
-type Flags = Pick<Labelled, "biased" | "old_scoring">;
+type Flags = Pick<RunFlags, "biased" | "old_scoring">;
 
 /** Whether the run stays out of every ranking whatever its figures, so that no list may colour
  *  them as a win or a loss. */
@@ -85,7 +85,7 @@ export function labelRun(run: Labelled): RunLabels {
 }
 
 /** Exclusions, custom symbols and leverage beside the run's name. Null for a plain run. */
-export function noteLabels(run: Flags & { custom?: boolean; leveraged?: boolean }): string | null {
+export function noteLabels(run: Omit<RunFlags, "custom"> & { custom?: boolean }): string | null {
   const labels = unrankedKinds(run).map((kind) => BADGE_TEXT[kind]);
   if (run.custom) labels.push(CUSTOM_LABEL);
   if (run.leveraged) labels.push(BADGE_TEXT.leveraged);
