@@ -18,6 +18,13 @@ version with no section of its own (0.7.4, 0.7.5 and 0.7.10): its changes are in
 
 No unreleased changes.
 
+## [0.14.1] - 2026-12-29
+
+### Changed
+
+- The product requirements now explain when mixes and backtests show **Leveraged**, why
+  earlier runs can gain the label, and how the fund list can miss a leveraged fund.
+
 ## [0.14.0] - 2026-12-29
 
 ### Added
