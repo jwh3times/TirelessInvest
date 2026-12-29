@@ -221,12 +221,12 @@ schedule was the strategy default and the user left it alone, the new strategy's
   - symbols that start trading after the start date;
   - data beginning later than requested;
   - not enough history for the lookback window.
-- **Leveraged** (#284) appears in History, Overview, Research, Compare and on the result
-  page when a run includes a fund on the list in §6.6. The label appears alongside any
-  verdict and other warnings. Each time the API reads a run, it checks the original
-  symbols saved for that preset, custom list or mix. Adding a fund to the list can label
-  earlier runs. Changing a preset or editing a saved mix cannot. The run keeps its
-  ranking and verdict.
+- History, Overview, Compare and the result page show **Leveraged** (#284) alongside
+  any verdict and other warnings when a run includes a fund on the list in §6.6. Research
+  also shows it on the link to a strategy's highest-ranked mix (§6.5). Each time the API
+  reads a run, it checks the original symbols saved for that preset, custom list or mix.
+  Adding a fund to the list can label earlier runs. Changing a preset or editing a saved
+  mix cannot. The label leaves rankings and verdicts unchanged.
 - Every run is saved to the user's history and has a permalink, which Copy link copies. A
   finished run opens on that page. A link can also preselect a strategy and a universe.
 - **Duplicate & edit**, available from the result page or History, opens New backtest with
