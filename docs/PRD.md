@@ -157,21 +157,27 @@ Seeded flags:
 | Simulated deposit | $100 – $100,000,000. Default $10,000 |
 | Risk level | 1–10, default 5 (Moderate). Choosing Mix starts at 10 (§6.7). Explicit settings can override the preset |
 | Holdout | Optional: hold out the last N whole years (1 or more) before the end date, reported separately from the in-sample period; at least a year must remain in-sample, or the request is refused; the form offers 1–3 years, and a duplicated run keeps its own length. **Decided** (Q7) and built (#26) |
-| Rebalance schedule | never / daily / weekly / monthly / quarterly. Defaults to the strategy's own unless the user chooses Mix |
+| Rebalance schedule | never / daily / weekly / monthly / quarterly. Defaults to the strategy's schedule, except that Fixed allocation with a mix starts quarterly |
 | Costs | Fee 0 bps and slippage 5 bps by default, adjustable |
 | Rebalance threshold | Skip trades smaller than 0.5% of equity, to avoid pointless churn |
 | Benchmark | Default `SPY` |
 | Name | Optional label for the run, separate from the mix name |
 
-**Choosing Mix** (#281). With Fixed allocation, choosing Mix sets quarterly rebalancing and
-risk level 10 so the risk dial leaves the target percentages intact. The form sets a two-year
-holdout if that leaves at least a year in-sample. Otherwise it keeps the current holdout.
-Templates and Duplicate & edit keep their own settings.
+**Choosing Mix** (#281, #286). Fixed allocation starts with quarterly rebalancing. Trend
+following keeps its monthly checks. Both start at risk level 10 so the risk dial leaves the
+target percentages intact. The form sets a two-year holdout if that leaves at least a year
+in-sample. Otherwise it keeps the current holdout. Templates and Duplicate & edit keep their
+own settings.
+
+With Trend following, the user ticks the symbols to keep invested as the **core** (§6.5).
+The boxes start unchecked. While the core is empty, the form says that keeping a core
+tested better in our historical runs. Removing a symbol also removes it from the core.
 
 Choosing a mix from **Saved mixes** fills in the symbols and percentages in their saved
-order, leaving the other backtest settings alone. The form uses the saved name only while
-the rows match. Editing a row makes the mix unsaved again. Any backtest run with unsaved
-edits shows the weights instead of the mix name (§6.6).
+order and clears the core selection. Saving or renaming the current mix keeps the selection.
+The form uses the saved name only while the rows match. Editing a row makes the mix
+unsaved again. Any backtest run with unsaved edits shows the weights instead of the
+mix name (§6.6).
 
 Leaving Mix restores the earlier settings except those the user changed while editing the mix.
 Strategies that choose their own weights disable Mix and explain why. Switching to one brings
@@ -229,9 +235,10 @@ schedule was the strategy default and the user left it alone, the new strategy's
   mix cannot. The label leaves rankings and verdicts unchanged.
 - Every run is saved to the user's history and has a permalink, which Copy link copies. A
   finished run opens on that page. A link can also preselect a strategy and a universe.
+- The result lists any core symbols alongside the run's other settings.
 - **Duplicate & edit**, available from the result page or History, opens New backtest with
-  the original settings and holdings. Changing, renaming or deleting a saved mix leaves
-  the original result, mix name and ordered holdings intact. A repeat run uses the mix name
+  the original settings, holdings and core selection. Changing, renaming or deleting a saved
+  mix leaves the original result, mix name and ordered holdings intact. A repeat run uses the mix name
   only if a saved mix still matches both the original name and the holdings. If the user
   can still run backtests but can no longer use a symbol, the form explains why and starts
   on a preset.
@@ -248,8 +255,19 @@ research.
 |---|---|---|---|
 | **Buy and hold / fixed allocation** | Use the mix's target percentages. On a preset or custom list, use the supplied weights or equal weights by default | never (quarterly when the user chooses Mix) | `weights` (e.g. SPY:0.6, TLT:0.4) for presets and custom lists only |
 | **Momentum rotation** | Hold the top N symbols by trailing return; optionally go to cash if even the leaders are falling | monthly | lookback 252d, skip 21d, top N 3, absolute filter on |
-| **Trend following** | Hold a symbol only while its price is above its moving average | monthly | SMA 200d, concentrate off |
+| **Trend following** | Hold the optional core of a mix and any other symbol that closes above its own moving average | monthly | SMA 200d, concentrate off, empty core |
 | **Short-term mean reversion** | Buy the worst recent decliners within a long-term uptrend. Flag-gated | weekly | lookback 5d, trend SMA 200d, hold 3 |
+
+**Core plus trend** (#286). At each check, the strategy targets each core symbol's share
+regardless of its price trend. Each other symbol gets its own share only if its closing
+price is strictly above its simple moving average. If the close is at or below the average
+or the full price history for that average is unavailable, that share stays in cash earning
+the T-bill rate. No other symbol gets the unused share.
+
+The starter template always holds 40% in gold (GLD). It checks QQQ against its 200-day
+average monthly for the other 60%. It starts at risk level 10 and holds out the last two
+years. The description explains that we chose it with hindsight to limit drops and that
+beating SPY's return was outside its goal.
 
 **Research.** The Research page explains each strategy, universe and risk level from the live
 catalogue. Beside each strategy it shows the user's own record: their runs, the best Sharpe edge,
@@ -267,8 +285,13 @@ for each of 1–50 distinct symbols. The form shows the running total and remain
 invalid or repeated symbols, percentages at or below zero and totals above 100% before the run.
 For example, 60% QQQ and 30% GLD leave 10% in cash earning the T-bill rate.
 
-Only Fixed allocation accepts a mix. The API rejects a request that supplies both a mix and
-`weights`. An unnamed mix appears by its weights, such as `QQQ 60 / GLD 30`. For more than
+Fixed allocation and Trend following accept mixes. The API rejects a request that supplies
+both a mix and `weights`. For Trend following, the core (`params.core`) belongs to the
+backtest, so the same saved mix can be tested with different cores. The API rejects a core
+without a mix or with symbols outside the mix. With a mix, the form hides the option to
+split all the money among rising symbols and the API rejects `concentrate: true`.
+
+An unnamed mix appears by its weights, such as `QQQ 60 / GLD 30`. For more than
 three holdings, the label shows the first three and a count of the rest. Compare checks all
 holdings even when the labels match. History can filter to Mixes. Overview groups them in
 one column and offers **+ Run** only for strategies that accept a mix.
