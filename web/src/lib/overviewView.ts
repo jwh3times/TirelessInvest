@@ -48,7 +48,7 @@ export interface LeaderRow {
 
 export interface Leaderboard {
   rows: LeaderRow[];
-  /** How many runs are ranked in all, when there are more than are listed; null otherwise. */
+  /** Total ranked runs and the luck warning, absent for an empty ranking. */
   countNote: string | null;
   /** What the toggle hides or shows; null when every run can be ranked, so there is no toggle. */
   unrankedNote: string | null;
@@ -107,8 +107,9 @@ export function leaderboard(
   return {
     rows: [...ranked, ...unranked],
     countNote:
-      summary.ranking.length > LEADERBOARD_SIZE
-        ? `Top ${LEADERBOARD_SIZE} of ${summary.ranking.length} ranked runs.`
+      summary.ranking.length > 0
+        ? `Top pick from ${summary.ranking.length} ranked run${summary.ranking.length === 1 ? "" : "s"}. ` +
+          "The more you try, the more likely the top result is down to luck."
         : null,
     unrankedNote: unrankedNote(summary.biased.length, summary.old_scoring.length, showUnranked),
   };

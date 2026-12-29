@@ -1838,21 +1838,45 @@ def test_catalog_names_the_dials_default_level(client, db):
     assert client.get("/catalog", headers=auth(token)).json()["default_risk_level"] == 5
 
 
-def test_catalog_templates_are_four_starting_points_that_each_run(client, db):
-    """New backtest fills its form from one; the form's end date is today."""
+def test_catalog_templates_each_run_with_default_permissions(client, db, stored_prices):
+    """Use the same stored prices for both versions of the balanced starter."""
     _, token = make_user(db)
     catalog = client.get("/catalog", headers=auth(token)).json()
     templates = catalog["templates"]
     assert [t["name"] for t in templates] == [
         "60/40 SPY + TLT",
+        "60% QQQ / 40% gold",
+        "80% SPY / 20% gold",
         "Trend 200d on multi-asset",
         "Momentum top 3 on US sectors",
         "Buy and hold SPY",
     ]
+    for template, weights in zip(
+        templates[:3],
+        [{"SPY": 0.6, "TLT": 0.4}, {"QQQ": 0.6, "GLD": 0.4}, {"SPY": 0.8, "GLD": 0.2}],
+        strict=True,
+    ):
+        config = template["config"]
+        assert config["params"] == {}
+        assert config["universe"] == {
+            "mix": {"holdings": [{"symbol": s, "fraction": w} for s, w in weights.items()]}
+        }
+        assert config["rebalance"] == "quarterly"
+        assert config["holdout_years"] == 2
     for template in templates:
-        request = {**template["config"], "end_date": date.today().isoformat()}
+        request = {**template["config"], "end_date": "2020-12-31"}
         r = client.post("/backtests", json=request, headers=auth(token))
         assert r.status_code == 201, (template["key"], r.text)
+        if template["key"] == "sixty_forty":
+            legacy = {
+                **request,
+                "universe": {"preset": "multi_asset"},
+                "params": {"weights": {"SPY": 0.6, "TLT": 0.4}},
+            }
+            previous = client.post("/backtests", json=legacy, headers=auth(token)).json()["report"]
+            current = r.json()["report"]
+            for key in ("series", "summary", "verdict", "in_sample", "holdout"):
+                assert current[key] == previous[key]
     # A fixed mix is held as written: its level caps no symbol, so 60% SPY stays 60%.
     caps = {r["level"]: r["settings"]["max_position_weight"] for r in catalog["risk_levels"]}
     for template in templates:

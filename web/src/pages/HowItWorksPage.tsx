@@ -28,6 +28,13 @@ const RULES: Rule[] = [
           With a preset or custom list, Fixed allocation gives each symbol an equal share.
         </p>
         <p>
+          Try a quarterly mix of 60% SPY and 40% TLT, 60% QQQ and 40% gold (GLD), or
+          80% SPY and 20% gold. Each starts at level 10 with two years held out. We chose
+          them with hindsight, and our prices start in a period that suited them. Overview
+          counts all ranked runs because the more ideas you try, the more likely luck
+          explains the winner.
+        </p>
+        <p>
           <strong>Leveraged</strong> means a mix or backtest includes a fund on our list that
           targets two or three times the daily move of an index, sector, commodity, bond or
           single stock, in either direction. That can amplify losses as well as gains. A fund
