@@ -18,6 +18,21 @@ version with no section of its own (0.7.4, 0.7.5 and 0.7.10): its changes are in
 
 No unreleased changes.
 
+## [0.13.0] - 2026-12-29
+
+### Added
+
+- New backtest previews how the risk dial changes each holding in a mix and how much stays
+  in cash. The preview applies the per-symbol cap and cash floor. Market conditions can
+  reduce holdings further when the dial targets volatility.
+
+### Changed
+
+- Choose Mix to set percentages in Fixed allocation. Presets and custom lists give each
+  symbol an equal share. Weighted templates and older runs opened with Duplicate & edit
+  become unsaved mixes with their original settings. If a run held only cash, the form
+  asks you to choose a holding before running again.
+
 ## [0.12.7] - 2026-12-29
 
 ### Changed
