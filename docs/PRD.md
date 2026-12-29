@@ -264,10 +264,10 @@ price is strictly above its simple moving average. If the close is at or below t
 or the full price history for that average is unavailable, that share stays in cash earning
 the T-bill rate. No other symbol gets the unused share.
 
-The starter template always holds 40% in gold (GLD). It checks QQQ against its 200-day
-average monthly for the other 60%. It starts at risk level 10 and holds out the last two
-years. The description explains that we chose it with hindsight to limit drops and that
-beating SPY's return was outside its goal.
+At each monthly check, the starter template targets 40% in gold (GLD) regardless of trend.
+It checks QQQ against its 200-day average for the other 60%. It starts at risk level 10
+and holds out the last two years. The description explains that we chose it with hindsight
+to limit drops. It makes no claim that the mix will beat SPY's return.
 
 **Research.** The Research page explains each strategy, universe and risk level from the live
 catalogue. Beside each strategy it shows the user's own record: their runs, the best Sharpe edge,
