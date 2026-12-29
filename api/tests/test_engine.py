@@ -51,6 +51,51 @@ def test_buy_and_hold_matches_price_return_without_costs():
     assert len(result.trades) == 1
 
 
+def test_monthly_trend_mix_keeps_core_and_earns_interest_after_selling():
+    dates = pd.bdate_range("2024-01-01", "2024-04-02")
+    close = pd.DataFrame({"GLD": 150.0 - np.arange(len(dates)), "QQQ": 100.0}, index=dates)
+    close.loc["2024-01-31":"2024-02-14", "QQQ"] = 110
+    close.loc["2024-02-28":"2024-02-29", "QQQ"] = 90
+    close.loc["2024-03-28":, "QQQ"] = 120
+    strategy = build_strategy(
+        "sma_trend", {"sma_days": 10, "core": ["GLD"]}, mix={"GLD": 0.4, "QQQ": 0.6}
+    )
+    assert strategy.target_weights(close.iloc[:5]).to_dict() == {"GLD": 0.4}
+    assert strategy.target_weights(close.loc[:"2024-01-31"]).to_dict() == {"GLD": 0.4, "QQQ": 0.6}
+    rates = tbill_at(dates)
+    rates.loc["2024-03-04"] = 0.001
+    result = simulate(
+        Bars(open=close.shift().fillna(close), close=close),
+        strategy,
+        start=date(2024, 1, 1),
+        starting_cash=10000,
+        rebalance="monthly",
+        tbill=rates,
+        costs=NO_COSTS,
+    )
+    assert [(t.date, t.side) for t in result.trades if t.symbol == "QQQ"] == [
+        (date(2024, 2, 1), "buy"),
+        (date(2024, 3, 1), "sell"),
+        (date(2024, 4, 1), "buy"),
+    ]
+    assert result.total_interest == pytest.approx(result.equity.loc["2024-02-29"] * 0.6 * 0.001)
+    assert result.final_shares["GLD"] > 0
+
+
+def test_trend_slots_follow_individual_averages_and_preserve_plain_trend():
+    prices = pd.DataFrame({"A": range(11), "B": range(11, 0, -1)})
+    params = {"sma_days": 10}
+    trend = build_strategy("sma_trend", params, mix={"A": 0.3, "B": 0.7})
+    assert trend.target_weights(prices.iloc[:9]).empty
+    assert trend.target_weights(prices.iloc[:10]).to_dict() == {"A": 0.3}
+    assert trend.target_weights(prices.mask(prices == 3)).empty
+    assert trend.target_weights(prices).to_dict() == {"A": 0.3}
+    assert trend.target_weights(prices.iloc[::-1]).to_dict() == {"B": 0.7}
+    assert build_strategy("sma_trend", params).target_weights(prices).to_dict() == {"A": 0.5}
+    split = build_strategy("sma_trend", {**params, "concentrate": True})
+    assert split.target_weights(prices).to_dict() == {"A": 1.0}
+
+
 def test_costs_reduce_returns():
     bars = synthetic_bars(["A", "B", "C"], date(2020, 1, 1), date(2022, 12, 31))
     kwargs = dict(

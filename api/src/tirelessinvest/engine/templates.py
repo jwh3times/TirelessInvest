@@ -90,6 +90,17 @@ TEMPLATES: tuple[Template, ...] = (
         risk_level=UNCAPPED,
     ),
     Template(
+        key="core_trend",
+        name="40% gold always held, 60% QQQ on trend",
+        description="Hold GLD and check QQQ against its 200-day average monthly. "
+        "Chosen with hindsight to limit drops rather than beat SPY's return.",
+        strategy="sma_trend",
+        universe={"GLD": 0.4, "QQQ": 0.6},
+        rebalance="monthly",
+        params={"sma_days": 200, "core": ["GLD"]},
+        risk_level=UNCAPPED,
+    ),
+    Template(
         key="trend_multi_asset",
         name="Trend 200d on multi-asset",
         description="Hold each asset only while it is above its 200-day average.",

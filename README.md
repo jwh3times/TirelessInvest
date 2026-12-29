@@ -60,7 +60,7 @@ with simply buying and holding an index fund under the same costs.
   |---|---|
   | Buy and hold / fixed allocation | Hold a fixed mix, optionally rebalanced on a schedule |
   | Momentum rotation | Hold the strongest few symbols by trailing return |
-  | Trend following | Hold a symbol only while it is above its moving average |
+  | Trend following | Hold the core and any other symbol above its own moving average |
   | Short-term mean reversion | Buy recent losers within an uptrend. Behind a feature flag |
 
 - **Risk dial (1–10, default 5, Moderate)**, kept separate from strategy choice. Levels 1–8 cap
@@ -72,10 +72,10 @@ with simply buying and holding an index fund under the same costs.
   ETF, large/mid/small-cap ETFs, multiple asset classes, sectors and a deliberately labelled
   *survivorship-biased* list of today's mega caps.
 - **Mixes** let you choose how much to hold in each of 1 to 50 symbols. In New backtest,
-  choose Fixed allocation, then Mix. Enter each symbol once and give it a positive percentage.
+  choose Fixed allocation or Trend following, then Mix. Give each symbol a positive percentage.
   For example, 60% QQQ and 30% GLD leave 10% in cash earning the T-bill rate. The total cannot
-  exceed 100%. Choosing Mix sets risk level 10, quarterly rebalancing and a two-year holdout
-  when the period allows it. Fixed allocation gives every symbol in a preset or custom list
+  exceed 100%. Mix starts at risk level 10 with a two-year holdout
+  when the period allows it. Fixed allocation rebalances quarterly and gives each preset or custom symbol
   an equal share. Templates and Duplicate & edit keep their own settings. A template or older
   run with specific percentages opens as an unsaved mix of its non-zero holdings. An all-cash
   run opens with a blank row because a mix needs at least one holding.
@@ -90,6 +90,12 @@ with simply buying and holding an index fund under the same costs.
   `universe.mix.holdings` as a list of objects such as `{"symbol":"QQQ","fraction":0.6}`.
   A mix can include an optional `universe.mix.name`.
   Filter History by Mixes to find these runs. The usual ranking rules apply.
+- **Core plus trend** checks the mix monthly. Tick the symbols to hold at their percentages
+  regardless of trend. The core belongs to the run (`params.core`), so you can reuse the mix.
+  Each remaining share earns the T-bill rate in cash unless that symbol closes above its own
+  moving average with a full history. No share moves to another symbol. The template holds
+  40% GLD and tests 60% QQQ against its 200-day average. It was chosen with hindsight to
+  limit drops.
 - **Leveraged** appears on a mix or backtest that includes a known fund targeting two or
   three times a daily move in either direction. Plain −1× inverse funds are excluded.
   The [fund list](api/src/tirelessinvest/engine/universes.py) is checked against issuer

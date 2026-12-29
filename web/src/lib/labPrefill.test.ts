@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  coreNote,
   defaultForm,
   editForm,
   holdoutChoices,
@@ -62,11 +63,16 @@ const catalog: Catalog = {
     },
     {
       key: "sma_trend",
+      supports_mix: true,
       label: "Trend following",
       description: "Hold while above the average.",
       default_rebalance: "monthly",
       params_schema: {
-        properties: { sma_days: { type: "integer", default: 200, title: "Sma Days" } },
+        properties: {
+          sma_days: { type: "integer", default: 200, title: "Sma Days" },
+          concentrate: { type: "boolean", default: false },
+          core: { type: "array" },
+        },
       },
       available: true,
     },
@@ -370,6 +376,34 @@ const saved = (over: Partial<RunConfig> = {}): RunConfig => ({
   holdout_years: 2,
   symbols: ["XLB", "XLK"],
   ...over,
+});
+
+it("keeps the core on the trend run and drops removed symbols", () => {
+  const { form } = prefillFromQuery(new URLSearchParams("strategy=sma_trend&universe=mix"), ctx);
+  expect(form).toMatchObject({ riskLevel: 10, holdoutYears: 2, rebalance: "monthly", core: [] });
+  expect(coreNote(form)).toContain("Keeping a core tested better");
+  const rows = [{ symbol: "GLD", percent: "40" }, { symbol: "QQQ", percent: "60" }];
+  const chosen = editForm(form, {
+    mixRows: rows, core: ["GLD"], params: { sma_days: "125", concentrate: true },
+  }, catalog);
+  expect(coreNote(chosen)).toBeNull();
+  const request = toRequest(chosen, catalog);
+  expect(request.params).toEqual({ core: ["GLD"], sma_days: 125 });
+  const copy = prefillFromRun(saved({
+    strategy: "sma_trend", params: request.params, universe: request.universe,
+  }), ctx).form;
+  expect(copy.core).toEqual(["GLD"]);
+  const reduced = editForm(copy, { mixRows: rows.slice(1) }, catalog);
+  expect(toRequest(reduced, catalog).params).toEqual({ sma_days: 125 });
+  expect(coreNote(reduced)).toBeTruthy();
+  const fixed = editForm(chosen, { strategy: "fixed_weights" }, catalog);
+  expect(coreNote(fixed)).toBeNull();
+  expect(fixed.rebalance).toBe("quarterly");
+  expect(editForm(fixed, { strategy: "sma_trend" }, catalog)).toMatchObject({
+    rebalance: "monthly", core: [],
+  });
+  const preset = editForm(chosen, { universeMode: "preset" }, catalog);
+  expect(toRequest(preset, catalog).params).toEqual({ sma_days: 125, concentrate: true });
 });
 
 describe("risk dial for a mix", () => {

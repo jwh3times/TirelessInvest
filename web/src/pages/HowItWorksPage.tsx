@@ -43,9 +43,17 @@ const RULES: Rule[] = [
         </p>
         <p>
           A mix starts at risk level 10 so the dial leaves your percentages alone. Prices move
-          those shares over time. Quarterly rebalancing brings them back toward your targets.
+          those shares over time. Fixed allocation brings them back toward your targets quarterly.
           You can change the schedule, lower the risk level or adjust the two-year holdout,
           which needs at least a year of earlier data.
+        </p>
+        <p>
+          With <Link to="/lab?strategy=sma_trend&universe=mix">Trend following</Link>, tick
+          the core you want to keep for this run. At each monthly check, each other symbol
+          gets its share only if it closes above its own moving average. Otherwise, including
+          when prices are missing, its share stays in cash earning the T-bill rate. The starter
+          always holds 40% gold and checks QQQ monthly for the other 60% using 200 days.
+          We chose it with hindsight to limit drops.
         </p>
         <p>
           Below level 10, the preview shows how much stays in each symbol and in cash. At level

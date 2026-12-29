@@ -26,6 +26,7 @@ import {
   type LabForm,
   matchingMix,
   type MixRow,
+  coreNote,
   paramProps,
   pickSavedMix,
   riskDial,
@@ -208,8 +209,9 @@ export function BacktestForm(props: Props) {
     }
   }
 
-  const params = !mixing && paramProps(strategy).length > 0 && (
-    <StrategyParams strategy={strategy} values={form.params}
+  const fields = paramProps(strategy, mixing);
+  const params = fields.length > 0 && (
+    <StrategyParams fields={fields} values={form.params}
       onChange={(params) => set({ params })} />
   );
   const customSymbols = (
@@ -225,7 +227,7 @@ export function BacktestForm(props: Props) {
   const mixHint = strategy.key === "fixed_weights" && !mixing ? (
     <p className="small sec">Fixed allocation gives each symbol an equal share. Choose Mix to set percentages.</p>
   ) : !strategy.supports_mix && (
-    <p className="small sec">This strategy chooses its own weights. Select Fixed allocation to use a mix.</p>
+    <p className="small sec">Choose Fixed allocation or Trend following to use a mix.</p>
   );
   const mixEditor = mix && (
     <>
@@ -241,6 +243,21 @@ export function BacktestForm(props: Props) {
       }} />
       <fieldset disabled={saving}>
         <MixEditor rows={form.mixRows} onChange={(mixRows) => set({ mixRows })} mix={mix} />
+        {strategy.key === "sma_trend" && (
+          <fieldset className="mix-editor">
+            <legend>Core · always held</legend>
+            <p className="small sec">Unchecked symbols stay in cash unless above their moving average.</p>
+            {[...new Set(customList)].map((symbol) => (
+              <label key={symbol} className="check">
+                <input type="checkbox" checked={form.core.includes(symbol)}
+                  onChange={(e) => set({ core: e.target.checked
+                    ? [...form.core, symbol] : form.core.filter((s) => s !== symbol) })} />
+                {symbol}
+              </label>
+            ))}
+            {coreNote(form) && <p className="hint" role="status">{coreNote(form)}</p>}
+          </fieldset>
+        )}
       </fieldset>
     </>
   );
@@ -585,14 +602,14 @@ function HoldoutSelect({ form, onChange }: { form: LabForm; onChange: (y: number
   );
 }
 
-function StrategyParams({ strategy, values, onChange }: {
-  strategy: StrategyInfo;
+function StrategyParams({ fields, values, onChange }: {
+  fields: ReturnType<typeof paramProps>;
   values: LabForm["params"];
   onChange: (params: LabForm["params"]) => void;
 }) {
   return (
     <div className="field-grid">
-      {paramProps(strategy).map(([key, prop]) => {
+      {fields.map(([key, prop]) => {
         const type = baseType(prop);
         const label = prop.title ?? key;
         if (type === "boolean") {
