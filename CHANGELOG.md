@@ -18,6 +18,12 @@ version with no section of its own (0.7.4, 0.7.5 and 0.7.10): its changes are in
 
 No unreleased changes.
 
+## [0.16.5] - 2026-12-29
+
+### Changed
+
+- build(deps): Bump `@fontsource/jetbrains-mono` from `5.3.1` to `6.0.0` in `/web` (#307)
+
 ## [0.16.4] - 2026-12-29
 
 ### Changed
