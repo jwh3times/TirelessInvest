@@ -25,12 +25,20 @@ const RULES: Rule[] = [
           Mix and enter a positive percentage for each of up to 50 different symbols. With 60% in
           QQQ and 30% in GLD, the other 10% stays in cash and earns the T-bill rate. The total
           cannot exceed 100%. Symbols outside the unbiased presets need custom symbol permission.
+          With a preset or custom list, Fixed allocation gives each symbol an equal share.
         </p>
         <p>
           A mix starts at risk level 10 so the dial leaves your percentages alone. Prices move
           those shares over time. Quarterly rebalancing brings them back toward your targets.
           You can change the schedule, lower the risk level or adjust the two-year holdout,
           which needs at least a year of earlier data.
+        </p>
+        <p>
+          Below level 10, the preview shows how much stays in each symbol and in cash. At level
+          5, the 40% cap cuts QQQ from 60% to 40%. GLD stays at 30%, leaving 30% in cash.
+          Levels 1 and 2 also reduce each capped amount by 10% and 5% respectively to keep a
+          cash floor. The volatility target can reduce holdings further depending on market
+          conditions that day.
         </p>
         <p>
           Choose Save mix and give it a name of up to 60 characters. Only you can see it.
@@ -42,6 +50,8 @@ const RULES: Rule[] = [
           Picking past winners can flatter a backtest. Each result keeps the name and holdings
           it ran with, even if you change, rename or delete the saved mix. Filter History by Mixes
           to find the result, or use Duplicate &amp; edit to start from its copy.
+          Older fixed allocations with specific percentages open as unsaved mixes with the
+          original risk, rebalancing and holdout settings.
         </p>
       </>
     ),

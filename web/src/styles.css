@@ -386,6 +386,9 @@ button.ghost.danger-text { color: var(--negTx); background: var(--pnl); }
 .risk-table { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 0; }
 .risk-table div { background: var(--pnl2); border-radius: 10px; padding: 12px; }
 .risk-table dd { margin: 0; font-size: 18px; font-weight: 600; }
+.mix-preview { display: grid; gap: 8px; padding: 12px; background: var(--pnl2); border-radius: 10px; }
+.mix-preview .spread { flex-wrap: wrap; }
+.mix-preview ul { display: flex; flex-wrap: wrap; gap: 4px 20px; margin: 0; padding: 0; list-style: none; }
 .risk-note, .lab-panel p { margin: 0; }
 .risk-note strong { color: var(--tx); }
 .card.advanced { padding: 0 20px; }

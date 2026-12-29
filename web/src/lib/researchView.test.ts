@@ -41,11 +41,11 @@ describe("a strategy's parameter chips", () => {
     expect(paramChips(reversion)).toEqual(["trend SMA 200d", "hold N 3"]);
   });
 
-  it("call a parameter with no default optional", () => {
+  it("omit the old weights input from Fixed allocation", () => {
     const fixed = strategy("fixed_weights", {
       weights: { anyOf: [{ type: "object" }, { type: "null" }], default: null, title: "Weights" },
     });
-    expect(paramChips(fixed)).toEqual(["weights optional"]);
+    expect(paramChips(fixed)).toEqual([]);
   });
 
   it("are none for a strategy with no parameters", () => {

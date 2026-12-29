@@ -75,7 +75,12 @@ with simply buying and holding an index fund under the same costs.
   choose Fixed allocation, then Mix. Enter each symbol once and give it a positive percentage.
   For example, 60% QQQ and 30% GLD leave 10% in cash earning the T-bill rate. The total cannot
   exceed 100%. Choosing Mix sets risk level 10, quarterly rebalancing and a two-year holdout
-  when the period allows it. Lower risk levels can reduce the amounts held. Switching to a
+  when the period allows it. Fixed allocation gives every symbol in a preset or custom list
+  an equal share. Duplicate & edit opens older allocations with specific percentages as
+  unsaved mixes and keeps the original settings.
+  Below level 10 the form previews each holding and the cash left after the per-symbol cap
+  and cash floor. At level 5, 60% QQQ and 30% GLD become 40% QQQ, 30% GLD and 30% cash.
+  The volatility target can reduce holdings further as market conditions change. Switching to a
   strategy that chooses its own weights brings back the previous preset or custom list and
   keeps the mix rows for later. Templates and Duplicate & edit keep their own settings.
   Anyone who can run backtests can mix symbols from presets without survivorship bias.
@@ -83,7 +88,6 @@ with simply buying and holding an index fund under the same costs.
   `backtest:custom_universe`. Each run keeps an ordered copy of its holdings. The API accepts
   `universe.mix.holdings` as a list of objects such as `{"symbol":"QQQ","fraction":0.6}`.
   A mix can include an optional `universe.mix.name`.
-  A request can specify a mix or the existing `weights` parameter. Sending both is an error.
   Filter History by Mixes to find these runs. The usual ranking rules apply.
 - **Saved mixes** are private. In New backtest, choose Save mix and give it a name of 1 to
   60 characters. Leading and trailing spaces are trimmed and names ignore case for uniqueness
