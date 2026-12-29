@@ -110,10 +110,10 @@ with simply buying and holding an index fund under the same costs.
   to read, replace or delete one. The form passes the mix's `updated_at` as a query parameter
   on replacement so a stale tab can't silently overwrite a newer edit.
 - **New backtest:** at `/lab`, the Lab's first tab. Above the form, "Start from a template or a
-  past run" opens either the templates or History. Overview counts all ranked runs and warns
-  that trying more ideas increases the chance of a lucky winner. The quarterly starters
-  (60/40 SPY + TLT, 60/40 QQQ + GLD and 80/20 SPY + GLD) were chosen with hindsight and
-  start in a favorable period. These and the other templates (Trend 200d
+  past run" opens either the templates or History. The three quarterly starter mixes are
+  60% SPY and 40% TLT, 60% QQQ and 40% gold (GLD), and 80% SPY and 20% gold. Each description
+  explains that we chose the mix with hindsight and our price history begins in a period that
+  suited it. These and the other templates (Trend 200d
   on multi-asset, Momentum top 3 on US sectors, Buy and hold SPY) come from `GET /catalog`, each a
   complete request from the start of the stored data to today with the last two years held out;
   the fixed mixes run at risk level 10, so no per-symbol cap cuts them. Choosing one opens
@@ -167,8 +167,10 @@ with simply buying and holding an index fund under the same costs.
   `GET /backtests/compare`, so it matches Compare's chart (table view available); **Open in
   Compare** opens Compare on exactly those runs. With one ranked run it draws that run against its
   benchmark from the run's own saved series; with none it is hidden. On a wide screen it sits
-  beside the leaderboard, which lists the top five [ranked](GLOSSARY.md) runs by Sharpe edge. A
-  strategy-by-universe research map shows each combination's best Sharpe edge and run count, with
+  beside the leaderboard, which lists the top five [ranked](GLOSSARY.md) runs by Sharpe edge.
+  With at least one ranked run, the leaderboard shows how many runs the winner was picked from
+  and warns that the more ideas you try, the more likely luck explains the top result.
+  A strategy-by-universe research map shows each combination's best Sharpe edge and run count, with
   custom lists in one column and mixes in another. An untried combination the user can run
   offers **+ Run**, which opens New backtest with that strategy and universe selected. Only
   Fixed allocation offers **+ Run** in the Mixes column. One switch, off on every visit,
