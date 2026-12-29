@@ -81,7 +81,7 @@ export function BacktestPage() {
           </Link>
         </div>
       </section>
-      <Results report={report} oldScoring={old_scoring} />
+      <Results report={report} oldScoring={old_scoring} leveraged={q.data!.leveraged} />
     </div>
   );
 }

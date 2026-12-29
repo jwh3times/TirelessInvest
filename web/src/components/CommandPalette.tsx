@@ -77,7 +77,7 @@ function toPaletteRuns(items: BacktestListItem[], names: Names): PaletteRun[] {
     startDate: b.start_date,
     endDate: b.end_date,
     // A custom list's symbols are its universeLabel, so it needs no label here.
-    labels: noteLabels({ biased: b.biased, old_scoring: b.old_scoring }),
+    labels: noteLabels({ biased: b.biased, old_scoring: b.old_scoring, leveraged: b.leveraged }),
   }));
 }
 

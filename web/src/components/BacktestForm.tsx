@@ -26,14 +26,17 @@ import {
   type LabForm,
   matchingMix,
   type MixRow,
+  coreNote,
+  isTrendMix,
   paramProps,
   pickSavedMix,
+  riskDial,
   toRequest,
   validMixSymbol,
 } from "../lib/labPrefill";
 import { IS_MAC } from "../lib/platform";
 import { customSymbolList, preRunCheck } from "../lib/preRunCheck";
-import { labelRun, neverRanked, OLD_SCORING_HINT, runTitle, sharpeEdge } from "../lib/runLabel";
+import { labelRun, neverRanked, OLD_SCORING_HINT, runTitle, sharpeEdge, withLeverage } from "../lib/runLabel";
 import type {
   BacktestPage,
   BacktestRequest,
@@ -43,6 +46,7 @@ import type {
   StrategyInfo,
   UniverseInfo,
 } from "../lib/types";
+import { LeverageBadge } from "./RunBadges";
 import { SavedMixes, useSavedMixes } from "./SavedMixes";
 import { useIsPhone } from "./useIsPhone";
 
@@ -116,13 +120,12 @@ export function BacktestForm(props: Props) {
 
   const strategy = catalog.strategies.find((s) => s.key === form.strategy)!;
   const universe = catalog.universes.find((u) => u.key === form.preset);
-  const level = catalog.risk_levels.find((r) => r.level === form.riskLevel);
-  const riskSettings = form.pinnedRisk?.settings ?? level?.settings;
+  const mixing = form.universeMode === "mix";
+  const mix = mixing ? inspectMix(form.mixRows, catalog, canUseCustomUniverse) : null;
+  const { level, settings: riskSettings, preview } = riskDial(form, catalog, mix);
   const dial = dialHeading(form, level?.label ?? "");
   const riskName = dial.number === "–" ? dial.label : `${dial.number} · ${dial.label}`;
   const benchmark = benchmarkSymbol(form);
-  const mixing = form.universeMode === "mix";
-  const mix = mixing ? inspectMix(form.mixRows, catalog, canUseCustomUniverse) : null;
   const library = useSavedMixes(mixing);
   const saved = library.list.data ?? [];
   const matched = mix && matchingMix(form, mix.holdings, saved);
@@ -155,6 +158,21 @@ export function BacktestForm(props: Props) {
       </button>{" "}
       on today's dial instead.
     </p>
+  );
+
+  const mixPreview = preview && (
+    <div className="mix-preview small" role="status" aria-label="Mix after risk limits">
+      <div className="spread">
+        <strong>After the cap and cash floor</strong>
+        <strong className="mono">Cash {preview.cash}</strong>
+      </div>
+      <ul className="mono">
+        {preview.holdings.map(({ symbol, before, after }) => (
+          <li key={symbol}>{symbol} {before} → {after}</li>
+        ))}
+      </ul>
+      {preview.note && <p className="sec">{preview.note}</p>}
+    </div>
   );
 
   const pickStrategy = (s: StrategyInfo) => {
@@ -192,8 +210,9 @@ export function BacktestForm(props: Props) {
     }
   }
 
-  const params = !mixing && paramProps(strategy).length > 0 && (
-    <StrategyParams strategy={strategy} values={form.params}
+  const fields = paramProps(strategy, mixing);
+  const params = fields.length > 0 && (
+    <StrategyParams fields={fields} values={form.params}
       onChange={(params) => set({ params })} />
   );
   const customSymbols = (
@@ -206,23 +225,40 @@ export function BacktestForm(props: Props) {
       </span>
     </label>
   );
-  const mixHint = !strategy.supports_mix && (
-    <p className="small sec">This strategy chooses its own weights. Select Fixed allocation to use a mix.</p>
+  const mixHint = strategy.key === "fixed_weights" && !mixing ? (
+    <p className="small sec">Fixed allocation gives each symbol an equal share. Choose Mix to set percentages.</p>
+  ) : !strategy.supports_mix && (
+    <p className="small sec">Choose Fixed allocation or Trend following to use a mix.</p>
   );
   const mixEditor = mix && (
     <>
-      <SavedMixes library={library} checking={checkingMix} editor={{
+      <SavedMixes library={library} leveragedSymbols={catalog.leveraged_funds} checking={checkingMix} editor={{
         target: target?.unavailable_reason ? undefined : target,
         edited: !matched,
         holdings: mix.holdings,
         valid: !mix.error,
-        pick: (choice) => {
+        pick: (choice, action) => {
           setFormError(null);
-          setForm((f) => choice ? pickSavedMix(f, choice) : { ...f, mixId: undefined, mixName: undefined });
+          setForm((f) => choice ? pickSavedMix(f, choice, action) : { ...f, mixId: undefined, mixName: undefined });
         },
       }} />
       <fieldset disabled={saving}>
         <MixEditor rows={form.mixRows} onChange={(mixRows) => set({ mixRows })} mix={mix} />
+        {isTrendMix(form) && (
+          <fieldset className="mix-editor">
+            <legend>Core · always held</legend>
+            <p className="small sec">Unchecked symbols stay in cash unless above their moving average.</p>
+            {[...new Set(customList)].map((symbol) => (
+              <label key={symbol} className="check">
+                <input type="checkbox" checked={form.core.includes(symbol)}
+                  onChange={(e) => set({ core: e.target.checked
+                    ? [...form.core, symbol] : form.core.filter((s) => s !== symbol) })} />
+                {symbol}
+              </label>
+            ))}
+            {coreNote(form) && <p className="hint" role="status">{coreNote(form)}</p>}
+          </fieldset>
+        )}
       </fieldset>
     </>
   );
@@ -263,7 +299,8 @@ export function BacktestForm(props: Props) {
             }
           </Section>
           <Section n={2} title="What to invest in"
-            value={mix ? `${matched?.name ?? "Mix"} · ${mix.total}%` : form.universeMode === "custom" ? "Custom symbols" : (universe?.label ?? form.preset)}>
+            value={mix ? withLeverage(`${matched?.name ?? "Mix"} · ${mix.total}%`, mix.leveraged)
+              : form.universeMode === "custom" ? "Custom symbols" : (universe?.label ?? form.preset)}>
             {(close) => (
               <>
                 {catalog.universes.map((u) => (
@@ -341,6 +378,7 @@ export function BacktestForm(props: Props) {
             </span>
           )}
           {pinnedNote}
+          {mixPreview}
         </div>
 
         <details className="card advanced">
@@ -473,6 +511,7 @@ export function BacktestForm(props: Props) {
           </div>
           {riskSettings && <RiskTable settings={riskSettings} />}
           {pinnedNote}
+          {mixPreview}
           <p className="small sec risk-note">
             <strong>A risk level is not a loss limit.</strong> It caps how much is exposed and
             never adds leverage; a portfolio at any level can still lose money.
@@ -564,14 +603,14 @@ function HoldoutSelect({ form, onChange }: { form: LabForm; onChange: (y: number
   );
 }
 
-function StrategyParams({ strategy, values, onChange }: {
-  strategy: StrategyInfo;
+function StrategyParams({ fields, values, onChange }: {
+  fields: ReturnType<typeof paramProps>;
   values: LabForm["params"];
   onChange: (params: LabForm["params"]) => void;
 }) {
   return (
     <div className="field-grid">
-      {paramProps(strategy).map(([key, prop]) => {
+      {fields.map(([key, prop]) => {
         const type = baseType(prop);
         const label = prop.title ?? key;
         if (type === "boolean") {
@@ -588,14 +627,11 @@ function StrategyParams({ strategy, values, onChange }: {
           <label key={key} title={prop.description}>
             {label}
             <input
-              type={type === "object" ? "text" : "number"}
-              className={type === "object" ? "mono" : undefined}
+              type="number"
               min={prop.minimum}
               max={prop.maximum}
               step={type === "integer" ? 1 : "any"}
-              placeholder={
-                type === "object" ? "SPY:0.6, TLT:0.4 (blank = equal weight)" : String(prop.default ?? "")
-              }
+              placeholder={String(prop.default ?? "")}
               value={(values[key] as string | undefined) ?? ""}
               onChange={(e) => onChange({ ...values, [key]: e.target.value })}
             />
@@ -652,7 +688,10 @@ function LastTime({ strategy }: { strategy: StrategyInfo }) {
     // A run that is never ranked shows why instead of a flattering number.
     figure = neverRanked(run) || edge == null
       ? <span className="small muted">{labelRun(run).badges.map((b) => b.text).join(" · ")}</span>
-      : <span className={`mono strong ${edge > 0 ? "edge-up" : "edge-down"}`}>{signedNum(edge)} Sharpe edge</span>;
+      : <span className="run-badges">
+          <span className={`mono strong ${edge > 0 ? "edge-up" : "edge-down"}`}>{signedNum(edge)} Sharpe edge</span>
+          <LeverageBadge leveraged={run.leveraged} />
+        </span>;
   }
   return (
     <div className="card stack">
@@ -715,7 +754,9 @@ function MixEditor({ rows, onChange, mix }: {
             focusRow.current = rows.length;
             onChange([...rows, { symbol: "", percent: "" }]);
           }}>+ Add holding</button>
-        <output className="mono small" aria-live="polite">Total {mix.total}% · Cash {mix.cash}%</output>
+        <output className="mono small" aria-live="polite">
+          Total {mix.total}% · Cash {mix.cash}% <LeverageBadge leveraged={mix.leveraged} />
+        </output>
       </div>
       {mix.error && <p className="error small">{mix.error}</p>}
       <p className="hint">Picking symbols you know did well can make the result look better than it would have at the time.</p>

@@ -371,6 +371,21 @@ const run = (id: string, edge: number | null, more: Partial<RankedRun> = {}): Ra
 });
 
 describe("the leaderboard", () => {
+  it("keeps Leveraged visible in the ranked note, top runs and road", () => {
+    const first = run("a", 0.28, { leveraged: true, universe: "custom", custom: true });
+    const summary = {
+      ...noRuns,
+      ranking: [first],
+      top_runs: [first],
+      road: { run: first, sharpe_edge: 0.28, holdout_years: null, holdout_verdict: null },
+    };
+    expect(leaderboard(summary, catalog, false).rows[0].note).toBe(
+      "Momentum rotation · Custom universe · Leveraged",
+    );
+    expect(topRuns(summary, catalog)?.runs[0].name).toBe("Run a · Leveraged");
+    expect(roadToPaperTrading(summary).steps[0].detail).toContain("Leveraged");
+  });
+
   const ranked: ResearchSummary = {
     ...noRuns,
     ranking: [
@@ -475,11 +490,13 @@ describe("the leaderboard", () => {
     const many = { ...noRuns, ranking: ["1", "2", "3", "4", "5", "6", "7"].map((id) => run(id, 0.1)) };
     const board = leaderboard(many, catalog, false);
     expect(board.rows.map((r) => r.rank)).toEqual(["01", "02", "03", "04", "05"]);
-    expect(board.countNote).toBe("Top 5 of 7 ranked runs.");
-    expect(leaderboard(ranked, catalog, false).countNote).toBeNull();
-    // Exactly five are all listed, so there is nothing more to count.
-    const five = { ...noRuns, ranking: many.ranking.slice(0, 5) };
-    expect(leaderboard(five, catalog, false).countNote).toBeNull();
+    for (const n of [1, 3, 5, 7]) {
+      const summary = { ...many, ranking: many.ranking.slice(0, n) };
+      const note = leaderboard(summary, catalog, false).countNote;
+      expect(note).toContain(n === 1 ? "1 ranked run." : `${n} ranked runs.`);
+      expect(note).toContain("luck");
+    }
+    expect(leaderboard(noRuns, catalog, false).countNote).toBeNull();
   });
 
   it("colours a ranked run with a zero edge as worse, as it didn't beat SPY", () => {

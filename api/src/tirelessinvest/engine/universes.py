@@ -9,6 +9,83 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+# US funds targeting ±2x or ±3x daily. Check each addition against its issuer's target.
+LEVERAGED_FUNDS = frozenset(
+    [
+        # https://www.proshares.com/our-etfs/find-leveraged-and-inverse-etfs
+        "AGQ",
+        "BOIL",
+        "DDM",
+        "DIG",
+        "DUG",
+        "DXD",
+        "GLL",
+        "KOLD",
+        "PST",
+        "QID",
+        "QLD",
+        "REW",
+        "ROM",
+        "SCO",
+        "SDOW",
+        "SDS",
+        "SKF",
+        "SPXU",
+        "SQQQ",
+        "SRTY",
+        "SSG",
+        "SSO",
+        "TBT",
+        "TQQQ",
+        "TTT",
+        "TWM",
+        "UBT",
+        "UCO",
+        "UDOW",
+        "UGL",
+        "UPRO",
+        "URTY",
+        "USD",
+        "UWM",
+        "UYG",
+        "ZSL",
+        # https://www.direxion.com/all-etfs
+        "AAPU",
+        "AMZU",
+        "DPST",
+        "DRIP",
+        "DRN",
+        "DUST",
+        "ERX",
+        "ERY",
+        "FAS",
+        "FAZ",
+        "GUSH",
+        "LABD",
+        "LABU",
+        "NAIL",
+        "NUGT",
+        "NVDU",
+        "SOXL",
+        "SOXS",
+        "SPXL",
+        "SPXS",
+        "TECL",
+        "TECS",
+        "TMF",
+        "TMV",
+        "TNA",
+        "TSLL",
+        "TZA",
+        "WEBL",
+        "WEBS",
+        "YANG",
+        "YINN",
+        # https://graniteshares.com/etfs/nvdl/
+        "NVDL",
+    ]
+)
+
 
 @dataclass(frozen=True)
 class Universe:

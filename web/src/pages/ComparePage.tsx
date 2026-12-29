@@ -204,6 +204,7 @@ function recordLabels(run: BacktestRecord, catalog: Catalog | undefined): string
   return noteLabels({
     biased: universe?.survivorship_biased ?? false,
     custom: !!symbols,
+    leveraged: run.leveraged,
     old_scoring: run.old_scoring,
   });
 }

@@ -523,6 +523,11 @@ describe("the settings pills under a result's title", () => {
     expect(pills).toContain("Custom: AAPL MSFT NVDA AMZN META");
   });
 
+  it("names the always held core on the result", () => {
+    const pills = configPills(config({ params: { core: ["GLD", "SPY"] } }), catalog);
+    expect(pills).toContain("Core: GLD, SPY");
+  });
+
   it("names a setting that is on or off", () => {
     const pills = configPills(config({ params: { sma_days: 200, long_only: false } }), catalog);
     expect(pills.slice(1, 3)).toEqual(["Sma Days 200", "long_only off"]);

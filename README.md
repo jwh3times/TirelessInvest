@@ -60,7 +60,7 @@ with simply buying and holding an index fund under the same costs.
   |---|---|
   | Buy and hold / fixed allocation | Hold a fixed mix, optionally rebalanced on a schedule |
   | Momentum rotation | Hold the strongest few symbols by trailing return |
-  | Trend following | Hold a symbol only while it is above its moving average |
+  | Trend following | Hold the core and any other symbol above its own moving average |
   | Short-term mean reversion | Buy recent losers within an uptrend. Behind a feature flag |
 
 - **Risk dial (1–10, default 5, Moderate)**, kept separate from strategy choice. Levels 1–8 cap
@@ -72,19 +72,38 @@ with simply buying and holding an index fund under the same costs.
   ETF, large/mid/small-cap ETFs, multiple asset classes, sectors and a deliberately labelled
   *survivorship-biased* list of today's mega caps.
 - **Mixes** let you choose how much to hold in each of 1 to 50 symbols. In New backtest,
-  choose Fixed allocation, then Mix. Enter each symbol once and give it a positive percentage.
+  choose Fixed allocation or Trend following, then Mix. Give each symbol a positive percentage.
   For example, 60% QQQ and 30% GLD leave 10% in cash earning the T-bill rate. The total cannot
-  exceed 100%. Choosing Mix sets risk level 10, quarterly rebalancing and a two-year holdout
-  when the period allows it. Lower risk levels can reduce the amounts held. Switching to a
+  exceed 100%. Mix starts at risk level 10 with a two-year holdout when the period allows it.
+  Fixed allocation rebalances a mix quarterly by default. On a preset or custom list it gives
+  each symbol an equal share. Templates and Duplicate & edit keep their own settings. An older
+  run with specific percentages opens as an unsaved mix of its non-zero holdings. An all-cash
+  run opens with a blank row because a mix needs at least one holding.
+  Below level 10 the form previews each holding and the cash left after the per-symbol cap
+  and cash floor. At level 5, 60% QQQ and 30% GLD become 40% QQQ, 30% GLD and 30% cash.
+  The volatility target can reduce holdings further as market conditions change. Switching to a
   strategy that chooses its own weights brings back the previous preset or custom list and
-  keeps the mix rows for later. Templates and Duplicate & edit keep their own settings.
+  keeps the mix rows for later.
   Anyone who can run backtests can mix symbols from presets without survivorship bias.
   Other symbols, including stocks found only in the mega-cap preset, require
   `backtest:custom_universe`. Each run keeps an ordered copy of its holdings. The API accepts
   `universe.mix.holdings` as a list of objects such as `{"symbol":"QQQ","fraction":0.6}`.
   A mix can include an optional `universe.mix.name`.
-  A request can specify a mix or the existing `weights` parameter. Sending both is an error.
   Filter History by Mixes to find these runs. The usual ranking rules apply.
+- **Core plus trend** checks the mix monthly by default. Tick the symbols to hold at their
+  percentages regardless of trend. The result shows the core and Duplicate & edit restores it.
+  The core belongs to the run (`params.core`), so you can reuse the mix with a different core.
+  Each remaining share earns the T-bill rate in cash unless that symbol closes above its own
+  moving average with a full history. No share moves to another symbol. The API rejects
+  `concentrate: true` with a mix and requires every core symbol to belong to the mix.
+- **Leveraged** appears on a mix or backtest that includes a known fund targeting two or
+  three times a daily move in either direction. Plain −1× inverse funds are excluded.
+  The [fund list](api/src/tirelessinvest/engine/universes.py) is checked against issuer
+  descriptions and may miss a fund. The mix editor and Saved mixes use the list from
+  `GET /catalog` (`leveraged_funds`). The editor shows the label beside the total as soon
+  as you enter a matching symbol. For backtests, the API derives `leveraged` from saved
+  symbols on each read, so additions also label past runs. The label leaves rankings and
+  verdicts unchanged.
 - **Saved mixes** are private. In New backtest, choose Save mix and give it a name of 1 to
   60 characters. Leading and trailing spaces are trimmed and names ignore case for uniqueness
   within your account. Pick it from Saved mixes to reuse its rows. After editing a row, choose
@@ -97,10 +116,15 @@ with simply buying and holding an index fund under the same costs.
   to read, replace or delete one. The form passes the mix's `updated_at` as a query parameter
   on replacement so a stale tab can't silently overwrite a newer edit.
 - **New backtest:** at `/lab`, the Lab's first tab. Above the form, "Start from a template or a
-  past run" opens either the templates or History. The four templates (60/40 SPY + TLT, Trend 200d
-  on multi-asset, Momentum top 3 on US sectors, Buy and hold SPY) come from `GET /catalog`, each a
-  complete request from the start of the stored data to today with the last two years held out;
-  the fixed mixes run at risk level 10, so no per-symbol cap cuts them. Choosing one opens
+  past run" opens either the templates or History. The three quarterly starter mixes are
+  60% SPY and 40% TLT, 60% QQQ and 40% gold (GLD), and 80% SPY and 20% gold. Each description
+  explains that we chose the mix with hindsight and our price history begins in a period that
+  suited it. The monthly core plus trend starter always holds 40% GLD and checks QQQ against
+  its 200-day average for the other 60%. We chose it with hindsight to limit drops. All four
+  mixes run at risk level 10, so no per-symbol cap cuts them. These and the other templates
+  (Trend 200d on multi-asset, Momentum top 3 on US sectors, Buy and hold SPY) come from
+  `GET /catalog`. Each covers the stored data through today with the last two years held out.
+  Choosing one opens
   `/lab?template=<key>` with the form filled in and a banner naming it. Beside the form, "You're
   about to test" lists a pre-run check: whether years are held out, whether costs are on, a window
   with no long bear market, a survivorship-biased universe, and symbols whose first stored trading
@@ -151,11 +175,14 @@ with simply buying and holding an index fund under the same costs.
   `GET /backtests/compare`, so it matches Compare's chart (table view available); **Open in
   Compare** opens Compare on exactly those runs. With one ranked run it draws that run against its
   benchmark from the run's own saved series; with none it is hidden. On a wide screen it sits
-  beside the leaderboard, which lists the top five [ranked](GLOSSARY.md) runs by Sharpe edge. A
-  strategy-by-universe research map shows each combination's best Sharpe edge and run count, with
+  beside the leaderboard, which lists the top five [ranked](GLOSSARY.md) runs by Sharpe edge.
+  With at least one ranked run, the leaderboard shows how many runs the winner was picked from
+  and warns that the more ideas you try, the more likely luck explains the top result.
+  A strategy-by-universe research map shows each combination's best Sharpe edge and run count, with
   custom lists in one column and mixes in another. An untried combination the user can run
-  offers **+ Run**, which opens New backtest with that strategy and universe selected. Only
-  Fixed allocation offers **+ Run** in the Mixes column. One switch, off on every visit,
+  offers **+ Run**, which opens New backtest with that strategy and universe selected.
+  The Mixes column offers **+ Run** for Fixed allocation and Trend following. One switch,
+  off on every visit,
   adds survivorship-biased runs after the leaderboard's, unnumbered and labelled "Biased · not
   ranked", then runs with old scoring, labelled "Old scoring", and shows the biased universes'
   edges on the map; none is ever coloured as a win or a loss. A map cell says how many of its runs
@@ -169,8 +196,8 @@ with simply buying and holding an index fund under the same costs.
   bottom bar. Its Strategies, Universes and Risk dial tabs come from the live catalogue
   (`GET /catalog`), which gives the dial's default level and each strategy's `supports_mix` flag.
   The open tab is kept in the address (`?tab=universes`, `?tab=risk`). Each strategy card lists
-  its parameters' defaults and the user's record with it: their runs, the best Sharpe edge and
-  how many ranked runs beat SPY, with how many of the runs have old scoring. If the strategy
+  the defaults for its editable parameters and the user's record with it, including their runs,
+  the best Sharpe edge, how many ranked runs beat SPY and how many runs have old scoring. If the strategy
   has a ranked mix, the card links to its highest-ranked one. A strategy the user
   can't run, because a flag keeps it from them or they lack `backtest:run`, says "Not enabled for
   you"; the others link to New backtest with that strategy selected. The record comes from
@@ -195,10 +222,11 @@ with simply buying and holding an index fund under the same costs.
   permanently out of scope.
 - **How it works:** at `/how-it-works`, linked from the footer and, on a phone, from "How the
   simulation works" on the More page; it has no tab. A static page setting out the simulation's
-  rules in plain words. It covers building and saving a mix, decisions on closes filled at the
-  next day's open, costs and the smallest trade made, the T-bill rate cash earns, the benchmark and the
-  risk-adjusted verdict, with what old scoring means, the data window and its warnings, the risk
-  dial (linking to Research's Risk dial tab) and the holdout. It follows
+  rules in plain words. It explains how to build and save a mix and what the
+  [Leveraged](GLOSSARY.md) label means. It covers how the engine fills orders at the next
+  day's open, costs and the smallest trade, the T-bill rate cash earns, the benchmark,
+  the risk-adjusted verdict, old scoring, the data window and its warnings, the risk dial
+  (linking to Research's Risk dial tab) and the holdout. It follows
   [PRD §6.4](docs/PRD.md#64-running-a-backtest) and [§6.7](docs/PRD.md#67-the-risk-dial-built),
   and being static it is kept in step with the engine by hand.
 - **Accounts and roles:** Supabase Auth, invite-only. The owner invites people from Supabase,

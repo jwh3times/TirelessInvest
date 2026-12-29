@@ -41,6 +41,7 @@ class SavedRun:
     universe: str
     """A preset's key, `mix` or `CUSTOM_UNIVERSE`."""
     mix_label: str | None
+    leveraged: bool
     biased: bool
     custom: bool
     old_scoring: bool
@@ -70,6 +71,7 @@ class SavedRun:
             "universe": self.universe,
             **({"mix_label": self.mix_label} if self.mix_label else {}),
             "biased": self.biased,
+            "leveraged": self.leveraged,
             "custom": self.custom,
             "old_scoring": self.old_scoring,
             "holdout_years": self.holdout_years,

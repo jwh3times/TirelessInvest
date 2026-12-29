@@ -16,7 +16,7 @@ from .metrics import drawdown_series, monthly_returns, performance, risk_adjuste
 from .risk import DEFAULT_RISK_LEVEL, LEGACY_RISK_PRESETS, RISK_PRESETS, RiskSettings
 from .simulator import Costs, SimulationResult, simulate
 from .strategies import STRATEGIES, Rebalance, build_strategy
-from .strategies.library import FixedWeights, FixedWeightsParams
+from .strategies.library import FixedWeights, FixedWeightsParams, SmaTrend, SmaTrendParams
 from .tbills import tbill_returns
 from .universes import UNIVERSES
 
@@ -174,6 +174,14 @@ class BacktestRequest(BaseModel):
                 raise ValueError(f"{strategy.label} cannot use a mix")
             if "weights" in self.params:
                 raise ValueError("use either a mix or the weights parameter, not both")
+        if self.strategy == SmaTrend.key and (self.universe.mix or "core" in self.params):
+            trend = SmaTrendParams.model_validate(self.params)
+            if not self.universe.mix:
+                raise ValueError("a trend core requires a mix")
+            if set(trend.core) - set(self.universe.resolve()):
+                raise ValueError("the core names a symbol outside the mix")
+            if trend.concentrate:
+                raise ValueError("cannot split money among rising symbols with a mix")
         return self
 
     @model_validator(mode="after")
@@ -217,10 +225,9 @@ def history_start(req: BacktestRequest, warmup_days: int) -> date:
 
 
 def run_backtest(req: BacktestRequest, store: PriceStore) -> dict[str, Any]:
-    params = req.params
-    if req.universe.mix:
-        params = {**params, "weights": {h.symbol: h.fraction for h in req.universe.mix.holdings}}
-    strategy = build_strategy(req.strategy, params)
+    mix = req.universe.mix
+    weights = {h.symbol: h.fraction for h in mix.holdings} if mix else None
+    strategy = build_strategy(req.strategy, req.params, mix=weights)
     symbols = req.universe.resolve()
     risk = req.risk_settings()
     rebalance: Rebalance = req.rebalance or strategy.default_rebalance

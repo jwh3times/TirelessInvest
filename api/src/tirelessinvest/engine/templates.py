@@ -29,7 +29,7 @@ class Template:
     name: str
     description: str
     strategy: str
-    universe: str
+    universe: str | dict[str, float]
     rebalance: Rebalance
     params: dict[str, Any] = field(default_factory=dict)
     risk_level: int = DEFAULT_RISK_LEVEL
@@ -38,7 +38,16 @@ class Template:
         return {
             "strategy": self.strategy,
             "params": self.params,
-            "universe": {"preset": self.universe},
+            "universe": {"preset": self.universe}
+            if isinstance(self.universe, str)
+            else {
+                "mix": {
+                    "holdings": [
+                        {"symbol": symbol, "fraction": fraction}
+                        for symbol, fraction in self.universe.items()
+                    ]
+                }
+            },
             "start_date": ALL_DATA_START,
             "starting_cash": 10_000,
             "rebalance": self.rebalance,
@@ -49,16 +58,46 @@ class Template:
         }
 
 
+HINDSIGHT = " Chosen with hindsight. Our price history starts in a period that suited this mix."
+
+
 TEMPLATES: tuple[Template, ...] = (
     Template(
         key="sixty_forty",
         name="60/40 SPY + TLT",
-        description="The classic balanced mix: 60% US stocks, 40% long Treasuries, rebalanced "
-        "each quarter.",
+        description="60% US stocks and 40% long Treasuries, rebalanced quarterly." + HINDSIGHT,
         strategy="fixed_weights",
-        universe="multi_asset",
+        universe={"SPY": 0.6, "TLT": 0.4},
         rebalance="quarterly",
-        params={"weights": {"SPY": 0.6, "TLT": 0.4}},
+        risk_level=UNCAPPED,
+    ),
+    Template(
+        key="qqq_gold",
+        name="60% QQQ / 40% gold",
+        description="Rebalance QQQ and gold (GLD) quarterly." + HINDSIGHT,
+        strategy="fixed_weights",
+        universe={"QQQ": 0.6, "GLD": 0.4},
+        rebalance="quarterly",
+        risk_level=UNCAPPED,
+    ),
+    Template(
+        key="spy_gold",
+        name="80% SPY / 20% gold",
+        description="Rebalance SPY and gold (GLD) quarterly." + HINDSIGHT,
+        strategy="fixed_weights",
+        universe={"SPY": 0.8, "GLD": 0.2},
+        rebalance="quarterly",
+        risk_level=UNCAPPED,
+    ),
+    Template(
+        key="core_trend",
+        name="40% gold always held, 60% QQQ on trend",
+        description="Hold GLD and check QQQ against its 200-day average monthly. "
+        "Chosen with hindsight to limit drops rather than beat SPY's return.",
+        strategy="sma_trend",
+        universe={"GLD": 0.4, "QQQ": 0.6},
+        rebalance="monthly",
+        params={"sma_days": 200, "core": ["GLD"]},
         risk_level=UNCAPPED,
     ),
     Template(
