@@ -34,8 +34,11 @@ function rowsFor(mix: Mix): MixRow[] {
   }));
 }
 
-export function pickSavedMix(form: LabForm, mix: SavedMix): LabForm {
-  return { ...form, mixRows: rowsFor(mix), mixId: mix.id, mixName: mix.name, core: [] };
+export function pickSavedMix(form: LabForm, mix: SavedMix, action: "select" | "save" = "select"): LabForm {
+  return {
+    ...form, mixRows: rowsFor(mix), mixId: mix.id, mixName: mix.name,
+    core: action === "save" ? form.core : [],
+  };
 }
 
 /** A historical copy can outlive its original. Never look up the run's weights by id. */
@@ -185,8 +188,11 @@ export function defaultForm({ catalog, today }: PrefillContext): LabForm {
   };
 }
 
+export const isTrendMix = (form: LabForm) =>
+  form.strategy === "sma_trend" && form.universeMode === "mix";
+
 export function coreNote(form: LabForm) {
-  return form.strategy === "sma_trend" && form.universeMode === "mix" && !form.core.length
+  return isTrendMix(form) && !form.core.length
     ? "Keeping a core tested better in our historical runs."
     : null;
 }
@@ -417,13 +423,11 @@ function prefillFromConfig(config: FormConfig, ctx: PrefillContext): Prefill {
     notes.push("This run held 100% cash. A mix needs a positive holding. Choose what to invest in before running again.");
   } else if (mix) {
     form.mixRows = rowsFor(mix);
-    if (form.strategy === "sma_trend" && Array.isArray(config.params?.core)) {
-      form.core = config.params.core;
-    }
     if (mix.name) form.mixName = mix.name;
     const { error } = inspectMix(form.mixRows, ctx.catalog, ctx.canUseCustomUniverse);
     if (error) notes.push(`${error} The form starts on a preset instead.`);
     else form.universeMode = "mix";
+    if (isTrendMix(form) && Array.isArray(config.params?.core)) form.core = config.params.core;
   } else {
     applyUniverse(form, preset != null ? { preset } : { symbols: symbols ?? [] }, ctx, notes);
   }
@@ -473,7 +477,7 @@ export function toRequest(
     universe = { symbols: form.customSymbols.split(/[\s,]+/).filter(Boolean) };
   } else universe = { preset: form.preset };
   const params: Record<string, unknown> = {};
-  if ("mix" in universe && strategy.key === "sma_trend" && form.core.length) params.core = form.core;
+  if (isTrendMix(form) && form.core.length) params.core = form.core;
   for (const [key, prop] of paramProps(strategy, form.universeMode === "mix")) {
     const raw = form.params[key];
     if (raw === undefined || raw === "") continue;

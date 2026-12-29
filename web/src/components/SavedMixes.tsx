@@ -48,7 +48,7 @@ interface Editor {
   edited: boolean;
   holdings: Mix["holdings"];
   valid: boolean;
-  pick: (mix: SavedMix | null) => void;
+  pick: (mix: SavedMix | null, action?: "select" | "save") => void;
 }
 
 /** Without run permission the list and confirmed deletion still work. */
@@ -101,7 +101,7 @@ export function SavedMixes({ library: { list, write }, editor, checking, leverag
       : { method: "POST", body }, {
       onSuccess: (saved) => {
         if (!saved) return;
-        editor.pick(saved);
+        editor.pick(saved, "save");
         setAction(null);
         setNotice(`Saved “${saved.name}”.`);
       },

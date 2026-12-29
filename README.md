@@ -74,9 +74,9 @@ with simply buying and holding an index fund under the same costs.
 - **Mixes** let you choose how much to hold in each of 1 to 50 symbols. In New backtest,
   choose Fixed allocation or Trend following, then Mix. Give each symbol a positive percentage.
   For example, 60% QQQ and 30% GLD leave 10% in cash earning the T-bill rate. The total cannot
-  exceed 100%. Mix starts at risk level 10 with a two-year holdout
-  when the period allows it. Fixed allocation rebalances quarterly and gives each preset or custom symbol
-  an equal share. Templates and Duplicate & edit keep their own settings. A template or older
+  exceed 100%. Mix starts at risk level 10 with a two-year holdout when the period allows it.
+  Fixed allocation rebalances a mix quarterly by default. On a preset or custom list it gives
+  each symbol an equal share. Templates and Duplicate & edit keep their own settings. An older
   run with specific percentages opens as an unsaved mix of its non-zero holdings. An all-cash
   run opens with a blank row because a mix needs at least one holding.
   Below level 10 the form previews each holding and the cash left after the per-symbol cap

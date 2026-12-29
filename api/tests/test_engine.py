@@ -95,6 +95,23 @@ def test_trend_slots_follow_individual_averages_and_preserve_plain_trend():
     split = build_strategy("sma_trend", {**params, "concentrate": True})
     assert split.target_weights(prices).to_dict() == {"A": 1.0}
 
+    # Without a mix the first open puts half into A at 20, or all with splitting.
+    # A gains 10% and B stays below trend.
+    dates = pd.bdate_range("2024-01-01", periods=12)
+    close = pd.DataFrame({"A": [*range(10, 21), 22], "B": range(30, 18, -1)}, index=dates)
+    bars = Bars(open=close.shift().fillna(close), close=close)
+    for strategy, expected in [(build_strategy("sma_trend", params), 1050), (split, 1100)]:
+        result = simulate(
+            bars,
+            strategy,
+            start=dates[10].date(),
+            starting_cash=1000,
+            rebalance="monthly",
+            tbill=tbill_at(dates),
+            costs=NO_COSTS,
+        )
+        assert result.equity.iloc[-1] == pytest.approx(expected)
+
 
 def test_costs_reduce_returns():
     bars = synthetic_bars(["A", "B", "C"], date(2020, 1, 1), date(2022, 12, 31))

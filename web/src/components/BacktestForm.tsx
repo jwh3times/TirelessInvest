@@ -27,6 +27,7 @@ import {
   matchingMix,
   type MixRow,
   coreNote,
+  isTrendMix,
   paramProps,
   pickSavedMix,
   riskDial,
@@ -236,14 +237,14 @@ export function BacktestForm(props: Props) {
         edited: !matched,
         holdings: mix.holdings,
         valid: !mix.error,
-        pick: (choice) => {
+        pick: (choice, action) => {
           setFormError(null);
-          setForm((f) => choice ? pickSavedMix(f, choice) : { ...f, mixId: undefined, mixName: undefined });
+          setForm((f) => choice ? pickSavedMix(f, choice, action) : { ...f, mixId: undefined, mixName: undefined });
         },
       }} />
       <fieldset disabled={saving}>
         <MixEditor rows={form.mixRows} onChange={(mixRows) => set({ mixRows })} mix={mix} />
-        {strategy.key === "sma_trend" && (
+        {isTrendMix(form) && (
           <fieldset className="mix-editor">
             <legend>Core · always held</legend>
             <p className="small sec">Unchecked symbols stay in cash unless above their moving average.</p>

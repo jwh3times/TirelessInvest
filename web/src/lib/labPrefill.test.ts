@@ -389,6 +389,13 @@ it("keeps the core on the trend run and drops removed symbols", () => {
   expect(coreNote(chosen)).toBeNull();
   const request = toRequest(chosen, catalog);
   expect(request.params).toEqual({ core: ["GLD"], sma_days: 125 });
+  const mix = {
+    id: "a", name: "Gold", updated_at: "2026-12-27T10:00:00Z",
+    holdings: [{ symbol: "GLD", fraction: 0.4 }, { symbol: "QQQ", fraction: 0.6 }],
+  };
+  const afterSave = pickSavedMix(chosen, mix, "save");
+  expect(toRequest(afterSave, catalog, false, [mix]).params).toEqual(request.params);
+  expect(pickSavedMix(afterSave, { ...mix, id: "b" }).core).toEqual([]);
   const copy = prefillFromRun(saved({
     strategy: "sma_trend", params: request.params, universe: request.universe,
   }), ctx).form;
