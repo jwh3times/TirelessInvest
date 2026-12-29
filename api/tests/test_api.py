@@ -1168,6 +1168,19 @@ def test_mix_refusals_name_the_problem(client, db, request_body, problem):
     assert problem in response.json()["detail"][0]["msg"]
 
 
+def test_trend_core_requires_matching_mix_and_fixed_slots(client, db):
+    _, token = make_user(db)
+    trend = mix_request(("SPY", 1), strategy="sma_trend")
+    for changes, message in [
+        ({"universe": {"preset": "us_index"}, "params": {"core": ["SPY"]}}, "requires a mix"),
+        ({"params": {"core": ["GLD"]}}, "outside the mix"),
+        ({"params": {"concentrate": True}}, "split"),
+    ]:
+        response = client.post("/backtests", json={**trend, **changes}, headers=auth(token))
+        assert response.status_code == 422
+        assert message in response.json()["detail"][0]["msg"]
+
+
 def test_catalogue_lists_leveraged_funds_but_excludes_plain_inverse_funds(client, db):
     _, token = make_user(db)
     funds = client.get("/catalog", headers=auth(token)).json()["leveraged_funds"]
@@ -1400,7 +1413,10 @@ def test_mix_catalogue_and_permissions_exclude_biased_presets(client, db):
     user_id, token = make_user(db)
     _, admin = make_user(db, admin=True)
     catalog = client.get("/catalog", headers=auth(token)).json()
-    assert [s["key"] for s in catalog["strategies"] if s["supports_mix"]] == ["fixed_weights"]
+    assert [s["key"] for s in catalog["strategies"] if s["supports_mix"]] == [
+        "fixed_weights",
+        "sma_trend",
+    ]
     bodies = [mix_request(("QQQ", 0.5), (symbol, 0.5)) for symbol in ("XLK", "AAPL", "XYZ")]
     for allowed, expected in [(False, [201, 403, 403]), (True, [201, 201, 201])]:
         if allowed:
@@ -1847,6 +1863,7 @@ def test_catalog_templates_each_run_with_default_permissions(client, db, stored_
         "60/40 SPY + TLT",
         "60% QQQ / 40% gold",
         "80% SPY / 20% gold",
+        "40% gold always held, 60% QQQ on trend",
         "Trend 200d on multi-asset",
         "Momentum top 3 on US sectors",
         "Buy and hold SPY",
@@ -1867,6 +1884,8 @@ def test_catalog_templates_each_run_with_default_permissions(client, db, stored_
         request = {**template["config"], "end_date": "2020-12-31"}
         r = client.post("/backtests", json=request, headers=auth(token))
         assert r.status_code == 201, (template["key"], r.text)
+        if template["key"] == "core_trend":
+            assert r.json()["report"]["config"]["params"] == {"sma_days": 200, "core": ["GLD"]}
         if template["key"] == "sixty_forty":
             legacy = {
                 **request,

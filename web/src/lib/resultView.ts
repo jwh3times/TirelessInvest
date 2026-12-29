@@ -312,6 +312,7 @@ export function configPills(report: Report, catalog: Catalog | undefined): strin
   return [
     strategy?.label ?? c.strategy,
     ...params,
+    ...(Array.isArray(c.params?.core) && c.params.core.length ? [`Core: ${c.params.core.join(", ")}`] : []),
     universe,
     REBALANCE[c.rebalance] ?? c.rebalance,
     `Risk ${riskLevelLabel(c.risk_level, c.legacy_risk_level)}`,

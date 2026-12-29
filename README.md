@@ -60,7 +60,7 @@ with simply buying and holding an index fund under the same costs.
   |---|---|
   | Buy and hold / fixed allocation | Hold a fixed mix, optionally rebalanced on a schedule |
   | Momentum rotation | Hold the strongest few symbols by trailing return |
-  | Trend following | Hold a symbol only while it is above its moving average |
+  | Trend following | Hold the core and any other symbol above its own moving average |
   | Short-term mean reversion | Buy recent losers within an uptrend. Behind a feature flag |
 
 - **Risk dial (1–10, default 5, Moderate)**, kept separate from strategy choice. Levels 1–8 cap
@@ -72,11 +72,11 @@ with simply buying and holding an index fund under the same costs.
   ETF, large/mid/small-cap ETFs, multiple asset classes, sectors and a deliberately labelled
   *survivorship-biased* list of today's mega caps.
 - **Mixes** let you choose how much to hold in each of 1 to 50 symbols. In New backtest,
-  choose Fixed allocation, then Mix. Enter each symbol once and give it a positive percentage.
+  choose Fixed allocation or Trend following, then Mix. Give each symbol a positive percentage.
   For example, 60% QQQ and 30% GLD leave 10% in cash earning the T-bill rate. The total cannot
-  exceed 100%. Choosing Mix sets risk level 10, quarterly rebalancing and a two-year holdout
-  when the period allows it. Fixed allocation gives every symbol in a preset or custom list
-  an equal share. Templates and Duplicate & edit keep their own settings. A template or older
+  exceed 100%. Mix starts at risk level 10 with a two-year holdout when the period allows it.
+  Fixed allocation rebalances a mix quarterly by default. On a preset or custom list it gives
+  each symbol an equal share. Templates and Duplicate & edit keep their own settings. An older
   run with specific percentages opens as an unsaved mix of its non-zero holdings. An all-cash
   run opens with a blank row because a mix needs at least one holding.
   Below level 10 the form previews each holding and the cash left after the per-symbol cap
@@ -90,6 +90,12 @@ with simply buying and holding an index fund under the same costs.
   `universe.mix.holdings` as a list of objects such as `{"symbol":"QQQ","fraction":0.6}`.
   A mix can include an optional `universe.mix.name`.
   Filter History by Mixes to find these runs. The usual ranking rules apply.
+- **Core plus trend** checks the mix monthly by default. Tick the symbols to hold at their
+  percentages regardless of trend. The result shows the core and Duplicate & edit restores it.
+  The core belongs to the run (`params.core`), so you can reuse the mix with a different core.
+  Each remaining share earns the T-bill rate in cash unless that symbol closes above its own
+  moving average with a full history. No share moves to another symbol. The API rejects
+  `concentrate: true` with a mix and requires every core symbol to belong to the mix.
 - **Leveraged** appears on a mix or backtest that includes a known fund targeting two or
   three times a daily move in either direction. Plain −1× inverse funds are excluded.
   The [fund list](api/src/tirelessinvest/engine/universes.py) is checked against issuer
@@ -113,10 +119,12 @@ with simply buying and holding an index fund under the same costs.
   past run" opens either the templates or History. The three quarterly starter mixes are
   60% SPY and 40% TLT, 60% QQQ and 40% gold (GLD), and 80% SPY and 20% gold. Each description
   explains that we chose the mix with hindsight and our price history begins in a period that
-  suited it. These and the other templates (Trend 200d
-  on multi-asset, Momentum top 3 on US sectors, Buy and hold SPY) come from `GET /catalog`, each a
-  complete request from the start of the stored data to today with the last two years held out;
-  the fixed mixes run at risk level 10, so no per-symbol cap cuts them. Choosing one opens
+  suited it. The monthly core plus trend starter always holds 40% GLD and checks QQQ against
+  its 200-day average for the other 60%. We chose it with hindsight to limit drops. All four
+  mixes run at risk level 10, so no per-symbol cap cuts them. These and the other templates
+  (Trend 200d on multi-asset, Momentum top 3 on US sectors, Buy and hold SPY) come from
+  `GET /catalog`. Each covers the stored data through today with the last two years held out.
+  Choosing one opens
   `/lab?template=<key>` with the form filled in and a banner naming it. Beside the form, "You're
   about to test" lists a pre-run check: whether years are held out, whether costs are on, a window
   with no long bear market, a survivorship-biased universe, and symbols whose first stored trading
@@ -172,8 +180,9 @@ with simply buying and holding an index fund under the same costs.
   and warns that the more ideas you try, the more likely luck explains the top result.
   A strategy-by-universe research map shows each combination's best Sharpe edge and run count, with
   custom lists in one column and mixes in another. An untried combination the user can run
-  offers **+ Run**, which opens New backtest with that strategy and universe selected. Only
-  Fixed allocation offers **+ Run** in the Mixes column. One switch, off on every visit,
+  offers **+ Run**, which opens New backtest with that strategy and universe selected.
+  The Mixes column offers **+ Run** for Fixed allocation and Trend following. One switch,
+  off on every visit,
   adds survivorship-biased runs after the leaderboard's, unnumbered and labelled "Biased · not
   ranked", then runs with old scoring, labelled "Old scoring", and shows the biased universes'
   edges on the map; none is ever coloured as a win or a loss. A map cell says how many of its runs
