@@ -21,7 +21,7 @@ from ..engine.compare import UNMEASURED, SavedSeries, compare_series
 from ..engine.data import PriceStore, SyntheticPriceStore
 from ..engine.metrics import SCORING, verdict_from_summaries
 from ..engine.strategies import STRATEGIES
-from ..engine.universes import UNIVERSES
+from ..engine.universes import LEVERAGED_FUNDS, UNIVERSES
 from ..market.alpaca import AlpacaClient, AlpacaError
 from ..market.store import PostgresPriceStore
 from ..market.treasury import TreasuryClient, TreasuryError
@@ -121,6 +121,7 @@ def create_backtest(
         "created_at": row["created_at"],
         "duration_ms": duration_ms,
         "old_scoring": False,
+        "leveraged": _leveraged(report["config"]["universe"]),
         "report": report,
     }
 
@@ -232,12 +233,22 @@ def list_backtests(
     return {"items": [_list_item(r) for r in rows], "total": total}
 
 
+def _leveraged(universe: dict) -> bool:
+    """Read the saved symbols without loading the large report into History or the summary."""
+    if mix := universe.get("mix"):
+        return any(h["symbol"] in LEVERAGED_FUNDS for h in mix["holdings"])
+    preset = UNIVERSES.get(universe.get("preset"))
+    symbols = preset.symbols if preset else universe.get("symbols") or ()
+    return not LEVERAGED_FUNDS.isdisjoint(symbols)
+
+
 def _list_item(row: dict) -> dict:
     summary = dict(row["summary"])
     verdict = _saved_verdict(summary, row["legacy_benchmark"])
     summary.pop("verdict", None)
     summary.pop("scoring", None)
     item = {k: v for k, v in row.items() if k != "legacy_benchmark"}
+    item["leveraged"] = _leveraged(row["universe"])
     if "mix_label" in summary:
         item["mix_label"] = summary.pop("mix_label")
     return {**item, "id": str(row["id"]), "summary": summary, "verdict": verdict}
@@ -346,6 +357,7 @@ def compare_backtests(
                 "strategy": row["strategy"],
                 "created_at": row["created_at"],
                 "config": row["config"],
+                "leveraged": _leveraged(row["config"]["universe"]),
                 "biased": row["biased"],
                 "custom": row["custom"],
                 "old_scoring": row["old_scoring"],
@@ -379,6 +391,7 @@ def _saved_run(row: dict) -> research.SavedRun:
         created_at=row["created_at"],
         universe=row["universe"],
         mix_label=row["summary"].get("mix_label"),
+        leveraged=_leveraged(row["saved_universe"]),
         biased=row["biased"],
         custom=row["custom"],
         old_scoring=row["old_scoring"],
@@ -407,6 +420,7 @@ def summarise_backtests(user: CurrentUser = Depends(current_user)) -> dict:
         rows = conn.execute(
             f"""
             select id, name, strategy, created_at,
+                   request -> 'universe' as saved_universe,
                    case when jsonb_typeof(request #> '{{universe,mix}}') = 'object' then 'mix'
                         else coalesce(request #>> '{{universe,preset}}', %(custom)s)
                    end as universe,
@@ -446,6 +460,7 @@ def get_backtest(backtest_id: UUID, user: CurrentUser = Depends(current_user)) -
         "created_at": row["created_at"],
         "duration_ms": row["duration_ms"],
         "old_scoring": _has_old_scoring(row["summary"]),
+        "leveraged": _leveraged(row["request"]["universe"]),
         "report": _with_derived_fields(row["report"]),
     }
 

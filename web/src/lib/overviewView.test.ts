@@ -371,6 +371,21 @@ const run = (id: string, edge: number | null, more: Partial<RankedRun> = {}): Ra
 });
 
 describe("the leaderboard", () => {
+  it("keeps Leveraged visible in the ranked note, top runs and road", () => {
+    const first = run("a", 0.28, { leveraged: true, universe: "custom", custom: true });
+    const summary = {
+      ...noRuns,
+      ranking: [first],
+      top_runs: [first],
+      road: { run: first, sharpe_edge: 0.28, holdout_years: null, holdout_verdict: null },
+    };
+    expect(leaderboard(summary, catalog, false).rows[0].note).toBe(
+      "Momentum rotation · Custom universe · Leveraged",
+    );
+    expect(topRuns(summary, catalog)?.runs[0].name).toBe("Run a · Leveraged");
+    expect(roadToPaperTrading(summary).steps[0].detail).toContain("Leveraged");
+  });
+
   const ranked: ResearchSummary = {
     ...noRuns,
     ranking: [

@@ -107,7 +107,7 @@ export function LabPage() {
     return (
       <div className="card">
         <p>Your account can't run backtests yet. Ask the admin.</p>
-        <SavedMixesOnly />
+        <SavedMixesOnly funds={catalog.data?.leveraged_funds} />
       </div>
     );
   }

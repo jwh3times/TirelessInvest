@@ -28,6 +28,13 @@ const RULES: Rule[] = [
           With a preset or custom list, Fixed allocation gives each symbol an equal share.
         </p>
         <p>
+          <strong>Leveraged</strong> means a mix or backtest includes a fund on our list that
+          targets two or three times the daily move of an index, sector, commodity, bond or
+          single stock, in either direction. That can amplify losses as well as gains. A fund
+          targeting the opposite move at 1× gets no label. Our list can miss a fund. When we
+          add one, earlier runs get the label too. Their rankings and verdicts stay the same.
+        </p>
+        <p>
           A mix starts at risk level 10 so the dial leaves your percentages alone. Prices move
           those shares over time. Quarterly rebalancing brings them back toward your targets.
           You can change the schedule, lower the risk level or adjust the two-year holdout,

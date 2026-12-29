@@ -2,6 +2,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { api, send } from "../lib/api";
 import { useAuth } from "../lib/auth";
+import { isLeveraged } from "../lib/labPrefill";
+import { withLeverage } from "../lib/runLabel";
 import type { Mix, SavedMix } from "../lib/types";
 
 type NamedMix = Pick<SavedMix, "name" | "holdings">;
@@ -50,8 +52,9 @@ interface Editor {
 }
 
 /** Without run permission the list and confirmed deletion still work. */
-export function SavedMixes({ library: { list, write }, editor, checking }: {
+export function SavedMixes({ library: { list, write }, editor, checking, funds }: {
   library: Library;
+  funds?: string[];
   editor?: Editor;
   checking?: boolean;
 }) {
@@ -61,6 +64,7 @@ export function SavedMixes({ library: { list, write }, editor, checking }: {
   const [notice, setNotice] = useState("");
   const mixes = list.data ?? [];
   const available = mixes.filter((m) => !m.unavailable_reason);
+  const label = (m: SavedMix) => withLeverage(m.name, isLeveraged(m.holdings, funds));
   const target = editor?.target;
   const canSave = editor?.valid && (action !== "rename" || (target && !editor.edited));
 
@@ -117,7 +121,7 @@ export function SavedMixes({ library: { list, write }, editor, checking }: {
             editor.pick(available.find((m) => m.id === e.target.value) ?? null);
           }}>
             <option value="">Unsaved mix</option>
-            {available.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+            {available.map((m) => <option key={m.id} value={m.id}>{label(m)}</option>)}
           </select>
         </label>
       )}
@@ -168,7 +172,7 @@ export function SavedMixes({ library: { list, write }, editor, checking }: {
       ))}
       {mixes.filter((m) => !editor || m.unavailable_reason).map((m) => (
         <div className="spread mix-summary" key={m.id}>
-          <p className="small"><strong>{m.name}</strong> · {m.unavailable_reason ?? "Backtests disabled"}</p>
+          <p className="small"><strong>{label(m)}</strong> · {m.unavailable_reason ?? "Backtests disabled"}</p>
           <button type="button" className="ghost danger-text" aria-label={`Delete ${m.name}`}
             onClick={() => remove(m)}>Delete</button>
         </div>
@@ -179,7 +183,7 @@ export function SavedMixes({ library: { list, write }, editor, checking }: {
   );
 }
 
-export function SavedMixesOnly() {
+export function SavedMixesOnly({ funds }: { funds?: string[] }) {
   const library = useSavedMixes();
-  return <SavedMixes library={library} />;
+  return <SavedMixes library={library} funds={funds} />;
 }

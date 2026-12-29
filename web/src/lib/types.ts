@@ -51,6 +51,7 @@ export interface RiskSettings {
 }
 
 export interface Catalog {
+  leveraged_funds?: string[];
   strategies: StrategyInfo[];
   universes: UniverseInfo[];
   risk_levels: { level: number; label: string; settings: RiskSettings }[];
@@ -195,6 +196,7 @@ export interface Report {
 }
 
 export interface BacktestRecord {
+  leveraged?: boolean;
   id: string;
   name: string | null;
   created_at: string;
@@ -206,6 +208,7 @@ export interface BacktestRecord {
 }
 
 export interface BacktestListItem {
+  leveraged?: boolean;
   id: string;
   name: string | null;
   strategy: string;
@@ -248,6 +251,7 @@ export interface HistoryFilters {
 /** One run in a comparison. Its figures are re-measured over the shared dates, so they differ
  *  from what its own result page shows; they are null when the runs share no dates. */
 export interface ComparedRun {
+  leveraged?: boolean;
   id: string;
   name: string | null;
   strategy: string;
@@ -288,6 +292,7 @@ export interface RunRef {
 
 /** A run in the summary's ranking, or beside it when biased or with old scoring. */
 export interface RankedRun extends RunRef {
+  leveraged?: boolean;
   mix_label?: string;
   strategy: string;
   /** A preset's key, "custom" or "mix". */

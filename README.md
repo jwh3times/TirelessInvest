@@ -90,6 +90,12 @@ with simply buying and holding an index fund under the same costs.
   `universe.mix.holdings` as a list of objects such as `{"symbol":"QQQ","fraction":0.6}`.
   A mix can include an optional `universe.mix.name`.
   Filter History by Mixes to find these runs. The usual ranking rules apply.
+- **Leveraged** appears on a mix or backtest that includes a known fund targeting two or
+  three times a daily move in either direction. Plain −1× inverse funds are excluded.
+  The [fund list](api/src/tirelessinvest/engine/universes.py) is checked against issuer
+  descriptions and may miss a fund. `GET /catalog` serves it as `leveraged_funds`.
+  The API derives `leveraged` from saved symbols on each read, so additions also label past
+  runs. The label leaves rankings and verdicts unchanged.
 - **Saved mixes** are private. In New backtest, choose Save mix and give it a name of 1 to
   60 characters. Leading and trailing spaces are trimmed and names ignore case for uniqueness
   within your account. Pick it from Saved mixes to reuse its rows. After editing a row, choose

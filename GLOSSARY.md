@@ -21,8 +21,10 @@ core is chosen for each backtest, not saved in the mix.
 _Avoid_: base, anchor, always-on part
 
 **Leveraged**:
-Said of a fund built to return a multiple of an index's or a single stock's daily move, and of
-any **Mix** or backtest that holds one. The risk dial never makes anything leveraged.
+A fund that targets two or three times the daily move of an index, sector, commodity, bond
+or single stock, in either direction. A plain −1× inverse fund falls outside this definition.
+The label also applies to any **Mix** or backtest that includes such a fund. The risk dial
+never makes anything leveraged.
 _Avoid_: geared, margin, boosted
 
 ### Judging strategies

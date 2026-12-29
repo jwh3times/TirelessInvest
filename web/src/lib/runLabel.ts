@@ -16,10 +16,10 @@ export function runName(
   return run.name || run.mix_label || names.strategy(run.strategy);
 }
 
-export type BadgeKind = "better" | "worse" | "old_scoring" | "biased" | "not_comparable";
+export type BadgeKind = "better" | "worse" | "old_scoring" | "biased" | "not_comparable" | "leveraged";
 
 export interface RunLabels {
-  /** The verdict's badge, or for a run that is never ranked, one for each reason. */
+  /** The verdict or each reason the run is never ranked, then any leverage warning. */
   badges: { kind: BadgeKind; text: string }[];
   /** "Custom universe" for a run on the user's own symbol list, which is ranked but labelled. */
   customLabel: string | null;
@@ -27,7 +27,7 @@ export interface RunLabels {
 
 /** A list item always has a verdict; a compared run has none when the runs share fewer than two
  *  dates, and is then not comparable. */
-export type Labelled = Pick<BacktestListItem, "biased" | "custom" | "old_scoring"> & {
+export type Labelled = Pick<BacktestListItem, "biased" | "custom" | "old_scoring" | "leveraged"> & {
   verdict: Verdict | null;
 };
 
@@ -44,9 +44,15 @@ export const BADGE_TEXT: Record<BadgeKind, string> = {
   old_scoring: "Old scoring",
   biased: "Biased · not ranked",
   not_comparable: "Not comparable",
+  leveraged: "Leveraged",
 };
 
 const CUSTOM_LABEL = "Custom universe";
+
+/** Where a mix or run has only one line of text and no room for badges. */
+export function withLeverage(text: string, leveraged?: boolean): string {
+  return leveraged ? `${text} · ${BADGE_TEXT.leveraged}` : text;
+}
 
 type Flags = Pick<Labelled, "biased" | "old_scoring">;
 
@@ -71,17 +77,18 @@ function verdictKind(verdict: Verdict | null): BadgeKind {
 
 export function labelRun(run: Labelled): RunLabels {
   const kinds = neverRanked(run) ? unrankedKinds(run) : [verdictKind(run.verdict)];
+  if (run.leveraged) kinds.push("leveraged");
   return {
     badges: kinds.map((kind) => ({ kind, text: BADGE_TEXT[kind] })),
     customLabel: run.custom ? CUSTOM_LABEL : null,
   };
 }
 
-/** Everything worth saying of the run beside its name, in one line: why it is never ranked, and
- *  that it ran on the user's own list. Null for a plain run. */
-export function noteLabels(run: Flags & { custom?: boolean }): string | null {
+/** Exclusions, custom symbols and leverage beside the run's name. Null for a plain run. */
+export function noteLabels(run: Flags & { custom?: boolean; leveraged?: boolean }): string | null {
   const labels = unrankedKinds(run).map((kind) => BADGE_TEXT[kind]);
   if (run.custom) labels.push(CUSTOM_LABEL);
+  if (run.leveraged) labels.push(BADGE_TEXT.leveraged);
   return labels.length ? labels.join(" · ") : null;
 }
 

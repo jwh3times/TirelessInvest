@@ -8,7 +8,7 @@ import { api } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { lateStarters, paramChips, riskRows, strategyRecord, testLink } from "../lib/researchView";
 import { TONE_CLASS } from "../lib/resultView";
-import { OLD_SCORING_HINT } from "../lib/runLabel";
+import { OLD_SCORING_HINT, withLeverage } from "../lib/runLabel";
 import type {
   Catalog,
   RankedRun,
@@ -67,7 +67,9 @@ function StrategyCard({ strategy, figures, bestMix, pending, canRun }: {
         </div>
       </dl>
       <span className="small muted">Ranked runs only: never a survivorship-biased universe</span>
-      {bestMix && <Link to={`/backtests/${bestMix.id}`}>Best ranked mix · {bestMix.mix_label}</Link>}
+      {bestMix && <Link to={`/backtests/${bestMix.id}`}>
+        {withLeverage(`Best ranked mix · ${bestMix.mix_label}`, bestMix.leveraged)}
+      </Link>}
       {!pending && record.oldScoring && (
         <span className="small sec">{record.oldScoring} {OLD_SCORING_HINT}</span>
       )}
