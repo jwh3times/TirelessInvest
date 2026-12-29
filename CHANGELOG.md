@@ -18,6 +18,13 @@ version with no section of its own (0.7.4, 0.7.5 and 0.7.10): its changes are in
 
 No unreleased changes.
 
+## [0.16.1] - 2026-12-29
+
+### Changed
+
+- The product requirements now explain how Trend following uses a mix, which symbols
+  stay invested and when the rest of the mix earns the T-bill rate in cash.
+
 ## [0.16.0] - 2026-12-29
 
 ### Added
