@@ -71,7 +71,7 @@ export interface TemplateInfo {
   name: string;
   description: string;
   config: Omit<BacktestRequest, "name" | "end_date" | "universe" | "rebalance"> & {
-    universe: { preset: string };
+    universe: { preset: string } | { mix: Mix };
     rebalance: Rebalance;
   };
 }

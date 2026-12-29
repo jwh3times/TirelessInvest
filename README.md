@@ -110,7 +110,10 @@ with simply buying and holding an index fund under the same costs.
   to read, replace or delete one. The form passes the mix's `updated_at` as a query parameter
   on replacement so a stale tab can't silently overwrite a newer edit.
 - **New backtest:** at `/lab`, the Lab's first tab. Above the form, "Start from a template or a
-  past run" opens either the templates or History. The four templates (60/40 SPY + TLT, Trend 200d
+  past run" opens either the templates or History. Overview counts all ranked runs and warns
+  that trying more ideas increases the chance of a lucky winner. The quarterly starters
+  (60/40 SPY + TLT, 60/40 QQQ + GLD and 80/20 SPY + GLD) were chosen with hindsight and
+  start in a favorable period. These and the other templates (Trend 200d
   on multi-asset, Momentum top 3 on US sectors, Buy and hold SPY) come from `GET /catalog`, each a
   complete request from the start of the stored data to today with the last two years held out;
   the fixed mixes run at risk level 10, so no per-symbol cap cuts them. Choosing one opens

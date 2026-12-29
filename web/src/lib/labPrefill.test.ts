@@ -82,7 +82,7 @@ const catalog: Catalog = {
   universes: [
     { key: "us_index", label: "S&P 500 index fund", description: "", symbols: ["SPY"],
       survivorship_biased: false, first_dates: { SPY: "2016-01-04" } },
-    { key: "multi_asset", label: "Multi-asset", description: "", symbols: ["SPY", "TLT", "GLD"],
+    { key: "multi_asset", label: "Multi-asset", description: "", symbols: ["SPY", "TLT", "GLD", "QQQ"],
       survivorship_biased: false,
       first_dates: { SPY: "2016-01-04", TLT: "2016-01-04", GLD: "2016-01-04" } },
     { key: "us_sectors", label: "US sectors", description: "", symbols: ["XLB", "XLK", "XLC"],
@@ -114,8 +114,8 @@ const catalog: Catalog = {
       description: "The classic balanced mix.",
       config: {
         strategy: "fixed_weights",
-        params: { weights: { SPY: 0.6, TLT: 0.4 } },
-        universe: { preset: "multi_asset" },
+        params: {},
+        universe: { mix: { holdings: [{ symbol: "SPY", fraction: 0.6 }, { symbol: "TLT", fraction: 0.4 }] } },
         start_date: "2016-06-01",
         starting_cash: 10000,
         rebalance: "quarterly",
@@ -619,6 +619,19 @@ describe("prefilling from a past run (Duplicate & edit)", () => {
 });
 
 describe("prefilling from a template", () => {
+  it("round trips both gold starters with their original settings", () => {
+    for (const [symbol, fraction, gold] of [["QQQ", 0.6, 0.4], ["SPY", 0.8, 0.2]] as const) {
+      const holdings = [{ symbol, fraction }, { symbol: "GLD", fraction: gold }];
+      const config = { ...catalog.templates[0].config, universe: { mix: { holdings } } };
+      const template = { key: "gold", name: symbol + " and gold", description: "", config };
+      const offered = { ...catalog, templates: [template] };
+      const { form, notes } = prefillFromTemplate("gold", { ...ctx, catalog: offered });
+      expect(notes).toEqual([]);
+      expect(form.universeMode).toBe("mix");
+      expect(toRequest(form, offered)).toEqual({ ...config, name: template.name, end_date: ctx.today });
+    }
+  });
+
   it("opens a weighted template as an unsaved mix ending today", () => {
     const { form, notes } = prefillFromTemplate("sixty_forty", ctx);
     expect(notes).toEqual([]);

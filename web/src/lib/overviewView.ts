@@ -107,8 +107,9 @@ export function leaderboard(
   return {
     rows: [...ranked, ...unranked],
     countNote:
-      summary.ranking.length > LEADERBOARD_SIZE
-        ? `Top ${LEADERBOARD_SIZE} of ${summary.ranking.length} ranked runs.`
+      summary.ranking.length > 0
+        ? `Top pick from ${summary.ranking.length} ranked run${summary.ranking.length === 1 ? "" : "s"}. ` +
+          "The more you try, the more likely the top result is down to luck."
         : null,
     unrankedNote: unrankedNote(summary.biased.length, summary.old_scoring.length, showUnranked),
   };
