@@ -8,6 +8,7 @@ import {
   prefillFromQuery,
   prefillFromRun,
   prefillFromTemplate,
+  riskDial,
   templateLink,
   toRequest,
 } from "./labPrefill";
@@ -362,6 +363,49 @@ const saved = (over: Partial<RunConfig> = {}): RunConfig => ({
   ...over,
 });
 
+describe("risk dial for a mix", () => {
+  const mix = inspectMix([{ symbol: "SPY", percent: "60" }, { symbol: "TLT", percent: "12.5" }], catalog, false);
+
+  it("caps each holding before applying the cash floor and keeps idle cash", () => {
+    const form = { ...defaultForm(ctx), riskLevel: 1 };
+    expect(riskDial(form, catalog, mix).preview).toMatchObject({
+      holdings: [
+        { symbol: "SPY", before: "60%", after: "18%" },
+        { symbol: "TLT", before: "12.5%", after: "11.25%" },
+      ],
+      cash: "70.75%",
+    });
+  });
+
+  it("still explains the volatility target when the cap leaves every holding alone", () => {
+    const preview = riskDial({ ...defaultForm(ctx), riskLevel: 9 }, catalog, mix).preview;
+    expect(preview?.holdings[0].after).toBe("60%");
+    expect(preview?.cash).toBe("27.5%");
+    expect(preview?.note).toContain("volatility target");
+  });
+
+  it("hides the preview at level 10 and for an incomplete mix", () => {
+    const form = defaultForm(ctx);
+    expect(riskDial({ ...form, riskLevel: 10 }, catalog, mix).preview).toBeNull();
+    expect(riskDial(form, catalog, inspectMix(form.mixRows, catalog, false)).preview).toBeNull();
+    expect(riskDial(form, catalog, null).preview).toBeNull();
+  });
+
+  it("uses the old dial and explicit settings until the user moves the slider", () => {
+    const config = saved({
+      strategy: "fixed_weights", params: { weights: { SPY: 0.6, TLT: 0.125 } },
+      universe: { preset: "multi_asset" }, symbols: ["SPY", "TLT", "GLD"],
+      risk_level: 3, risk: risk(0.5, 0.15), legacy_risk_level: 3,
+    });
+    const { form } = prefillFromRun(config, ctx);
+    expect(riskDial(form, catalog, mix).preview?.holdings[0].after).toBe("50%");
+    const own = { ...form, riskLevel: 10, pinnedRisk: { settings: risk(0.33, null), legacyLevel: null } };
+    expect(riskDial(own, catalog, mix).preview).toMatchObject({ cash: "54.5%", note: null });
+    const moved = editForm(form, { riskLevel: 5, pinnedRisk: null }, catalog);
+    expect(riskDial(moved, catalog, mix).preview?.holdings[0].after).toBe("40%");
+  });
+});
+
 describe("prefilling from a past run (Duplicate & edit)", () => {
   it("duplicates a mix of seven equal holdings without rounding past 100%", () => {
     const holdings = ["SPY", "TLT", "GLD", "XLK", "XLB", "XLC", "MSFT"]
@@ -426,20 +470,59 @@ describe("prefilling from a past run (Duplicate & edit)", () => {
     });
   });
 
-  it("keeps a run's fixed weights and its custom symbols", () => {
+  it.each([
+    { source: "preset", universe: { preset: "multi_asset" }, symbols: ["SPY", "GLD", "TLT"], custom: false },
+    { source: "custom", universe: { symbols: ["AAPL", "MSFT", "NVDA"] }, symbols: ["AAPL", "MSFT", "NVDA"], custom: true },
+  ])("opens old $source weights as an unsaved mix at the original settings", ({ universe, symbols, custom }) => {
+    const [first, second, unused] = symbols;
     const config = saved({
       strategy: "fixed_weights",
-      params: { weights: { AAPL: 0.6, MSFT: 0.25, NVDA: 0.15 } },
-      universe: { preset: null, symbols: ["AAPL", "MSFT", "NVDA"] },
-      rebalance: "never",
+      params: { weights: { [first]: 0.6, [second]: 0.25, [unused]: 0 } },
+      universe, symbols, rebalance: "never", holdout_years: null,
     });
-    const { form } = prefillFromRun(config, ctx);
-    expect(form.params.weights).toBe("AAPL:0.6, MSFT:0.25, NVDA:0.15");
-    expect(form.customSymbols).toBe("AAPL, MSFT, NVDA");
-    expect(rerun(config)).toMatchObject({
-      params: { weights: { AAPL: 0.6, MSFT: 0.25, NVDA: 0.15 } },
-      universe: { symbols: ["AAPL", "MSFT", "NVDA"] },
+    const { form, notes } = prefillFromRun(config, { ...ctx, canUseCustomUniverse: custom });
+    expect(notes).toEqual([]);
+    expect(form.universeMode).toBe("mix");
+    expect(form.mixRows).toMatchObject([{ symbol: first, percent: "60" }, { symbol: second, percent: "25" }]);
+    expect(toRequest(form, catalog, custom)).toEqual({
+      name: null, strategy: "fixed_weights", params: {},
+      universe: { mix: { holdings: [{ symbol: first, fraction: 0.6 }, { symbol: second, fraction: 0.25 }] } },
+      start_date: "2018-03-01", end_date: "2026-11-27", starting_cash: 25000,
+      rebalance: "never", risk_level: 7, holdout_years: null, benchmark: "QQQ",
+      costs: { fee_bps: 1.5, slippage_bps: 8 }, rebalance_threshold: 0.005,
     });
+  });
+
+  it("keeps an all-cash run from submitting a preset when no positive weights remain", () => {
+    const { form, notes } = prefillFromRun(saved({
+      strategy: "fixed_weights", params: { weights: { SPY: 0 } },
+      universe: { preset: "us_index" }, symbols: ["SPY"],
+    }), ctx);
+    expect(form.universeMode).toBe("mix");
+    expect(notes[0]).toContain("100% cash");
+    expect(() => toRequest(form, catalog)).toThrow("valid symbol");
+  });
+
+  it("normalizes the small rounding excess allowed in old weights", () => {
+    const config = saved({
+      strategy: "fixed_weights", params: { weights: { SPY: 0.5000000001, TLT: 0.5000000001 } },
+      universe: { preset: "multi_asset" }, symbols: ["SPY", "TLT", "GLD"],
+    });
+    expect(rerun(config).universe).toEqual({
+      mix: { holdings: [{ symbol: "SPY", fraction: 0.5 }, { symbol: "TLT", fraction: 0.5 }] },
+    });
+  });
+
+  it("falls back with a note for restricted old weights and sends no weights", () => {
+    const config = saved({
+      strategy: "fixed_weights", universe: { preset: "mega_caps_today" },
+      symbols: ["AAPL", "MSFT"], params: { weights: { AAPL: 1 } },
+    });
+    const { form, notes } = prefillFromRun(config, { ...ctx, canUseCustomUniverse: false });
+    expect(notes[0]).toContain("AAPL needs custom symbol permission");
+    const request = toRequest(form, catalog);
+    expect(request.universe).toEqual({ preset: "multi_asset" });
+    expect(request.params).toEqual({});
   });
 
   it("leaves out a parameter the run left at its default", () => {
@@ -527,14 +610,14 @@ describe("prefilling from a past run (Duplicate & edit)", () => {
 });
 
 describe("prefilling from a template", () => {
-  it("makes the template's request, ending today and named after the template", () => {
+  it("opens a weighted template as an unsaved mix ending today", () => {
     const { form, notes } = prefillFromTemplate("sixty_forty", ctx);
     expect(notes).toEqual([]);
     expect(toRequest(form, catalog)).toEqual({
       name: "60/40 SPY + TLT",
       strategy: "fixed_weights",
-      params: { weights: { SPY: 0.6, TLT: 0.4 } },
-      universe: { preset: "multi_asset" },
+      params: {},
+      universe: { mix: { holdings: [{ symbol: "SPY", fraction: 0.6 }, { symbol: "TLT", fraction: 0.4 }] } },
       start_date: "2016-06-01",
       end_date: "2026-12-01",
       starting_cash: 10000,
@@ -587,12 +670,5 @@ describe("the request the form makes", () => {
   it("sends SPY as the benchmark when the field is blank, and upper-cases a typed one", () => {
     expect(toRequest({ ...defaultForm(ctx), benchmark: "  " }, catalog).benchmark).toBe("SPY");
     expect(toRequest({ ...defaultForm(ctx), benchmark: " qqq " }, catalog).benchmark).toBe("QQQ");
-  });
-
-  it("reads weights given as percentages as fractions, and rejects malformed ones", () => {
-    const form = { ...defaultForm(ctx), params: { weights: "spy:60, tlt:40" } };
-    expect(toRequest(form, catalog).params).toEqual({ weights: { SPY: 0.6, TLT: 0.4 } });
-    expect(() => toRequest({ ...form, params: { weights: "SPY 60" } }, catalog))
-      .toThrow('Weights must look like "SPY:0.6, TLT:0.4" (got "SPY 60")');
   });
 });

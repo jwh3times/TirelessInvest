@@ -28,6 +28,7 @@ import {
   type MixRow,
   paramProps,
   pickSavedMix,
+  riskDial,
   toRequest,
   validMixSymbol,
 } from "../lib/labPrefill";
@@ -116,13 +117,12 @@ export function BacktestForm(props: Props) {
 
   const strategy = catalog.strategies.find((s) => s.key === form.strategy)!;
   const universe = catalog.universes.find((u) => u.key === form.preset);
-  const level = catalog.risk_levels.find((r) => r.level === form.riskLevel);
-  const riskSettings = form.pinnedRisk?.settings ?? level?.settings;
+  const mixing = form.universeMode === "mix";
+  const mix = mixing ? inspectMix(form.mixRows, catalog, canUseCustomUniverse) : null;
+  const { level, settings: riskSettings, preview } = riskDial(form, catalog, mix);
   const dial = dialHeading(form, level?.label ?? "");
   const riskName = dial.number === "–" ? dial.label : `${dial.number} · ${dial.label}`;
   const benchmark = benchmarkSymbol(form);
-  const mixing = form.universeMode === "mix";
-  const mix = mixing ? inspectMix(form.mixRows, catalog, canUseCustomUniverse) : null;
   const library = useSavedMixes(mixing);
   const saved = library.list.data ?? [];
   const matched = mix && matchingMix(form, mix.holdings, saved);
@@ -155,6 +155,21 @@ export function BacktestForm(props: Props) {
       </button>{" "}
       on today's dial instead.
     </p>
+  );
+
+  const mixPreview = preview && (
+    <div className="mix-preview small" role="status" aria-label="Mix after risk limits">
+      <div className="spread">
+        <strong>After the cap and cash floor</strong>
+        <strong className="mono">Cash {preview.cash}</strong>
+      </div>
+      <ul className="mono">
+        {preview.holdings.map(({ symbol, before, after }) => (
+          <li key={symbol}>{symbol} {before} → {after}</li>
+        ))}
+      </ul>
+      {preview.note && <p className="sec">{preview.note}</p>}
+    </div>
   );
 
   const pickStrategy = (s: StrategyInfo) => {
@@ -206,7 +221,9 @@ export function BacktestForm(props: Props) {
       </span>
     </label>
   );
-  const mixHint = !strategy.supports_mix && (
+  const mixHint = strategy.key === "fixed_weights" && !mixing ? (
+    <p className="small sec">Fixed allocation gives each symbol an equal share. Choose Mix to set percentages.</p>
+  ) : !strategy.supports_mix && (
     <p className="small sec">This strategy chooses its own weights. Select Fixed allocation to use a mix.</p>
   );
   const mixEditor = mix && (
@@ -341,6 +358,7 @@ export function BacktestForm(props: Props) {
             </span>
           )}
           {pinnedNote}
+          {mixPreview}
         </div>
 
         <details className="card advanced">
@@ -473,6 +491,7 @@ export function BacktestForm(props: Props) {
           </div>
           {riskSettings && <RiskTable settings={riskSettings} />}
           {pinnedNote}
+          {mixPreview}
           <p className="small sec risk-note">
             <strong>A risk level is not a loss limit.</strong> It caps how much is exposed and
             never adds leverage; a portfolio at any level can still lose money.
@@ -588,14 +607,11 @@ function StrategyParams({ strategy, values, onChange }: {
           <label key={key} title={prop.description}>
             {label}
             <input
-              type={type === "object" ? "text" : "number"}
-              className={type === "object" ? "mono" : undefined}
+              type="number"
               min={prop.minimum}
               max={prop.maximum}
               step={type === "integer" ? 1 : "any"}
-              placeholder={
-                type === "object" ? "SPY:0.6, TLT:0.4 (blank = equal weight)" : String(prop.default ?? "")
-              }
+              placeholder={String(prop.default ?? "")}
               value={(values[key] as string | undefined) ?? ""}
               onChange={(e) => onChange({ ...values, [key]: e.target.value })}
             />

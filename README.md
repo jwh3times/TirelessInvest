@@ -75,15 +75,20 @@ with simply buying and holding an index fund under the same costs.
   choose Fixed allocation, then Mix. Enter each symbol once and give it a positive percentage.
   For example, 60% QQQ and 30% GLD leave 10% in cash earning the T-bill rate. The total cannot
   exceed 100%. Choosing Mix sets risk level 10, quarterly rebalancing and a two-year holdout
-  when the period allows it. Lower risk levels can reduce the amounts held. Switching to a
+  when the period allows it. Fixed allocation gives every symbol in a preset or custom list
+  an equal share. Templates and Duplicate & edit keep their own settings. A template or older
+  run with specific percentages opens as an unsaved mix of its non-zero holdings. An all-cash
+  run opens with a blank row because a mix needs at least one holding.
+  Below level 10 the form previews each holding and the cash left after the per-symbol cap
+  and cash floor. At level 5, 60% QQQ and 30% GLD become 40% QQQ, 30% GLD and 30% cash.
+  The volatility target can reduce holdings further as market conditions change. Switching to a
   strategy that chooses its own weights brings back the previous preset or custom list and
-  keeps the mix rows for later. Templates and Duplicate & edit keep their own settings.
+  keeps the mix rows for later.
   Anyone who can run backtests can mix symbols from presets without survivorship bias.
   Other symbols, including stocks found only in the mega-cap preset, require
   `backtest:custom_universe`. Each run keeps an ordered copy of its holdings. The API accepts
   `universe.mix.holdings` as a list of objects such as `{"symbol":"QQQ","fraction":0.6}`.
   A mix can include an optional `universe.mix.name`.
-  A request can specify a mix or the existing `weights` parameter. Sending both is an error.
   Filter History by Mixes to find these runs. The usual ranking rules apply.
 - **Saved mixes** are private. In New backtest, choose Save mix and give it a name of 1 to
   60 characters. Leading and trailing spaces are trimmed and names ignore case for uniqueness
@@ -169,8 +174,8 @@ with simply buying and holding an index fund under the same costs.
   bottom bar. Its Strategies, Universes and Risk dial tabs come from the live catalogue
   (`GET /catalog`), which gives the dial's default level and each strategy's `supports_mix` flag.
   The open tab is kept in the address (`?tab=universes`, `?tab=risk`). Each strategy card lists
-  its parameters' defaults and the user's record with it: their runs, the best Sharpe edge and
-  how many ranked runs beat SPY, with how many of the runs have old scoring. If the strategy
+  the defaults for its editable parameters and the user's record with it, including their runs,
+  the best Sharpe edge, how many ranked runs beat SPY and how many runs have old scoring. If the strategy
   has a ranked mix, the card links to its highest-ranked one. A strategy the user
   can't run, because a flag keeps it from them or they lack `backtest:run`, says "Not enabled for
   you"; the others link to New backtest with that strategy selected. The record comes from
