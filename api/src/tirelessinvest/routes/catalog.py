@@ -14,7 +14,7 @@ from ..engine.risk import DEFAULT_RISK_LEVEL, RISK_PRESETS
 from ..engine.simulator import Costs
 from ..engine.strategies import STRATEGIES
 from ..engine.templates import TEMPLATES
-from ..engine.universes import UNIVERSES
+from ..engine.universes import LEVERAGED_FUNDS, UNIVERSES
 from .backtests import get_price_store
 
 router = APIRouter(tags=["catalog"])
@@ -33,6 +33,7 @@ def catalog(
     flags = flags_for(user)
     first = store.first_dates(sorted({s for u in UNIVERSES.values() for s in u.symbols}))
     return {
+        "leveraged_funds": sorted(LEVERAGED_FUNDS),
         "strategies": [
             {
                 "key": cls.key,

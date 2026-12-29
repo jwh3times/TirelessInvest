@@ -272,7 +272,7 @@ button.ghost.danger-text { color: var(--negTx); background: var(--pnl); }
   color: var(--tx2); }
 .verdict-badge.better { background: color-mix(in srgb, var(--acc) 14%, transparent); color: var(--accTx); }
 .verdict-badge.worse { background: color-mix(in srgb, var(--negFill) 14%, transparent); color: var(--negTx); }
-.verdict-badge.biased, .verdict-badge.old_scoring { background: var(--warnBg); color: var(--bmTx); }
+.verdict-badge.biased, .verdict-badge.old_scoring, .verdict-badge.leveraged { background: var(--warnBg); color: var(--bmTx); }
 .run-badges { display: inline-flex; flex-wrap: wrap; gap: 6px; }
 .table td.num .run-badges { justify-content: flex-end; }
 .old-scoring-note { margin: 0; }

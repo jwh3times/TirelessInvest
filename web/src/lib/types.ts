@@ -51,6 +51,7 @@ export interface RiskSettings {
 }
 
 export interface Catalog {
+  leveraged_funds?: string[];
   strategies: StrategyInfo[];
   universes: UniverseInfo[];
   risk_levels: { level: number; label: string; settings: RiskSettings }[];
@@ -195,6 +196,7 @@ export interface Report {
 }
 
 export interface BacktestRecord {
+  leveraged?: boolean;
   id: string;
   name: string | null;
   created_at: string;
@@ -205,7 +207,18 @@ export interface BacktestRecord {
   report: Report;
 }
 
-export interface BacktestListItem {
+export interface RunFlags {
+  /** On a survivorship-biased preset universe: never ranked, and never badged better or worse. */
+  biased: boolean;
+  /** On the user's own symbol list rather than a preset. */
+  custom: boolean;
+  /** As `BacktestRecord.old_scoring`: never ranked, and never badged better or worse. */
+  old_scoring: boolean;
+  /** A warning only. The run stays eligible for ranking. */
+  leveraged?: boolean;
+}
+
+export interface BacktestListItem extends RunFlags {
   id: string;
   name: string | null;
   strategy: string;
@@ -220,12 +233,6 @@ export interface BacktestListItem {
   legacy_risk_level: number | null;
   /** The last N years reported separately; null for a run with no holdout. */
   holdout_years: number | null;
-  /** On a survivorship-biased preset universe: never ranked, and never badged better or worse. */
-  biased: boolean;
-  /** On the user's own symbol list rather than a preset. */
-  custom: boolean;
-  /** As `BacktestRecord.old_scoring`: never ranked, and never badged better or worse. */
-  old_scoring: boolean;
   summary: Metrics;
   verdict: Verdict;
 }
@@ -247,16 +254,12 @@ export interface HistoryFilters {
 
 /** One run in a comparison. Its figures are re-measured over the shared dates, so they differ
  *  from what its own result page shows; they are null when the runs share no dates. */
-export interface ComparedRun {
+export interface ComparedRun extends RunFlags {
   id: string;
   name: string | null;
   strategy: string;
   created_at: string;
   config: RunConfig;
-  biased: boolean;
-  custom: boolean;
-  /** Its growth is one in which cash earned nothing, though its figures here are today's. */
-  old_scoring: boolean;
   /** Not biased, without old scoring and with a Sharpe edge: only ranked runs are ordered by
    *  their edge. */
   ranked: boolean;
@@ -287,14 +290,11 @@ export interface RunRef {
 }
 
 /** A run in the summary's ranking, or beside it when biased or with old scoring. */
-export interface RankedRun extends RunRef {
+export interface RankedRun extends RunRef, RunFlags {
   mix_label?: string;
   strategy: string;
   /** A preset's key, "custom" or "mix". */
   universe: string;
-  biased: boolean;
-  custom: boolean;
-  old_scoring: boolean;
   holdout_years: number | null;
   /** Over the run's whole period; null when its verdict isn't comparable. */
   sharpe_edge: number | null;

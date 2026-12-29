@@ -1168,6 +1168,67 @@ def test_mix_refusals_name_the_problem(client, db, request_body, problem):
     assert problem in response.json()["detail"][0]["msg"]
 
 
+def test_catalogue_lists_leveraged_funds_but_excludes_plain_inverse_funds(client, db):
+    _, token = make_user(db)
+    funds = client.get("/catalog", headers=auth(token)).json()["leveraged_funds"]
+    assert {"SSO", "SQQQ", "SOXL", "SCO", "TMF", "TSLL"} <= set(funds)
+    assert not {"SH", "TSLS", "SPY"}.intersection(funds)
+
+
+def test_leveraged_label_follows_mix_and_custom_symbols_across_views(client, db):
+    _, token = make_user(db, admin=True)
+    headers = auth(token)
+    expected = {}
+    for symbol, leveraged in [("sso", True), ("SH", False)]:
+        for body in (
+            mix_request(("SPY", 0.6), (symbol, 0.4)),
+            {**BACKTEST, "universe": {"symbols": ["SPY", symbol]}},
+        ):
+            created = client.post("/backtests", headers=headers, json=body).json()
+            assert created["leveraged"] is leveraged
+            expected[created["id"]] = leveraged
+            saved = client.get(f"/backtests/{created['id']}", headers=headers).json()
+            assert saved["leveraged"] is leveraged
+            assert saved["report"]["verdict"] == created["report"]["verdict"]
+
+    research = summary(client, token)
+    compared = compare(client, token, *expected).json()["runs"]
+    assert all(run["ranked"] for run in compared)
+    history = client.get("/backtests", headers=headers).json()["items"]
+    for runs in (history, research["ranking"], research["feed"], compared):
+        assert {r["id"]: r["leveraged"] for r in runs} == expected
+
+
+def test_saved_run_derives_leverage_from_symbols_without_changing_rank(client, db):
+    user_id, token = make_user(db)
+    plain = save_run(db, user_id, "Plain", sharpe=0.8)
+    top = save_run(db, user_id, "Custom", universe={"symbols": ["SPY", "TQQQ"]}, sharpe=1.2)
+    body = summary(client, token)
+    assert [(r["id"], r["leveraged"]) for r in body["ranking"]] == [(top, True), (plain, False)]
+    assert body["ranking"][0]["sharpe_edge"] == pytest.approx(0.6)
+
+
+def test_leveraged_label_uses_the_saved_preset_even_after_its_symbols_change(client, db):
+    _, token = make_user(db)
+    headers = auth(token)
+    current = client.post("/backtests", headers=headers, json=BACKTEST).json()["id"]
+    earlier = client.post("/backtests", headers=headers, json=BACKTEST).json()["id"]
+    # Before the preset changed, the report alone recorded its resolved symbols.
+    db.execute(
+        """
+        update public.backtests set summary = summary - 'symbols',
+            report = jsonb_set(report, '{config,symbols}', '["SPY","SSO"]')
+        where id = %s
+        """,
+        (earlier,),
+    )
+    history = client.get("/backtests", headers=headers).json()["items"]
+    compared = compare(client, token, earlier, current).json()["runs"]
+    for runs in (history, summary(client, token)["ranking"], compared):
+        assert {r["id"]: r["leveraged"] for r in runs} == {earlier: True, current: False}
+    assert client.get(f"/backtests/{earlier}", headers=headers).json()["leveraged"] is True
+
+
 def test_mix_snapshots_labels_ranking_and_filters(client, db):
     _, token = make_user(db)
     headers = auth(token)

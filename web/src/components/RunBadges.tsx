@@ -16,8 +16,11 @@ export function Badge({ kind }: { kind: BadgeKind }) {
   );
 }
 
-/** A saved run's badges, as every list shows them: its verdict, or each reason it is never
- *  ranked. */
+export function LeverageBadge({ leveraged }: { leveraged?: boolean }) {
+  return leveraged ? <Badge kind="leveraged" /> : null;
+}
+
+/** A saved run's verdict or reasons for exclusion, plus any leverage warning. */
 export function RunBadges({ run }: { run: Labelled }) {
   return (
     <span className="run-badges">

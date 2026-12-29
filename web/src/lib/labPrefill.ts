@@ -48,6 +48,11 @@ export function matchingMix(form: LabForm, holdings: Mix["holdings"], saved: Sav
   );
 }
 
+/** Both saved mixes and the editor's normalized holdings use catalogue symbols. */
+export function isLeveraged(holdings: Mix["holdings"], leveragedSymbols: string[] = []) {
+  return holdings.some(({ symbol }) => leveragedSymbols.includes(symbol));
+}
+
 /** Check the entered percentages before converting them to fractions for the API. */
 export function inspectMix(rows: MixRow[], catalog: Catalog, canUseCustom: boolean) {
   const allowed = new Set(catalog.universes.filter((u) => !u.survivorship_biased).flatMap((u) => u.symbols));
@@ -77,7 +82,8 @@ export function inspectMix(rows: MixRow[], catalog: Catalog, canUseCustom: boole
   });
   const total = Number((sum * 100).toPrecision(15));
   if (sum > 1) error ??= "The mix totals more than 100%. Reduce a percentage.";
-  return { total, cash: Math.max(0, Number((100 - total).toPrecision(12))), holdings, error };
+  const leveraged = isLeveraged(holdings, catalog.leveraged_funds);
+  return { total, cash: Math.max(0, Number((100 - total).toPrecision(12))), holdings, error, leveraged };
 }
 
 const previewPercent = new Intl.NumberFormat("en-US", { style: "percent", maximumFractionDigits: 4 });

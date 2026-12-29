@@ -90,6 +90,14 @@ with simply buying and holding an index fund under the same costs.
   `universe.mix.holdings` as a list of objects such as `{"symbol":"QQQ","fraction":0.6}`.
   A mix can include an optional `universe.mix.name`.
   Filter History by Mixes to find these runs. The usual ranking rules apply.
+- **Leveraged** appears on a mix or backtest that includes a known fund targeting two or
+  three times a daily move in either direction. Plain −1× inverse funds are excluded.
+  The [fund list](api/src/tirelessinvest/engine/universes.py) is checked against issuer
+  descriptions and may miss a fund. The mix editor and Saved mixes use the list from
+  `GET /catalog` (`leveraged_funds`). The editor shows the label beside the total as soon
+  as you enter a matching symbol. For backtests, the API derives `leveraged` from saved
+  symbols on each read, so additions also label past runs. The label leaves rankings and
+  verdicts unchanged.
 - **Saved mixes** are private. In New backtest, choose Save mix and give it a name of 1 to
   60 characters. Leading and trailing spaces are trimmed and names ignore case for uniqueness
   within your account. Pick it from Saved mixes to reuse its rows. After editing a row, choose
@@ -200,10 +208,11 @@ with simply buying and holding an index fund under the same costs.
   permanently out of scope.
 - **How it works:** at `/how-it-works`, linked from the footer and, on a phone, from "How the
   simulation works" on the More page; it has no tab. A static page setting out the simulation's
-  rules in plain words. It covers building and saving a mix, decisions on closes filled at the
-  next day's open, costs and the smallest trade made, the T-bill rate cash earns, the benchmark and the
-  risk-adjusted verdict, with what old scoring means, the data window and its warnings, the risk
-  dial (linking to Research's Risk dial tab) and the holdout. It follows
+  rules in plain words. It explains how to build and save a mix and what the
+  [Leveraged](GLOSSARY.md) label means. It covers how the engine fills orders at the next
+  day's open, costs and the smallest trade, the T-bill rate cash earns, the benchmark,
+  the risk-adjusted verdict, old scoring, the data window and its warnings, the risk dial
+  (linking to Research's Risk dial tab) and the holdout. It follows
   [PRD §6.4](docs/PRD.md#64-running-a-backtest) and [§6.7](docs/PRD.md#67-the-risk-dial-built),
   and being static it is kept in step with the engine by hand.
 - **Accounts and roles:** Supabase Auth, invite-only. The owner invites people from Supabase,

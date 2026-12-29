@@ -21,7 +21,7 @@ import {
   Segmented,
 } from "./Charts";
 import { WarningIcon } from "./icons";
-import { Badge } from "./RunBadges";
+import { Badge, LeverageBadge } from "./RunBadges";
 import { useIsPhone } from "./useIsPhone";
 
 const TONE_CLASS: Record<Tone, string> = { better: "edge-up", worse: "edge-down", neutral: "sec" };
@@ -43,7 +43,7 @@ function VerdictPill({ report }: { report: Report }) {
 
 /** "$10,000 became $17,889, 2.0% a year behind SPY's $21,805, with 6.8% volatility against
  *  13.8%." Worded from the verdict, which the API derives for reports saved before it existed. */
-function Headline({ report, oldScoring }: { report: Report; oldScoring: boolean }) {
+function Headline({ report, oldScoring, leveraged }: ResultProps) {
   const s = report.summary;
   const b = report.benchmark.summary;
   const bench = report.benchmark.symbol;
@@ -53,6 +53,7 @@ function Headline({ report, oldScoring }: { report: Report; oldScoring: boolean 
       <span className="run-badges">
         <VerdictPill report={report} />
         {oldScoring && <Badge kind="old_scoring" />}
+        <LeverageBadge leveraged={leveraged} />
       </span>
       {oldScoring && <p className="small sec old-scoring-note">{OLD_SCORING_HINT}</p>}
       <p className="verdict">
@@ -284,13 +285,20 @@ function Trades({ report }: { report: Report }) {
   );
 }
 
-export function Results({ report, oldScoring }: { report: Report; oldScoring: boolean }) {
+interface ResultProps {
+  report: Report;
+  oldScoring: boolean;
+  leveraged?: boolean;
+}
+
+export function Results(props: ResultProps) {
+  const { report } = props;
   const phone = useIsPhone();
   if (phone)
     return (
       <div className="result phone">
         <section className="card headline">
-          <Headline report={report} oldScoring={oldScoring} />
+          <Headline {...props} />
         </section>
         <Notices report={report} />
         <PhoneChartPanel report={report} />
@@ -313,7 +321,7 @@ export function Results({ report, oldScoring }: { report: Report; oldScoring: bo
       <div className="result-columns">
         <div className="result-main">
           <GrowthPanel report={report}
-            headline={<Headline report={report} oldScoring={oldScoring} />} />
+            headline={<Headline {...props} />} />
           <RollingPanel report={report} />
           <MonthlyReturns report={report} />
         </div>

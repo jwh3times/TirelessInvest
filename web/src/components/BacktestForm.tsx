@@ -34,7 +34,7 @@ import {
 } from "../lib/labPrefill";
 import { IS_MAC } from "../lib/platform";
 import { customSymbolList, preRunCheck } from "../lib/preRunCheck";
-import { labelRun, neverRanked, OLD_SCORING_HINT, runTitle, sharpeEdge } from "../lib/runLabel";
+import { labelRun, neverRanked, OLD_SCORING_HINT, runTitle, sharpeEdge, withLeverage } from "../lib/runLabel";
 import type {
   BacktestPage,
   BacktestRequest,
@@ -44,6 +44,7 @@ import type {
   StrategyInfo,
   UniverseInfo,
 } from "../lib/types";
+import { LeverageBadge } from "./RunBadges";
 import { SavedMixes, useSavedMixes } from "./SavedMixes";
 import { useIsPhone } from "./useIsPhone";
 
@@ -228,7 +229,7 @@ export function BacktestForm(props: Props) {
   );
   const mixEditor = mix && (
     <>
-      <SavedMixes library={library} checking={checkingMix} editor={{
+      <SavedMixes library={library} leveragedSymbols={catalog.leveraged_funds} checking={checkingMix} editor={{
         target: target?.unavailable_reason ? undefined : target,
         edited: !matched,
         holdings: mix.holdings,
@@ -280,7 +281,8 @@ export function BacktestForm(props: Props) {
             }
           </Section>
           <Section n={2} title="What to invest in"
-            value={mix ? `${matched?.name ?? "Mix"} · ${mix.total}%` : form.universeMode === "custom" ? "Custom symbols" : (universe?.label ?? form.preset)}>
+            value={mix ? withLeverage(`${matched?.name ?? "Mix"} · ${mix.total}%`, mix.leveraged)
+              : form.universeMode === "custom" ? "Custom symbols" : (universe?.label ?? form.preset)}>
             {(close) => (
               <>
                 {catalog.universes.map((u) => (
@@ -668,7 +670,10 @@ function LastTime({ strategy }: { strategy: StrategyInfo }) {
     // A run that is never ranked shows why instead of a flattering number.
     figure = neverRanked(run) || edge == null
       ? <span className="small muted">{labelRun(run).badges.map((b) => b.text).join(" · ")}</span>
-      : <span className={`mono strong ${edge > 0 ? "edge-up" : "edge-down"}`}>{signedNum(edge)} Sharpe edge</span>;
+      : <span className="run-badges">
+          <span className={`mono strong ${edge > 0 ? "edge-up" : "edge-down"}`}>{signedNum(edge)} Sharpe edge</span>
+          <LeverageBadge leveraged={run.leveraged} />
+        </span>;
   }
   return (
     <div className="card stack">
@@ -731,7 +736,9 @@ function MixEditor({ rows, onChange, mix }: {
             focusRow.current = rows.length;
             onChange([...rows, { symbol: "", percent: "" }]);
           }}>+ Add holding</button>
-        <output className="mono small" aria-live="polite">Total {mix.total}% · Cash {mix.cash}%</output>
+        <output className="mono small" aria-live="polite">
+          Total {mix.total}% · Cash {mix.cash}% <LeverageBadge leveraged={mix.leveraged} />
+        </output>
       </div>
       {mix.error && <p className="error small">{mix.error}</p>}
       <p className="hint">Picking symbols you know did well can make the result look better than it would have at the time.</p>
