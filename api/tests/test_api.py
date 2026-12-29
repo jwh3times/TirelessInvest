@@ -1839,7 +1839,7 @@ def test_catalog_names_the_dials_default_level(client, db):
 
 
 def test_catalog_templates_each_run_with_default_permissions(client, db, stored_prices):
-    """New backtest fills its form from one; the form's end date is today."""
+    """Use the same stored prices for both versions of the balanced starter."""
     _, token = make_user(db)
     catalog = client.get("/catalog", headers=auth(token)).json()
     templates = catalog["templates"]
@@ -1874,7 +1874,9 @@ def test_catalog_templates_each_run_with_default_permissions(client, db, stored_
                 "params": {"weights": {"SPY": 0.6, "TLT": 0.4}},
             }
             previous = client.post("/backtests", json=legacy, headers=auth(token)).json()["report"]
-            assert r.json()["report"]["series"] == previous["series"]
+            current = r.json()["report"]
+            for key in ("series", "summary", "verdict", "in_sample", "holdout"):
+                assert current[key] == previous[key]
     # A fixed mix is held as written: its level caps no symbol, so 60% SPY stays 60%.
     caps = {r["level"]: r["settings"]["max_position_weight"] for r in catalog["risk_levels"]}
     for template in templates:

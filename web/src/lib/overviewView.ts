@@ -48,7 +48,7 @@ export interface LeaderRow {
 
 export interface Leaderboard {
   rows: LeaderRow[];
-  /** How many runs are ranked in all, when there are more than are listed; null otherwise. */
+  /** Total ranked runs and the luck warning, absent for an empty ranking. */
   countNote: string | null;
   /** What the toggle hides or shows; null when every run can be ranked, so there is no toggle. */
   unrankedNote: string | null;
